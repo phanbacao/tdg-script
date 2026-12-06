@@ -1129,7 +1129,7 @@ Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất m�
   const provShow = (n) => (/Hồ Chí Minh/.test(n) ? 'TP.HCM' : String(n || '').replace(/^Thành phố\s/, 'TP ').replace(/^Tỉnh\s/, 'tỉnh '));
   function newWardInfo(code) {
     const m = AD.map, w = AD.now && AD.now.w[code], o = m.n[code] || ['', ''];
-    const pc = (w && w[1]) || o[1]; return { code, ward: (w && w[0]) || o[0], prov: (AD.now && AD.now.p[pc]) || m.np[pc] || '' };
+    const pc = (w && w[1]) || o[1]; return { code, ward: (w && w[0]) || o[0], prov: (AD.now && AD.now.p[pc]) || m.np[pc] || '', stale: !!AD.now && !w };
   }
   function convertAddr(raw) {
     const m = AD.map; if (!m || !raw || String(raw).length < 6) return null;
@@ -1160,16 +1160,22 @@ Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất m�
     if (tie) return { status: 'none' };
     return finishAddr(s, idx, best, m);
   }
-  function finishAddr(s, idx, best, m) {
-    let street = s.slice(0, idx[best.h.pos]).replace(/[\s,.;\-–]+$/, '');
-    for (let k = 0; k < 3; k++) street = street.replace(/(^|[\s,.;\-–]+)(phường|phuong|p|xã|xa|x|thị\s*trấn|thi\s*tran|tt|f)\.?\s*$/iu, '').replace(/[\s,.;\-–]+$/, '');
-    const raw = s;
+  function finishAddr(s, idx, best, m, extra) {
     const oldTxt = `${best.w[0]}, ${best.D[0]}, ${m.p[best.cd.pi][0]}`;
     const opts = best.w[2].map(newWardInfo);
-    if (opts.length > 1) return { status: 'chia', old: raw, oldWard: best.w[0], oldTxt, opts, street };
+    // bỏ các phần hành chính cũ (xã, huyện, tỉnh) khỏi câu gốc, giữ nguyên số nhà / đường / thôn / ghi chú, rồi thêm xã + tỉnh mới ở cuối
+    const spans = [best.h].concat(best.cd.h && best.cd.h.len ? [best.cd.h] : [], extra || []);
+    const { c } = nzMap(s);
+    const kill = (k, seg) => { if (!k || k.length < 3) return; let p = c.indexOf(k); while (p >= 0) { const a = idx[p], b = idx[p + k.length - 1]; const LT = /[\p{L}\p{N}]/u; const segOk = !seg || /(^|[,.;(]\s*|(phường|phuong|xã|xa|thị\s*trấn|tỉnh|tinh|thành\s*phố|tp|p|x)\.?\s*)$/iu.test(s.slice(Math.max(0, a - 14), a)); if (segOk && !(a > 0 && LT.test(s[a - 1])) && !(b < s.length - 1 && LT.test(s[b + 1])) && !spans.some((x) => p < x.pos + x.len && x.pos < p + k.length)) spans.push({ pos: p, len: k.length }); p = c.indexOf(k, p + 1); } };
+    m.p[best.cd.pi][1].concat(PROV_EXTRA[m.p[best.cd.pi][0]] || [], ['vietnam']).forEach(kill);
+    if (opts.length === 1) { kill(nzMap(opts[0].ward.replace(/^(Phường|Xã|Thị trấn|Đặc khu)\s/, '')).c, true); kill(nzMap(String(opts[0].prov).replace(/^(Thành phố|Tỉnh)\s/, '')).c, true); }
+    const cut = spans.map((x) => { let a = idx[x.pos], b = idx[x.pos + x.len - 1] + 1; const pre = s.slice(0, a).match(/(?:^|[\s,.;\-–(])((?:thành\s*phố|thanh\s*pho|thị\s*xã|thi\s*xa|thị\s*trấn|thi\s*tran|phường|phuong|quận|quan|huyện|huyen|tỉnh|tinh|xã|xa|tp|tx|tt|p|q|h|x|f)\.?\s*)$/iu); if (pre) a -= pre[1].length; if (s[b] === '.') b++; return [a, b]; }).sort((x, y) => x[0] - y[0]);
+    let rest = ''; let last = 0; for (const [a, b] of cut) { if (a < last) { last = Math.max(last, b); continue; } rest += s.slice(last, a) + ','; last = b; } rest += s.slice(last);
+    rest = rest.replace(/\s*[,.;]\s*(?=[,.;])/g, '').replace(/(\s*,\s*)+/g, ', ').replace(/^[\s,.;\-–]+|[\s,.;\-–]+$/g, '').replace(/\s{2,}/g, ' ');
+    if (opts.length > 1) return { status: 'chia', old: s, oldWard: best.w[0], oldTxt, opts, street: rest };
     const o = opts[0]; if (!o.ward) return { status: 'none' };
-    const neu = [street, wardShow(o.ward), provShow(o.prov)].filter(Boolean).join(', ');
-    return { status: 'ok', old: raw, oldTxt, neu, ward: o.ward, prov: o.prov };
+    const neu = [rest, wardShow(o.ward), provShow(o.prov)].filter(Boolean).join(', ');
+    return { status: 'ok', old: s, oldTxt, neu, ward: o.ward, prov: o.prov, stale: !!o.stale };
   }
   function addrMsg(ac, pron) {
     if (!ac) return '';
@@ -1762,7 +1768,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   }
   function addrRow(sg) {
     const a = sg && sg.addr; if (!a) return '';
-    if (a.status === 'ok') return `<li class="adr"><span>📍 Địa chỉ cũ → mới</span><span class="mini">${esc(a.old)} → <b>${esc(a.neu)}</b> <button class="ib" data-act="addrmsg">💬 Câu xác nhận</button></span></li>`;
+    if (a.status === 'ok') return `<li class="adr"><span>📍 Địa chỉ cũ → mới</span><span class="mini">${esc(a.old)} → <b>${esc(a.neu)}</b>${a.stale ? ' <span style="color:#b45309">⚠ tên xã có thể đã đổi sau 2025, kiểm tra lại</span>' : ''} <button class="ib" data-act="addrmsg">💬 Câu xác nhận</button></span></li>`;
     return `<li class="adr"><span>⚠ Xã cũ đã tách</span><span class="mini">${esc(a.oldWard)} cũ nay thuộc ${a.opts.map((o) => esc(wardShow(o.ward))).join(' hoặc ')} – chưa đổi được <button class="ib" data-act="addrmsg">💬 Câu hỏi khách</button></span></li>`;
   }
   function renderCfgInfo() { if (!panel) return; const sc = S.scrape; const k = panel.querySelector('#c-kb'); if (k) k.textContent = 'Kho tri thức: ' + S.kbStatus + ' · Địa giới: ' + (AD.map ? (AD.ver || 'bản 2025') + (AD.at ? ' (tải ' + new Date(AD.at).toLocaleDateString('vi-VN') + ')' : '') : 'chưa tải'); const e = panel.querySelector('#c-sc'); if (e && !/Apps Script:/.test(e.textContent)) e.innerHTML = `<b>Cào dữ liệu</b>: ${cfg.scrape ? (sc.on ? '● đang chạy' : 'chờ') : 'đã tắt'} · ${esc(sc.stage)}<br>Hội thoại ${sc.done}/${sc.total} · ${sc.msgs} tin · chờ gửi Sheet ${sc.unsynced}${sc.last ? ' · lượt cuối ' + sc.last : ''}${sc.err ? `<br><span class="no">Lỗi gần nhất: ${esc(sc.err)}</span>` : ''}`; const f = panel.querySelector('#c-foot'); if (f) f.textContent = `Người dùng: ${cfg.userName || '?'} · ${TITLE}${S.newVer ? ' · có bản mới ' + S.newVer : ''}`; const li = panel.querySelector('#c-learninfo'); if (li) { const all = allLessons(); li.innerHTML = `<b>Tự học</b>: ${all.length} bài học (${all.filter((l) => l.type === 'mẫu câu').length} mẫu câu · ${all.filter((l) => l.type === 'sửa sai').length} sửa sai · ${all.filter((l) => l.type === 'sửa đơn').length} sửa đơn · ${Object.keys(notCust).length} không phải khách)${LEARN.local.length ? ' · ' + LEARN.local.length + ' bài chưa lên Sheet' : ''}<br>Chat cũ: ${PAIRS.length} cặp · ${PSTAT.chot} dẫn tới chốt đơn · ${PSTAT.vui} khách hài lòng · ${PSTAT.xau} bị loại<br>Rà soát gần nhất: ${esc(localStorage.getItem(REV_KEY) || 'chưa')}${LEARN.at ? ' · tải bài học lúc ' + fmtT(LEARN.at) : ''}`; } }
