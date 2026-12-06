@@ -1138,6 +1138,7 @@ Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất m�
     const ok = (p, n) => { const a = idx[p], b = idx[p + n - 1]; return !(a > 0 && LT.test(s[a - 1])) && !(b < s.length - 1 && LT.test(s[b + 1])); };
     const hit = (kws, before) => { let best = null; for (const k of kws) { if (!k || k.length < 2) continue; let p = c.indexOf(k); while (p >= 0) { if ((before == null || p + k.length <= before) && ok(p, k.length) && (!best || k.length > best.len || (k.length === best.len && p > best.pos))) best = { pos: p, len: k.length }; p = c.indexOf(k, p + 1); } } return best; };
     const provHits = m.p.map((p, i) => ({ i, h: hit(p[1].concat(PROV_EXTRA[p[0]] || [])) })).filter((x) => x.h);
+    const streetLike = (h) => { if (/^(phuong|xa|thitran)/.test(c.slice(h.pos, h.pos + 7))) return false; const a = idx[h.pos]; const pre = s.slice(Math.max(0, a - 24), a); return /(\d[\w\/\-]*|đường|duong|đ\.|phố|ngõ|ngo|hẻm|hem|kiệt|kiet)\s*$/iu.test(pre) && !/(phường|phuong|xã|xa|thị\s*trấn|p|x|f)\.?\s*$/iu.test(pre); };
     const inProv = (h) => provHits.some((x) => h.pos < x.h.pos + x.h.len && x.h.pos < h.pos + h.len); // trùng chữ tên tỉnh (vd "Lắk" trong "Đắk Lắk")
     const provSet = provHits.length ? provHits.map((x) => x.i) : m.p.map((p, i) => i);
     const cands = []; provSet.forEach((pi) => (m.d[pi] || []).forEach((d, di) => { const h = hit(d[1]); if (h && !inProv(h) && (provHits.length || h.len >= 5)) cands.push({ pi, di, h }); }));
@@ -1154,7 +1155,7 @@ Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất m�
     let best = null, tie = false;
     for (const cd of cands) {
       const D = m.d[cd.pi][cd.di];
-      for (const w of D[2]) { const h = hit(w[1], cd.h.pos); if (!h || inProv(h)) continue; const sc = h.len * 10 + cd.h.len * 3 + (provHits.some((x) => x.i === cd.pi) ? 60 : 0); if (!best || sc > best.sc) { tie = !!best && best.cd.pi !== cd.pi && best.sc === sc; best = { cd, w, h, sc, D }; } else if (best && sc === best.sc && best.cd.pi !== cd.pi) tie = true; }
+      for (const w of D[2]) { const h = hit(w[1], cd.h.pos); if (!h || inProv(h) || streetLike(h)) continue; const sc = h.len * 10 + cd.h.len * 3 + (provHits.some((x) => x.i === cd.pi) ? 60 : 0); if (!best || sc > best.sc) { tie = !!best && best.cd.pi !== cd.pi && best.sc === sc; best = { cd, w, h, sc, D }; } else if (best && sc === best.sc && best.cd.pi !== cd.pi) tie = true; }
     }
     if (!best) return { status: 'thieu', district: m.d[cands[0].pi][cands[0].di][0] };
     if (tie) return { status: 'none' };
@@ -1167,11 +1168,11 @@ Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất m�
     const spans = [best.h].concat(best.cd.h && best.cd.h.len ? [best.cd.h] : [], extra || []);
     const { c } = nzMap(s);
     const kill = (k, seg) => { if (!k || k.length < 3) return; let p = c.indexOf(k); while (p >= 0) { const a = idx[p], b = idx[p + k.length - 1]; const LT = /[\p{L}\p{N}]/u; const segOk = !seg || /(^|[,.;(]\s*|(phường|phuong|xã|xa|thị\s*trấn|tỉnh|tinh|thành\s*phố|tp|p|x)\.?\s*)$/iu.test(s.slice(Math.max(0, a - 14), a)); if (segOk && !(a > 0 && LT.test(s[a - 1])) && !(b < s.length - 1 && LT.test(s[b + 1])) && !spans.some((x) => p < x.pos + x.len && x.pos < p + k.length)) spans.push({ pos: p, len: k.length }); p = c.indexOf(k, p + 1); } };
-    m.p[best.cd.pi][1].concat(PROV_EXTRA[m.p[best.cd.pi][0]] || [], ['vietnam']).forEach(kill);
+    m.p[best.cd.pi][1].concat(PROV_EXTRA[m.p[best.cd.pi][0]] || [], ['vietnam']).forEach((k) => kill(k));
     if (opts.length === 1) { kill(nzMap(opts[0].ward.replace(/^(Phường|Xã|Thị trấn|Đặc khu)\s/, '')).c, true); kill(nzMap(String(opts[0].prov).replace(/^(Thành phố|Tỉnh)\s/, '')).c, true); }
     const cut = spans.map((x) => { let a = idx[x.pos], b = idx[x.pos + x.len - 1] + 1; const pre = s.slice(0, a).match(/(?:^|[\s,.;\-–(])((?:thành\s*phố|thanh\s*pho|thị\s*xã|thi\s*xa|thị\s*trấn|thi\s*tran|phường|phuong|quận|quan|huyện|huyen|tỉnh|tinh|xã|xa|tp|tx|tt|p|q|h|x|f)\.?\s*)$/iu); if (pre) a -= pre[1].length; if (s[b] === '.') b++; return [a, b]; }).sort((x, y) => x[0] - y[0]);
     let rest = ''; let last = 0; for (const [a, b] of cut) { if (a < last) { last = Math.max(last, b); continue; } rest += s.slice(last, a) + ','; last = b; } rest += s.slice(last);
-    rest = rest.replace(/\s*[,.;]\s*(?=[,.;])/g, '').replace(/(\s*,\s*)+/g, ', ').replace(/^[\s,.;\-–]+|[\s,.;\-–]+$/g, '').replace(/\s{2,}/g, ' ');
+    rest = rest.replace(/\s+[-–]+\s+/g, ', ').replace(/[\s]*[-–]+[\s]*(?=,|$)/g, '').replace(/,\s*[-–]+\s*/g, ', ').replace(/\s*[,.;]\s*(?=[,.;])/g, '').replace(/(\s*,\s*)+/g, ', ').replace(/^[\s,.;\-–]+|[\s,.;\-–]+$/g, '').replace(/\s{2,}/g, ' ');
     if (opts.length > 1) return { status: 'chia', old: s, oldWard: best.w[0], oldTxt, opts, street: rest };
     const o = opts[0]; if (!o.ward) return { status: 'none' };
     const neu = [rest, wardShow(o.ward), provShow(o.prov)].filter(Boolean).join(', ');
