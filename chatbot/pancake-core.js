@@ -491,7 +491,9 @@ gui_anh: "do_tay" khi nên gửi ảnh hướng dẫn đo cổ tay (khách cần
 
 ## HỒ SƠ KHÁCH (hs_*)
 Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất mà mục HỒ SƠ KHÁCH chưa có hoặc đã thay đổi; KHÔNG chép lại điều HỒ SƠ KHÁCH đã ghi; không có gì mới thì để trống hết. hs_co_tay (vd "15,5cm"), hs_size (size đang đeo + cảm giác, vd "108 hạt 7li, 4 vòng hơi rộng"), hs_mua_cho_ai, hs_menh (mệnh/tuổi/năm sinh), hs_tam_gia, hs_quan_tam (sản phẩm đang hỏi), hs_viec_dang_do (việc Shop đã hứa mà chưa làm / khách đang chờ), hs_luu_y (khách khó tính, không vui, khách sỉ…), hs_dan_rieng (khách vừa dặn đóng gói/giao hàng: loại hộp, dán tem hay không, lọ thuỷ tinh…),  hs_su_kien (1 dòng nếu vừa có sự kiện đáng nhớ: chốt đơn, báo lỗi, đổi size, hỏi sản phẩm mới).
-HẸN: nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều mình gửi", "mai mình chuyển khoản", "để mình hỏi ni tay rồi báo", "tối mình đo rồi gửi") → hen_viec = việc khách hẹn, ngắn (vd "gửi ảnh đo cổ tay", "chuyển khoản", "báo size tay"); hen_luc = thời điểm đúng chữ khách ("chiều nay", "tối nay", "mai", "chiều mai", "tuần sau", "lát nữa"; không nói thì để trống); hen_nhac = 1 câu Shop nhắc nhẹ khi khách quá hẹn chưa làm, ngắn, đúng giọng nhân viên (vd "Dạ bạn đo được cổ tay chưa ạ, bạn gửi Shop ảnh để Shop tư vấn size nha"). Không có hẹn thì để trống cả 3.`;
+
+## KHÁCH HẸN (hen_*) – BẮT BUỘC kiểm tra mỗi lần
+Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều mình gửi", "mai mình chuyển khoản", "để mình hỏi ni tay rồi báo", "tối mình đo rồi gửi") → hen_viec = việc khách hẹn, ngắn (vd "gửi ảnh đo cổ tay", "chuyển khoản", "báo size tay"); hen_luc = thời điểm đúng chữ khách ("chiều nay", "tối nay", "mai", "chiều mai", "tuần sau", "lát nữa"; không nói thì để trống); hen_nhac = 1 câu Shop nhắc nhẹ khi khách quá hẹn chưa làm, ngắn, đúng giọng nhân viên (vd "Dạ bạn đo được cổ tay chưa ạ, bạn gửi Shop ảnh để Shop tư vấn size nha"). Không có hẹn thì để trống cả 3.`;
 
   const promoOf = (sh) => String((sh === 'THHX' ? cfg.promoTHHX : cfg.promoSMH) || '').trim();
   const money = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toString().replace('.', ',') + ' triệu' : Math.round(n / 1000) + 'k'; };
@@ -663,7 +665,7 @@ HẸN: nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chi
       opts: [1, 2, 3].map((k) => ({ text: finishText(out['reply_' + k], pron), kieu: out['kieu_' + k] || '', sent: false })).filter((o) => o.text),
       pron: out.goi_khach || 'bạn', tinh: out.tinh_huong || '', handoff: !!out.chuyen_nguoi, lydo: out.ly_do || '', img: out.mo_ta_anh || '',
       don, bh: out.bao_hanh_tom_tat || '', openDon: !!out.mo_the_don || !!(info.track), track: info.track || '', cur: -1, sent: null, staffReplied: false,
-      hen: String(out.hen_viec || '').trim() ? { viec: String(out.hen_viec).trim(), luc: String(out.hen_luc || '').trim(), nhac: String(out.hen_nhac || '').trim() } : null,
+      hen: String(out.hen_viec || '').trim() ? { viec: String(out.hen_viec).trim(), luc: String(out.hen_luc || '').trim(), nhac: String(out.hen_nhac || '').trim() } : guessHen((pend.length ? pend : msgs.filter((m) => m.k).slice(-1)).map((m) => m.text || '').join(' ')),
       guiAnh: /do_tay/.test(out.gui_anh || '') ? 'dotay' : /chuyen_khoan|chuyển/.test(out.gui_anh || '') ? 'qr' : '', hs: ['co_tay', 'size', 'mua_cho_ai', 'menh', 'tam_gia', 'quan_tam', 'viec_dang_do', 'luu_y', 'dan_rieng', 'su_kien'].reduce((o, k) => { const v = String(out['hs_' + k] || '').trim(); if (v && !/^(không|chưa|none|null|-)/i.test(v)) o[k] = v; return o; }, {}),
       addr: addr && (addr.status === 'ok' || addr.status === 'chia') ? addr : null,
       nhom, q: (pend.length ? pend.map((m) => m.text || '[' + m.att.map((a) => a.type).join(',') + ']').join(' / ') : lastCust).slice(0, 400),
@@ -1060,6 +1062,18 @@ HẸN: nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chi
     const pf = PROF[A.convId]; buildProfile(A, pf && pf.full ? `có ${newSince(A, pf)} tin mới` : 'lần đầu');
   }
   // ===================== ⏰ KHÁCH ĐÃ HẸN (1.2.8) =====================
+  // dự phòng khi AI bỏ trống: nhận câu hẹn phổ biến trong tin khách
+  function guessHen(text) {
+    const t = norm(text); if (!t || t.length > 220) return null;
+    const m = t.match(/(chiều mai|tối mai|trưa mai|sáng mai|chiều nay|tối nay|trưa nay|chiều|tối|trưa|mai|lát nữa|lát|tí nữa|chút nữa|tuần sau|cuối tuần|tối về|về nhà)[^.!?]{0,30}?(gửi|chuyển khoản|chuyển tiền|\bck\b|đo|báo|nhắn|chụp|xem lại|hỏi)/);
+    if (!m || /không|thôi|khỏi|đã gửi|gửi rồi|rồi nha|rồi nhé/.test(t.slice(Math.max(0, m.index - 6), m.index + m[0].length + 12))) return null;
+    const viec = /đo|cổ tay|size|ni tay/.test(t) ? 'gửi ảnh đo cổ tay' : /chuyển khoản|chuyển tiền|\bck\b/.test(t) ? 'chuyển khoản' : /địa chỉ|sđt|số điện thoại|thông tin/.test(t) ? 'gửi thông tin nhận hàng' : /hỏi|xem lại/.test(t) ? 'hỏi lại rồi báo Shop' : 'báo lại Shop';
+    const nhac = viec === 'gửi ảnh đo cổ tay' ? 'Dạ bạn đo được cổ tay chưa ạ, bạn gửi Shop ảnh để Shop tư vấn size vừa tay cho mình nha'
+      : viec === 'chuyển khoản' ? 'Dạ bạn chuyển khoản được chưa ạ, chuyển xong bạn gửi Shop ảnh để Shop lên đơn cho mình nha'
+      : viec === 'gửi thông tin nhận hàng' ? 'Dạ bạn gửi Shop tên, số điện thoại và địa chỉ nhận hàng để Shop lên đơn cho mình nha'
+      : 'Dạ Shop chờ tin bạn nha, bạn tiện thì nhắn Shop để Shop hỗ trợ mình ạ';
+    return { viec, luc: m[1], nhac };
+  }
   function dueOf(luc, base) {
     const b = new Date(base || Date.now()); const at = (dd, h, mi) => { const d = new Date(b); d.setDate(d.getDate() + dd); d.setHours(h, mi || 0, 0, 0); return d.getTime(); };
     const l = norm(luc); let t;
@@ -1917,5 +1931,5 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   if (cfg.scrape) setTimeout(scrapeLoop, rnd(15000, 30000));
   log(`${TITLE} đã chạy`, 'ok', false);
   // Cửa sổ kiểm thử nội bộ (không ảnh hưởng người dùng)
-  window.TDGP = { S, cfg, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg };
+  window.TDGP = { S, cfg, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg, openLarkBox, setHen, henDue, dueOf, openHen, checkHenDone, renderHead, render };
 })();
