@@ -44,7 +44,7 @@ input[type=text]:focus{outline:3px solid color-mix(in srgb,var(--gold) 60%,trans
   <div><label for="t1">Dòng 1 (chữ trắng nghiêng)</label><input id="t1" type="text" value="Vòng trầm 108 hạt tốc kiến"></div>
   <div><label for="t2">Dòng 2 (chữ vàng)</label><input id="t2" type="text" value="Tài lộc - Bình an"></div>
 </div>
-<label class="drop" id="drop" for="file"><b>Bấm để chọn ảnh, hoặc kéo thả ảnh vào đây</b><span>Chọn được nhiều ảnh một lúc (JPG, PNG). Ảnh vuông cho kết quả giống mẫu nhất.</span></label>
+<label class="drop" id="drop" for="file"><b>Bấm để chọn ảnh, hoặc kéo thả ảnh vào đây</b><span>Chọn được nhiều ảnh một lúc (JPG, PNG). Hoặc copy ảnh rồi bấm <b>Ctrl+V</b> trên trang này để dán vào. Ảnh vuông cho kết quả giống mẫu nhất.</span></label>
 <input id="file" type="file" accept="image/*" multiple hidden>
 
 <style>
@@ -56,23 +56,30 @@ button:disabled{opacity:.45;cursor:default}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:14px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
-.item img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#000}
+.item img{cursor:zoom-in;display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#000}
 .item .row{display:flex;align-items:center;gap:8px;padding:8px 10px}
 .item .nm{flex:1;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item button{min-height:38px;padding:0 12px;font-size:14px}
 .empty{color:var(--mute);text-align:center;padding:26px;border:1px solid var(--line);border-radius:12px}
 .note{font-size:14px;color:var(--mute);margin-top:14px}
+.hint{flex-basis:100%;margin:0;font-size:13px;color:var(--mute)}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;padding:16px;z-index:9;cursor:zoom-out}
+.lb.on{display:flex}.lb img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 8px 40px rgba(0,0,0,.5)}
+.lb button{position:absolute;top:12px;right:12px;background:#fff;color:#2a1d12;border-color:#fff}
+.ver{font-size:12px;color:var(--mute);margin-top:28px;text-align:center}
 </style>
 <div class="bar">
   <p id="status">Chưa có ảnh nào.</p>
   <button id="clear" disabled>Xoá hết ảnh</button>
-  <button id="all" class="main" disabled>Tải tất cả (file zip)</button>
+  <button id="all" class="main" disabled>Tải tất cả ảnh</button>
+  <p class="hint">Lần đầu bấm "Tải tất cả ảnh", Chrome có thể hỏi "Trang này muốn tải xuống nhiều tệp" — hãy bấm <b>Cho phép</b>, nếu không chỉ tải được ảnh đầu tiên.</p>
 </div>
 <div class="grid" id="grid"><div class="empty">Ảnh đã chèn chữ sẽ hiện ở đây để bạn xem trước.</div></div>
-<p class="note" id="note">Đổi chữ ở 2 ô trên thì mọi ảnh tự cập nhật theo.</p>
+<p class="note" id="note">Đổi chữ ở 2 ô trên thì mọi ảnh tự cập nhật theo. Bấm vào ảnh để xem to. Chữ bạn gõ được nhớ lại cho lần sau trên máy này.</p>
+<p class="ver">Phiên bản 1.0.1</p>
+<div class="lb" id="lb"><img id="lbimg" alt="Ảnh xem to"><button id="lbx">Đóng ✕</button></div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 {
 // Thông số đo từ ảnh mẫu 2576px (tính theo chiều ngang ảnh, neo theo đáy ảnh)
@@ -155,13 +162,29 @@ grid.addEventListener('click',e=>{
   if(b.dataset.x!==undefined){job++;const it=items.splice(+b.dataset.x,1)[0];if(it&&it.url)URL.revokeObjectURL(it.url);paint();setStatus();if(items.some(x=>!x.blob))renderAll()}
 });
 btnAll.addEventListener('click',async()=>{
-  if(typeof JSZip==='undefined'){status.textContent='Chưa tải được bộ nén zip, hãy tải từng ảnh.';return}
-  btnAll.disabled=true;status.textContent='Đang nén file zip…';
-  const z=new JSZip();const used={};
-  for(const it of items){let n=outName(it.name);if(used[n]){n=n.replace(/\.jpg$/,`_${++used[n]}.jpg`)}else used[n]=1;z.file(n,it.blob)}
-  const blob=await z.generateAsync({type:'blob'},m=>{status.textContent=`Đang nén file zip… ${Math.round(m.percent)}%`});
-  setStatus();await save('anh-chen-chu.zip',blob);
+  btnAll.disabled=true;const used={};const list=items.slice();
+  for(let i=0;i<list.length;i++){
+    const it=list[i];let n=outName(it.name);if(used[n]){n=n.replace(/\.jpg$/,`_${++used[n]}.jpg`)}else used[n]=1;
+    status.textContent=`Đang tải ảnh ${i+1}/${list.length}…`;
+    if(dl){await save(n,it.blob)}else{const a=document.createElement('a');a.href=URL.createObjectURL(it.blob);a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+    await new Promise(r=>setTimeout(r,450));
+  }
+  setStatus();status.textContent=`Đã gửi lệnh tải ${list.length} ảnh. Nếu chỉ thấy 1 ảnh, hãy bấm "Cho phép" khi Chrome hỏi rồi bấm lại.`;
 });
+const lb=$('lb'),lbimg=$('lbimg');
+const closeLb=()=>{lb.classList.remove('on');lbimg.removeAttribute('src')};
+grid.addEventListener('click',e=>{const im=e.target.closest('.item img');if(im&&im.src){lbimg.src=im.src;lb.classList.add('on')}});
+lb.addEventListener('click',closeLb);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLb()});
+document.addEventListener('paste',e=>{
+  if(e.target===t1||e.target===t2)return;
+  const cd=e.clipboardData;if(!cd)return;let fs=[...(cd.files||[])];
+  if(!fs.length)fs=[...cd.items].filter(x=>x.kind==='file').map(x=>x.getAsFile()).filter(Boolean);
+  fs=fs.filter(f=>f.type.startsWith('image/'));if(!fs.length)return;e.preventDefault();
+  fs=fs.map((f,i)=>f.name&&f.name!=='image.png'?f:new File([f],`anh-dan-${Date.now()}-${i+1}.png`,{type:f.type}));
+  addFiles(fs);
+});
+try{const s=JSON.parse(localStorage.getItem('chenchu')||'null');if(s){if(typeof s.t1==='string')t1.value=s.t1;if(typeof s.t2==='string')t2.value=s.t2}}catch(e){}
+[t1,t2].forEach(el=>el.addEventListener('input',()=>{try{localStorage.setItem('chenchu',JSON.stringify({t1:t1.value,t2:t2.value}))}catch(e){}}));
 btnClear.addEventListener('click',()=>{job++;items.forEach(it=>it.url&&URL.revokeObjectURL(it.url));items=[];paint();setStatus()});
 file.addEventListener('change',()=>{addFiles(file.files);file.value=''});
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('on')}));
