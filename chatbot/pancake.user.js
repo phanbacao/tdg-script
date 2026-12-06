@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.2.6
+// @version      1.2.7
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -17,7 +17,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.2.6';
+  const VERSION = '1.2.7';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
   const TITLE = 'TDG-pancake ' + VERSION;
@@ -451,7 +451,8 @@ Shop tự xưng "Shop" (khi chủ động nhắn khách sàn lần đầu đư�
 - Đứt dây / cần xâu lại: Shop xâu dây miễn phí, khách chịu phí ship 2 chiều; mỗi vòng có tặng 1m dây dự phòng (dùng được 2 lần) – hỏi khách còn dây dự phòng không.
 - Lỡ đụng nước: lau khô bằng khăn mềm, phơi nắng nhẹ; vòng sậm màu hơn là bình thường, đeo lâu càng bóng và thơm. Vòng nhạt mùi/ẩm: phơi nắng nhẹ cho mùi trở lại; không được thì Shop đổi vòng khác.
 - Đổi lên size lớn hơn: có phí chênh lệch theo giá web (lấy từ PANCAKE – GIÁ; chưa rõ thì "Shop báo phí chênh lệch cho bạn ngay").
-- Cách xử lý: (1) đổi size – Shop tạo 2 đơn song song, 1 giao vòng mới, 1 thu hồi vòng cũ; (2) tháo bớt hạt cho vừa, Shop tặng dây + kim xâu; (3) giữ vòng cũ, mua vòng mới giá ưu đãi; (4) khách nhấn hoàn trên sàn rồi đặt lại size mới.
+- VÒNG KHÔNG VỪA SIZE (Shop chốt): (a) Vòng BÁCH XANH → KHÔNG đổi, KHÔNG thu hồi (đổi tốn 2 chiều ship); đề xuất khách mua vòng mới đúng size giá ưu đãi 35k, miễn phí ship, khách giữ vòng cũ. (b) Vòng khác có giá web DƯỚI 100k (xem PANCAKE – GIÁ) → cũng mua mới, giá ưu đãi bằng nửa giá web (làm tròn tới nghìn), miễn ship, không thu hồi. (c) Vòng từ 100k trở lên (trầm chuẩn tròn đơn, tốc kiến…) → thu hồi để đổi: Shop tạo 2 đơn song song, 1 giao vòng mới, 1 thu hồi vòng cũ; ship 25k mỗi chiều (khách sàn đánh giá 5 sao thì miễn). Cách khác: tháo bớt hạt cho vừa (Shop tặng dây + kim xâu), hoặc khách nhấn hoàn trên sàn rồi đặt lại size mới.
+- HÀNG BỂ VỠ KHI GIAO (học từ chat cũ): xin lỗi trước, xin ảnh + mã đơn. Nhang vân mây, nụ, than, hộp gỗ pano, vòng bách xanh bể/gãy/nứt → GỬI BÙ miễn phí, không thu hồi ("Dạ Shop gửi bù cho mình, mình không tốn phí gì ạ"). Vòng trầm chỉ mẻ/bể 1–2 hạt → gửi hạt thay, không đổi cả vòng (phí nếu có để nhân viên báo). Ống gỗ nhang không tăm, máng nhung bể/nứt → đổi có thu hồi. Thác khói lỗi → hoàn tiền + thu hồi, chuyển nhân viên (chuyen_nguoi=true). Xem kỹ ảnh khách gửi để biết vỡ nhiều hay chỉ mẻ hạt.
 - Xâu lại: nút thắt giấu trong hạt, đẩy hạt tìm hạt cứng; 1m dây chia đôi, gập đôi xâu, cột 3 nút rồi giấu vào hạt.
 - Vòng mất mùi: hàng để mộc, mở hộp mùi rõ nhất rồi dịu lại; đeo đều tay, hơi ấm cơ thể giúp thơm, sậm và bóng hơn; hạn chế nước.
 - Khách báo vỡ / sai hàng / thiếu hàng: xin lỗi, xin ảnh, xin mã đơn, hẹn Shop kiểm tra và gửi bù / thu hồi. Không hứa thời gian cụ thể nếu chưa có.
@@ -475,7 +476,8 @@ reply_1: trả lời thẳng đúng ý khách (hợp nhất, sẽ điền sẵn 
 Thông tin có thể nằm trong tin của KHÁCH, trong tin của SHOP (Shop hay chép lại thông tin đơn), trong GHI CHÚ, hoặc trong ảnh. Hệ thống đã trích sẵn một phần ở mục "THÔNG TIN ĐÃ TRÍCH" – kiểm tra lại và bổ sung phần thiếu.
 CHỈ lấy thông tin KHÁCH đã gửi (hoặc Shop đã chép lại thành tin tạo đơn). Địa chỉ/SĐT Shop nhắn cho khách để khách ghé KHÔNG phải của khách.
 don_viec / don_qua / don_thu: CHỈ điền khi khách ĐÃ CHỐT (đồng ý lấy, đã gửi tên/SĐT/địa chỉ, hoặc đang đổi trả có mã đơn). Đang tư vấn, khách chưa quyết (vd "để anh xem") → để trống, KHÔNG đoán. Khách thêm/bớt món sau khi chốt → don_viec ghi ĐỦ các món mới nhất, don_thu là TỔNG MỚI (cộng giá các món theo PANCAKE – GIÁ / giá Shop đã báo), câu trả lời có nói tổng tiền thì phải khớp don_thu; số tiền viết kiểu nhân viên: 149k, 1tr280, 2tr920. don_dia_chi chỉ có địa chỉ, KHÔNG kèm tên sản phẩm.
-don_ten (tên người nhận), don_sdt, don_dia_chi (đầy đủ), don_ma_san (mã đơn sàn nếu là khách sàn), don_viec (vd "Đổi 108 TRẦM CHUẨN 7li SMH sang 108 TRẦM CHUẨN 6li SMH" hoặc "5 hộp nụ cao cấp THHX 140k*5"), don_qua (quà Shop đã hứa), don_thu (vd "Thu cod: 700k, miễn phí ship ạ").
+don_ten (tên người nhận), don_sdt, don_dia_chi (đầy đủ), don_ma_san (mã đơn sàn nếu là khách sàn), don_viec, don_qua (quà Shop đã hứa), don_thu (vd "Thu cod: 700k, miễn phí ship ạ").
+don_viec = CHỈ các món bên đóng gói phải gửi đi, tên ngắn kiểu nhân viên, mỗi món 1 dòng (vd "108 bách xanh 6li", "5 hộp nụ cao cấp THHX 140k*5"). TUYỆT ĐỐI KHÔNG ghi mô tả ưu đãi/chính sách (sai: "Mua vòng mới giá ưu đãi 35k miễn phí ship"); tiền chỉ ghi ở don_thu. Mua mới giá ưu đãi khi không vừa size → don_viec "108 bách xanh 6li", don_thu "Thu cod: 35k, miễn phí ship ạ". Gửi bù hàng bể vỡ → don_viec "Gửi bù 1 HỘP VÂN MÂY CAO CẤP SMH", don_thu "Miễn phí ship ạ". Đổi có thu hồi → 2 dòng "Gửi đi: 108 trầm chuẩn 7li" và "Thu hồi: 108 trầm chuẩn 6li".
 mo_the_don=true khi khách hỏi bảo hành/đổi trả/lỗi hàng hoặc đã gửi thông tin nhận hàng. bao_hanh_tom_tat: 1 dòng nếu khách báo lỗi/bảo hành (vd "báo vỡ 2 hạt, đã xin ảnh"), không thì để trống. mo_ta_anh: mô tả ngắn ảnh khách gửi.
 
 ## LOẠI HỘI THOẠI
@@ -643,7 +645,8 @@ Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất m�
     if (don.viec && !/\n/.test(don.viec)) don.viec = don.viec.replace(/,\s+(?=\d+([.,]\d+)?\s*\p{L})/gu, '\n');
     if (changed) log('Khách thêm/bớt món sau tin tạo đơn → cập nhật sản phẩm + tổng tiền theo tin mới', '', false);
     if (don.ma && !findCodes(don.ma).order) don.ma = info.ma || '';
-    don.dc = cleanDc(don.dc); if (isShopAddr(don.dc)) don.dc = ''; if (SHOP_PHONES.includes(don.sdt)) don.sdt = ''; if (SHOP_NAME_RX.test(don.ten || '')) don.ten = info.ten && !SHOP_NAME_RX.test(info.ten) ? info.ten : '';
+    don.dc = cleanDc(don.dc); if (isShopAddr(don.dc)) don.dc = '';
+    let addr = null; try { addr = convertAddr(don.dc); if (addr && addr.status === 'ok' && norm(addr.neu) !== norm(don.dc)) { log(`Đổi địa chỉ cũ → mới: "${don.dc}" → "${addr.neu}"`, '', false); don.dcOld = don.dc; don.dc = addr.neu; } } catch (e) { } if (SHOP_PHONES.includes(don.sdt)) don.sdt = ''; if (SHOP_NAME_RX.test(don.ten || '')) don.ten = info.ten && !SHOP_NAME_RX.test(info.ten) ? info.ten : '';
     learnedFix(don);
     try {
       const tot = [1, 2, 3].map((k) => String(out['reply_' + k] || '').match(/tổng(?: đơn| cộng| tiền| cod)?(?: của (?:bạn|anh|chị))?(?: là| hết| còn)?\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ|nghìn)?)/i)).filter(Boolean).map((m) => moneyOf(m[1])).filter((x) => x >= 10000);
@@ -656,6 +659,7 @@ Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất m�
       pron: out.goi_khach || 'bạn', tinh: out.tinh_huong || '', handoff: !!out.chuyen_nguoi, lydo: out.ly_do || '', img: out.mo_ta_anh || '',
       don, bh: out.bao_hanh_tom_tat || '', openDon: !!out.mo_the_don || !!(info.track), track: info.track || '', cur: -1, sent: null, staffReplied: false,
       guiAnh: /do_tay/.test(out.gui_anh || '') ? 'dotay' : /chuyen_khoan|chuyển/.test(out.gui_anh || '') ? 'qr' : '', hs: ['co_tay', 'size', 'mua_cho_ai', 'menh', 'tam_gia', 'quan_tam', 'viec_dang_do', 'luu_y', 'dan_rieng', 'su_kien'].reduce((o, k) => { const v = String(out['hs_' + k] || '').trim(); if (v && !/^(không|chưa|none|null|-)/i.test(v)) o[k] = v; return o; }, {}),
+      addr: addr && (addr.status === 'ok' || addr.status === 'chia') ? addr : null,
       nhom, q: (pend.length ? pend.map((m) => m.text || '[' + m.att.map((a) => a.type).join(',') + ']').join(' / ') : lastCust).slice(0, 400),
     };
   }
@@ -1087,6 +1091,93 @@ Chỉ điền thông tin MỚI vừa xuất hiện ở mấy tin gần nhất m�
     } catch (e) { }
   }
 
+  // ===================== ĐỊA CHỈ CŨ → MỚI (sáp nhập 01/07/2025 + các thay đổi sau đó) =====================
+  // Bảng đối chiếu xã/phường cũ → mới: GitHub tdg-script (dữ liệu vietnamadminunits). Tên xã/tỉnh HIỆN HÀNH: bộ dữ liệu ThangLeQuoc (được cập nhật đều, vd Bắc Ninh/Quảng Ninh/Đồng Nai lên thành phố) – bot tự tải lại mỗi 7 ngày.
+  const DVHC_URL = RAW_DIR + 'data/dvhc-cu-moi.json';
+  const DVHC_NOW = 'https://raw.githubusercontent.com/thanglequoc/vietnamese-provinces-database/master/json/';
+  const AD = { map: null, now: null, ver: '', at: 0, loading: null };
+  async function loadDvhc(force) {
+    if (AD.loading) return AD.loading;
+    AD.loading = (async () => {
+      const t0 = Date.now();
+      try {
+        let c = null; try { c = await DB.get('kv', 'dvhc_v1'); } catch (e) { }
+        if (force || !c || !c.map || Date.now() - (c.at || 0) > 7 * 864e5) {
+          const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          const [m, now, meta] = await Promise.all([get(DVHC_URL + '?v=' + VERSION), get(DVHC_NOW + 'vn_only_simplified_json_generated_data_vn_units_minified.json'), get(DVHC_NOW + 'vn_provinces_metadata.json')]);
+          const nowC = Array.isArray(now) ? { p: Object.fromEntries(now.map((p) => [p.Code, p.FullName])), w: Object.fromEntries(now.flatMap((p) => (p.Wards || []).map((w) => [w.Code, [w.FullName, p.Code]]))) } : null;
+          if (m || nowC) {
+            c = { at: Date.now(), map: m || (c && c.map) || null, now: nowC || (c && c.now) || null, ver: meta ? `${meta.DatasetVersion} · ${meta.LatestDecree}` : (c && c.ver) || '' };
+            try { await DB.put('kv', c, 'dvhc_v1'); } catch (e) { }
+            log(`Đã tải dữ liệu địa giới (${Math.round((Date.now() - t0) / 1000)}s)${c.ver ? ' – bản hiện hành ' + c.ver : ''}${nowC ? '' : ' – chưa lấy được tên hiện hành, dùng tên 2025'}`, 'ok', false);
+          } else log('Không tải được dữ liệu địa giới → dùng bản đã lưu (nếu có), lần sau thử lại', 'warn', false);
+        }
+        if (c) Object.assign(AD, { map: c.map, now: c.now, ver: c.ver, at: c.at });
+      } catch (e) { log('Dữ liệu địa giới lỗi: ' + e.message, 'warn', false); }
+      finally { AD.loading = null; renderCfgInfo(); }
+    })();
+    return AD.loading;
+  }
+  // bỏ dấu, giữ vị trí từng ký tự để cắt đúng chỗ trên câu gốc
+  function nzMap(raw) {
+    const s = String(raw || '').normalize('NFC'); let c = ''; const idx = [];
+    for (let i = 0; i < s.length; i++) { let ch = s[i].toLowerCase(); if (ch === 'đ') ch = 'd'; ch = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); if (/^[a-z0-9]$/.test(ch)) { c += ch; idx.push(i); } }
+    return { s, c, idx };
+  }
+  const PROV_EXTRA = { 'Thành phố Hồ Chí Minh': ['tphcm', 'tphochiminh', 'saigon'] };
+  const wardShow = (n) => String(n || '').replace(/^(Phường|Xã|Thị trấn|Đặc khu)\s/, (m) => m.toLowerCase());
+  const provShow = (n) => (/Hồ Chí Minh/.test(n) ? 'TP.HCM' : String(n || '').replace(/^Thành phố\s/, 'TP ').replace(/^Tỉnh\s/, 'tỉnh '));
+  function newWardInfo(code) {
+    const m = AD.map, w = AD.now && AD.now.w[code], o = m.n[code] || ['', ''];
+    const pc = (w && w[1]) || o[1]; return { code, ward: (w && w[0]) || o[0], prov: (AD.now && AD.now.p[pc]) || m.np[pc] || '' };
+  }
+  function convertAddr(raw) {
+    const m = AD.map; if (!m || !raw || String(raw).length < 6) return null;
+    const { s, c, idx } = nzMap(raw); if (!c) return null;
+    const LT = /[\p{L}\p{N}]/u;
+    const ok = (p, n) => { const a = idx[p], b = idx[p + n - 1]; return !(a > 0 && LT.test(s[a - 1])) && !(b < s.length - 1 && LT.test(s[b + 1])); };
+    const hit = (kws, before) => { let best = null; for (const k of kws) { if (!k || k.length < 2) continue; let p = c.indexOf(k); while (p >= 0) { if ((before == null || p + k.length <= before) && ok(p, k.length) && (!best || k.length > best.len || (k.length === best.len && p > best.pos))) best = { pos: p, len: k.length }; p = c.indexOf(k, p + 1); } } return best; };
+    const provHits = m.p.map((p, i) => ({ i, h: hit(p[1].concat(PROV_EXTRA[p[0]] || [])) })).filter((x) => x.h);
+    const inProv = (h) => provHits.some((x) => h.pos < x.h.pos + x.h.len && x.h.pos < h.pos + h.len); // trùng chữ tên tỉnh (vd "Lắk" trong "Đắk Lắk")
+    const provSet = provHits.length ? provHits.map((x) => x.i) : m.p.map((p, i) => i);
+    const cands = []; provSet.forEach((pi) => (m.d[pi] || []).forEach((d, di) => { const h = hit(d[1]); if (h && !inProv(h) && (provHits.length || h.len >= 5)) cands.push({ pi, di, h }); }));
+    // không ghi quận/huyện: chỉ đổi khi có tỉnh + tên xã cũ ghi rõ "phường/xã…" và tên đó KHÔNG phải tên xã/phường hiện hành (tránh đổi nhầm địa chỉ đã là địa chỉ mới)
+    if (!cands.length && provHits.length) {
+      const curNames = new Set(); Object.values(m.n).forEach((x) => curNames.add(nzMap(x[0]).c)); if (AD.now) Object.values(AD.now.w).forEach((x) => curNames.add(nzMap(x[0]).c));
+      const found = [];
+      provHits.forEach((x) => (m.d[x.i] || []).forEach((D, di) => D[2].forEach((w) => { const h = hit(w[1].filter((k) => /^(phuong|xa|thitran)/.test(k))); if (h && !inProv(h) && !curNames.has(nzMap(w[0]).c)) found.push({ cd: { pi: x.i, di, h: { pos: c.length, len: 0 } }, w, h, D }); })));
+      const tg = new Set(found.map((f) => f.w[2].join('|')));
+      if (found.length && tg.size === 1) { const f = found.sort((a, b) => b.h.len - a.h.len)[0]; return finishAddr(s, idx, f, m); }
+      return { status: 'none' };
+    }
+    if (!cands.length) return { status: 'none' };
+    let best = null, tie = false;
+    for (const cd of cands) {
+      const D = m.d[cd.pi][cd.di];
+      for (const w of D[2]) { const h = hit(w[1], cd.h.pos); if (!h || inProv(h)) continue; const sc = h.len * 10 + cd.h.len * 3 + (provHits.some((x) => x.i === cd.pi) ? 60 : 0); if (!best || sc > best.sc) { tie = !!best && best.cd.pi !== cd.pi && best.sc === sc; best = { cd, w, h, sc, D }; } else if (best && sc === best.sc && best.cd.pi !== cd.pi) tie = true; }
+    }
+    if (!best) return { status: 'thieu', district: m.d[cands[0].pi][cands[0].di][0] };
+    if (tie) return { status: 'none' };
+    return finishAddr(s, idx, best, m);
+  }
+  function finishAddr(s, idx, best, m) {
+    let street = s.slice(0, idx[best.h.pos]).replace(/[\s,.;\-–]+$/, '');
+    for (let k = 0; k < 3; k++) street = street.replace(/(^|[\s,.;\-–]+)(phường|phuong|p|xã|xa|x|thị\s*trấn|thi\s*tran|tt|f)\.?\s*$/iu, '').replace(/[\s,.;\-–]+$/, '');
+    const raw = s;
+    const oldTxt = `${best.w[0]}, ${best.D[0]}, ${m.p[best.cd.pi][0]}`;
+    const opts = best.w[2].map(newWardInfo);
+    if (opts.length > 1) return { status: 'chia', old: raw, oldWard: best.w[0], oldTxt, opts, street };
+    const o = opts[0]; if (!o.ward) return { status: 'none' };
+    const neu = [street, wardShow(o.ward), provShow(o.prov)].filter(Boolean).join(', ');
+    return { status: 'ok', old: raw, oldTxt, neu, ward: o.ward, prov: o.prov };
+  }
+  function addrMsg(ac, pron) {
+    if (!ac) return '';
+    const t = ac.status === 'ok' ? `Dạ Shop ghi địa chỉ mới (sau sáp nhập) là ${ac.neu} đúng không ạ`
+      : ac.status === 'chia' ? `Dạ ${wardShow(ac.oldWard)} cũ nay đã tách thành ${ac.opts.map((o) => wardShow(o.ward)).join(' và ')}, bạn ở ${ac.opts.length > 2 ? 'xã/phường nào' : 'bên nào'} để Shop ghi đúng địa chỉ mới giúp Shop nha` : '';
+    return t ? finishText(t, norm(pron || 'bạn')) : '';
+  }
+
   // ===================== GỬI ẢNH (hướng dẫn đo tay · mã QR chuyển khoản) =====================
   const IMG = { dotay: { url: RAW_DIR + 'anh/do-tay-smh.jpg', name: 'huong-dan-do-co-tay.jpg', label: 'ảnh hướng dẫn đo tay', only: 'SMH' }, qr: { url: RAW_DIR + 'anh/qr-chuyen-khoan.jpg', name: 'ma-qr-chuyen-khoan.jpg', label: 'mã QR chuyển khoản' } };
   const imgCache = {};
@@ -1493,6 +1584,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       else if (act === 'relearn') { loadLessons(true).then(() => { renderCfgInfo(); }); }
       else if (act === 'sendimg') sendImage(val);
       else if (act === 'editimg') openImgEditor(val);
+      else if (act === 'addrmsg') { const sg = curSg(); const t = sg && addrMsg(sg.addr, sg.pron); const ta = chatBox(); if (t && ta) { const cur = (ta.value || '').trim(); if (cur && !isBotText(cur)) { S.err = 'Ô chat đang có chữ bạn gõ – gửi hoặc xoá trước rồi bấm lại'; render(); } else { setChat(ta, t); S.imgFill = S.imgFill || {}; S.imgFill[S.active.convId] = { kind: 'diachi', text: t, at: Date.now() }; log('Đã điền câu ' + (sg.addr.status === 'ok' ? 'xác nhận địa chỉ mới' : 'hỏi lại xã/phường mới') + ' vào ô chat', 'ok', false); } } }
       else if (act === 'hsrefresh') { if (S.active) { const pf = PROF[S.active.convId]; if (pf) pf.fullLast = '__'; buildProfile(S.active, 'nhân viên bấm ↻'); } }
       else if (act === 'opencross') { const x = (S.active && S.active.cross || []).find((y) => y.conv === val); openConv(val, x ? x.name : ''); }
       else if (act === 'reviewnow') { localStorage.removeItem(REV_KEY); selfReviewTick(true); }
@@ -1613,7 +1705,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       if (nc) z.push('<button class="p" data-act="forcedraft">Vẫn soạn</button><button data-act="iscust">✓ Là khách mua</button>');
       else { if (ended) z.push('<button class="p" data-act="proactive">✍ Soạn câu nhắn chủ động</button>'); z.push('<button data-act="notcust" title="Nhân viên nội bộ, nhà cung cấp, quảng cáo… – bot sẽ nhớ cho mọi máy">🚫 Không phải khách</button>'); }
     }
-    if (A && A.page && !busy) { const h = imgHint(A, sg); const ib = (k, lab) => `<button class="${h[k] ? 'p ib' : 'ib'}" data-act="sendimg" data-val="${k}" ${S.sending ? 'disabled' : ''} title="Đưa ${IMG[k].label} + câu kèm vào ô chat để bạn xem lại rồi gửi">${h[k] ? '⭐ ' : ''}📎 ${lab}</button>`; const pen = (k) => `<button class="pen" data-act="editimg" data-val="${k}" title="Đổi ảnh / sửa câu kèm cho Zalo ${A.page.short}">✏️</button>`; z.push(`<span class="ibw">${hasImg(A.page.short, 'dotay') ? ib('dotay', 'Ảnh đo tay') : `<button class="ib off" data-act="editimg" data-val="dotay" title="Zalo ${A.page.short} chưa có ảnh đo tay – bấm để chọn ảnh">📎 Ảnh đo tay</button>`}${pen('dotay')}</span><span class="ibw">${ib('qr', 'Mã QR chuyển khoản')}${pen('qr')}</span>`); if (S.imgStage) z.push(`<span class="mini">${esc(S.imgStage)}</span>`); }
+    if (A && A.page && !busy) { const h = imgHint(A, sg); const ib = (k, lab) => `<button class="${h[k] ? 'p ib' : 'ib'}" data-act="sendimg" data-val="${k}" ${S.sending ? 'disabled' : ''} title="Đưa ${IMG[k].label} + câu kèm vào ô chat để bạn xem lại rồi gửi">${h[k] ? '⭐ ' : ''}📎 ${lab}</button>`; const pen = (k) => `<button class="pen" data-act="editimg" data-val="${k}" title="Đổi ảnh / sửa câu kèm cho Zalo ${A.page.short}">✏️</button>`; if (sg && sg.addr) z.push(`<button class="ib p" data-act="addrmsg" title="${esc(sg.addr.status === 'ok' ? 'Khách gửi địa chỉ cũ: ' + sg.addr.old + ' → mới: ' + sg.addr.neu : 'Xã cũ đã tách, cần hỏi khách xã/phường mới')}">📍 ${sg.addr.status === 'ok' ? 'Xác nhận địa chỉ mới' : 'Hỏi xã/phường mới'}</button>`); z.push(`<span class="ibw">${hasImg(A.page.short, 'dotay') ? ib('dotay', 'Ảnh đo tay') : `<button class="ib off" data-act="editimg" data-val="dotay" title="Zalo ${A.page.short} chưa có ảnh đo tay – bấm để chọn ảnh">📎 Ảnh đo tay</button>`}${pen('dotay')}</span><span class="ibw">${ib('qr', 'Mã QR chuyển khoản')}${pen('qr')}</span>`); if (S.imgStage) z.push(`<span class="mini">${esc(S.imgStage)}</span>`); }
     const zh = z.join(''); if (els.zact.innerHTML !== zh) els.zact.innerHTML = zh;
   }
   function renderLines(busy, sg) {
@@ -1660,7 +1752,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     if (!A || !A.page) { els.chk.innerHTML = '<li>Mở một khách Zalo để xem thông tin đơn</li>'; if (document.activeElement !== els.don) els.don.value = ''; els.donnotes.textContent = ''; return; }
     const d = donOf(A); const info = A.info || {};
     const li = (lab, v, miss) => `<li><span>${lab}</span>${v ? `<span class="okk" title="${esc(v)}">✓ ${esc(String(v).split('\n')[0].slice(0, 34))}</span>` : `<span class="no">✗ ${miss || 'thiếu'}</span>`}</li>`;
-    els.chk.innerHTML = li('Mã đơn sàn', d.ma, info.track ? 'khách gửi mã vận đơn' : 'chưa có (đơn mới thì bỏ qua)') + li('Tên', d.ten) + li('SĐT', d.sdt) + li('Địa chỉ', d.dc) + li('Sản phẩm / việc', d.viec) + `<li><span>Ngày đặt · đã đánh giá</span><span class="mini">bản 2.0 tự tra sàn</span></li>`;
+    els.chk.innerHTML = li('Mã đơn sàn', d.ma, info.track ? 'khách gửi mã vận đơn' : 'chưa có (đơn mới thì bỏ qua)') + li('Tên', d.ten) + li('SĐT', d.sdt) + li('Địa chỉ', d.dc) + addrRow(curSg()) + li('Sản phẩm / việc', d.viec) + `<li><span>Ngày đặt · đã đánh giá</span><span class="mini">bản 2.0 tự tra sàn</span></li>`;
     const txt = S.donEdit[A.convId] !== undefined ? S.donEdit[A.convId] : orderText(d, A.page, A);
     if (document.activeElement !== els.don && els.don.value !== txt) els.don.value = txt;
     const ns = (A.notes || []); const cur = orderNoteOf(A);
@@ -1668,7 +1760,12 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     els.donnotes.innerHTML = ns.length ? `Ghi chú đã có (${ns.length})${cur ? ' · bot sẽ sửa ghi chú đơn hiện có, không tạo thêm' : ''}: ${ns.slice(-3).map((n) => esc(n.msg.split('\n')[0].slice(0, 40))).join(' · ')}` : 'Chưa có ghi chú ở ô Thông tin · đủ tên/SĐT/địa chỉ/sản phẩm bot mới ghi';
     els.autonote.textContent = 'Tự ghi ô Thông tin: ' + (cfg.autoNote ? 'BẬT' : 'tắt');
   }
-  function renderCfgInfo() { if (!panel) return; const sc = S.scrape; const k = panel.querySelector('#c-kb'); if (k) k.textContent = 'Kho tri thức: ' + S.kbStatus; const e = panel.querySelector('#c-sc'); if (e && !/Apps Script:/.test(e.textContent)) e.innerHTML = `<b>Cào dữ liệu</b>: ${cfg.scrape ? (sc.on ? '● đang chạy' : 'chờ') : 'đã tắt'} · ${esc(sc.stage)}<br>Hội thoại ${sc.done}/${sc.total} · ${sc.msgs} tin · chờ gửi Sheet ${sc.unsynced}${sc.last ? ' · lượt cuối ' + sc.last : ''}${sc.err ? `<br><span class="no">Lỗi gần nhất: ${esc(sc.err)}</span>` : ''}`; const f = panel.querySelector('#c-foot'); if (f) f.textContent = `Người dùng: ${cfg.userName || '?'} · ${TITLE}${S.newVer ? ' · có bản mới ' + S.newVer : ''}`; const li = panel.querySelector('#c-learninfo'); if (li) { const all = allLessons(); li.innerHTML = `<b>Tự học</b>: ${all.length} bài học (${all.filter((l) => l.type === 'mẫu câu').length} mẫu câu · ${all.filter((l) => l.type === 'sửa sai').length} sửa sai · ${all.filter((l) => l.type === 'sửa đơn').length} sửa đơn · ${Object.keys(notCust).length} không phải khách)${LEARN.local.length ? ' · ' + LEARN.local.length + ' bài chưa lên Sheet' : ''}<br>Chat cũ: ${PAIRS.length} cặp · ${PSTAT.chot} dẫn tới chốt đơn · ${PSTAT.vui} khách hài lòng · ${PSTAT.xau} bị loại<br>Rà soát gần nhất: ${esc(localStorage.getItem(REV_KEY) || 'chưa')}${LEARN.at ? ' · tải bài học lúc ' + fmtT(LEARN.at) : ''}`; } }
+  function addrRow(sg) {
+    const a = sg && sg.addr; if (!a) return '';
+    if (a.status === 'ok') return `<li class="adr"><span>📍 Địa chỉ cũ → mới</span><span class="mini">${esc(a.old)} → <b>${esc(a.neu)}</b> <button class="ib" data-act="addrmsg">💬 Câu xác nhận</button></span></li>`;
+    return `<li class="adr"><span>⚠ Xã cũ đã tách</span><span class="mini">${esc(a.oldWard)} cũ nay thuộc ${a.opts.map((o) => esc(wardShow(o.ward))).join(' hoặc ')} – chưa đổi được <button class="ib" data-act="addrmsg">💬 Câu hỏi khách</button></span></li>`;
+  }
+  function renderCfgInfo() { if (!panel) return; const sc = S.scrape; const k = panel.querySelector('#c-kb'); if (k) k.textContent = 'Kho tri thức: ' + S.kbStatus + ' · Địa giới: ' + (AD.map ? (AD.ver || 'bản 2025') + (AD.at ? ' (tải ' + new Date(AD.at).toLocaleDateString('vi-VN') + ')' : '') : 'chưa tải'); const e = panel.querySelector('#c-sc'); if (e && !/Apps Script:/.test(e.textContent)) e.innerHTML = `<b>Cào dữ liệu</b>: ${cfg.scrape ? (sc.on ? '● đang chạy' : 'chờ') : 'đã tắt'} · ${esc(sc.stage)}<br>Hội thoại ${sc.done}/${sc.total} · ${sc.msgs} tin · chờ gửi Sheet ${sc.unsynced}${sc.last ? ' · lượt cuối ' + sc.last : ''}${sc.err ? `<br><span class="no">Lỗi gần nhất: ${esc(sc.err)}</span>` : ''}`; const f = panel.querySelector('#c-foot'); if (f) f.textContent = `Người dùng: ${cfg.userName || '?'} · ${TITLE}${S.newVer ? ' · có bản mới ' + S.newVer : ''}`; const li = panel.querySelector('#c-learninfo'); if (li) { const all = allLessons(); li.innerHTML = `<b>Tự học</b>: ${all.length} bài học (${all.filter((l) => l.type === 'mẫu câu').length} mẫu câu · ${all.filter((l) => l.type === 'sửa sai').length} sửa sai · ${all.filter((l) => l.type === 'sửa đơn').length} sửa đơn · ${Object.keys(notCust).length} không phải khách)${LEARN.local.length ? ' · ' + LEARN.local.length + ' bài chưa lên Sheet' : ''}<br>Chat cũ: ${PAIRS.length} cặp · ${PSTAT.chot} dẫn tới chốt đơn · ${PSTAT.vui} khách hài lòng · ${PSTAT.xau} bị loại<br>Rà soát gần nhất: ${esc(localStorage.getItem(REV_KEY) || 'chưa')}${LEARN.at ? ' · tải bài học lúc ' + fmtT(LEARN.at) : ''}`; } }
   function renderLog() { if (!els.log) return; els.log.innerHTML = S.log.slice(0, 60).map((l) => `<div class="${l.cls}">${l.t} ${esc(l.msg)}</div>`).join(''); }
 
   // ===================== NGƯỜI DÙNG = TÀI KHOẢN PANCAKE =====================
@@ -1676,7 +1773,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
 
   // ===================== KHỞI ĐỘNG =====================
   buildUi();
-  loadUser(); loadKB(false); loadCustom(); buildPairs().catch(() => { }); setTimeout(() => loadLessons(true), 4000);
+  loadUser(); loadKB(false); loadCustom(); setTimeout(() => loadDvhc(false), rnd(5000, 12000)); setInterval(() => loadDvhc(false), 6 * 3600e3); buildPairs().catch(() => { }); setTimeout(() => loadLessons(true), 4000);
   setInterval(() => loadLessons(false), 15 * 60000);
   setInterval(() => selfReviewTick(false), 10 * 60000 + rnd(0, 60000)); setTimeout(() => selfReviewTick(false), rnd(60000, 120000));
   setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 6 * 3600e3);
