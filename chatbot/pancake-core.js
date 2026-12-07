@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.2.9
-// @whatsnew    Tự ghi + tự sửa ô Thông tin khi khách chốt · đọc tên/SĐT/địa chỉ từ ảnh khách gửi (bấm ✓ để dùng) · báo cáo sáng gọn, đếm đúng đơn
+// @version      1.3
+// @whatsnew    Gửi Lark: chọn người cần tag (mặc định Mỹ Ty), xem trước hiện đúng dòng tag
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.2.9';
+  const VERSION = '1.3';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -1339,22 +1339,37 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   // ===================== 📤 GỬI LARK TẠO ĐƠN (1.2.8) =====================
   const LARK_KW = /ship|Ship|cod|Cod|Thu/; // từ khoá Cao đặt cho bot nhóm "Tạo đơn TDG"
   const fmtAt = (t) => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+  // 1.3: thành viên nhóm Tạo đơn TDG để chọn người tag (Apps Script trả về, lưu tạm 6 tiếng trên máy)
+  const MEM_KEY = 'tdgp_lark_members'; const MEM_DEF = [{ name: 'Mỹ Ty', id: 'ou_8839e13651b956cedad54aef3fd97df8' }];
+  async function larkMembers() {
+    try { const c = JSON.parse(localStorage.getItem(MEM_KEY) || 'null'); if (c && Date.now() - c.at < 6 * 3600e3 && c.list.length) return c.list; } catch (e) { }
+    if (!cfg.hook) return MEM_DEF;
+    try { const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'members=1&t=' + Date.now())).json(); if (j && j.ok && Array.isArray(j.members) && j.members.length) { try { localStorage.setItem(MEM_KEY, JSON.stringify({ at: Date.now(), list: j.members })); } catch (e) { } return j.members; } } catch (e) { }
+    return MEM_DEF;
+  }
   function openLarkBox() {
     const A = S.active; if (!A || !A.page || !panel) { S.err = 'Mở một khách Zalo trước rồi bấm Gửi Lark'; render(); return; }
     const old = panel.querySelector('#tdg-imged'); if (old) old.remove();
     const note = orderNoteOf(A); const start = S.donEdit[A.convId] !== undefined ? els.don.value : (note && note.msg) || els.don.value || '';
     const box = document.createElement('div'); box.id = 'tdg-imged';
     box.innerHTML = `<div class="ie-in"><div class="ie-h"><b>📤 Gửi Lark – nhóm Tạo đơn TDG</b><a data-x="close">✕</a></div>
-      <label class="ie-l" style="margin-top:0">Tin tạo đơn (sửa trực tiếp ở đây)</label><textarea rows="7"></textarea>
+      <label class="ie-l" style="margin-top:0">Tag người trong nhóm (bấm để chọn/bỏ)</label><div class="lk-tags"><span class="ie-st">⏳ đang tải danh sách…</span></div>
+      <label class="ie-l">Tin tạo đơn (sửa trực tiếp ở đây)</label><textarea rows="7"></textarea>
       <div class="ie-st lk-kw" style="margin-top:3px"></div>
       <label class="ie-l">Xem trước – nhóm Lark sẽ nhận đúng như sau</label><div class="lk-pv"></div>
       <div class="ie-row"><button class="b p" data-x="send">📤 Gửi</button><button class="b" data-x="close">Đóng</button><span class="ie-st lk-st"></span></div></div>`;
     panel.appendChild(box);
     const ta = box.querySelector('textarea'), pv = box.querySelector('.lk-pv'), kw = box.querySelector('.lk-kw'), st = box.querySelector('.lk-st');
     ta.value = start;
-    const upd = () => { const t = ta.value.trim(); pv.textContent = t || '(trống)'; const m = t.match(LARK_KW); kw.innerHTML = !t ? '' : m ? `✓ có từ khoá "${esc(m[0])}" – nhóm Lark sẽ nhận` : '<span style="color:#dc2626">⚠ thiếu từ khoá ship / cod / Thu – nhóm Lark sẽ không nhận, thêm dòng "Thu cod: …" hoặc "ship" rồi gửi</span>'; };
-    ta.oninput = upd; upd(); setTimeout(() => ta.focus(), 50);
+    const tagBox = box.querySelector('.lk-tags'); let members = MEM_DEF; const picked = new Set();
+    const tagLine = () => members.filter((m) => picked.has(m.id)).map((m) => '@' + m.name).join(' ');
+    const drawTags = () => { tagBox.innerHTML = members.map((m) => `<button class="b lk-tag${picked.has(m.id) ? ' on' : ''}" data-tag="${esc(m.id)}">${picked.has(m.id) ? '✓ ' : ''}${esc(m.name)}</button>`).join(''); };
+    const upd = () => { const t = ta.value.trim(); const tl = tagLine(); pv.textContent = t ? (tl ? tl + '\n' : '') + t : '(trống)'; const m = t.match(LARK_KW); kw.innerHTML = !t ? '' : m ? `✓ có từ khoá "${esc(m[0])}" – nhóm Lark sẽ nhận` : '<span style="color:#dc2626">⚠ thiếu từ khoá ship / cod / Thu – nhóm Lark sẽ không nhận, thêm dòng "Thu cod: …" hoặc "ship" rồi gửi</span>'; };
+    ta.oninput = upd;
+    members.forEach((m) => { if (/mỹ ty/i.test(m.name)) picked.add(m.id); }); drawTags(); upd(); setTimeout(() => ta.focus(), 50);
+    larkMembers().then((list) => { members = list; picked.clear(); members.forEach((m) => { if (/mỹ ty/i.test(m.name)) picked.add(m.id); }); drawTags(); upd(); });
     box.onclick = async (e) => {
+      const tg = e.target.closest('[data-tag]'); if (tg) { e.stopPropagation(); const id = tg.dataset.tag; if (picked.has(id)) picked.delete(id); else picked.add(id); drawTags(); upd(); return; }
       const x = e.target.closest('[data-x]'); if (!x) return; e.stopPropagation();
       if (x.dataset.x === 'close') { box.remove(); return; }
       if (x.dataset.x !== 'send' || x.disabled) return;
@@ -1368,10 +1383,10 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       if (lk && lk.h !== h && !confirm(`Khách này đã gửi Lark 1 đơn lúc ${fmtAt(lk.at)}${lk.who ? ' (' + lk.who + ')' : ''}.\nĐây là đơn khác – vẫn gửi?`)) { st.textContent = 'Đã huỷ'; return; }
       x.disabled = true; x.textContent = '⏳ Đang gửi…'; st.textContent = ''; log(`📤 Đang gửi Lark đơn ${A.name}…`, '', false);
       let j = null;
-      try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'larkdon', text: t, user: cfg.userName || '', conv: A.convId, br: A.page.short, name: A.name }) }); j = await r.json().catch(() => null); } catch (err) { j = { ok: false, err: 'không kết nối được Apps Script' }; }
+      try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'larkdon', text: t, user: cfg.userName || '', conv: A.convId, br: A.page.short, name: A.name, tags: members.filter((m) => picked.has(m.id)) }) }); j = await r.json().catch(() => null); } catch (err) { j = { ok: false, err: 'không kết nối được Apps Script' }; }
       if (j && j.ok) {
         pf.lark = { at: Date.now(), who: cfg.userName || '', h, n: (lk && lk.h === h ? (lk.n || 1) + 1 : 1) }; pf.name = pf.name || A.name; pf.at = Date.now(); saveProf(); pushProfile(pf, true);
-        learnDon(A, t); log(`✓ Đã gửi Lark đơn ${A.name}`, 'ok'); box.remove(); render();
+        learnDon(A, t); log(`✓ Đã gửi Lark đơn ${A.name}${tagLine() ? ' · tag ' + tagLine() : ''}${j.tag === false && tagLine() ? ' (Lark chưa nhận tag – đã gửi kèm tên dạng chữ)' : ''}`, 'ok'); box.remove(); render();
       } else {
         const why = (j && (j.err || j.msg)) || 'Apps Script không trả lời'; x.disabled = false; x.textContent = '📤 Gửi lại'; st.innerHTML = `<span style="color:#dc2626">✗ chưa gửi được: ${esc(why)}</span>`; log('✗ Gửi Lark lỗi: ' + why, 'err');
       }
@@ -1524,6 +1539,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
 #tdg-imged .ie-pick{flex:0 0 auto;cursor:pointer}#tdg-imged .ie-l{display:block;font-size:12px;font-weight:700;margin-top:8px}
 #tdg-imged textarea{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font-size:13px;resize:vertical}
 #tdg-imged .ie-note{font-size:11px;color:#94a3b8;margin-top:3px}
+#tdg-imged .lk-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}#tdg-imged .lk-tag{padding:3px 9px;font-size:12px;border-radius:999px}#tdg-imged .lk-tag.on{background:#2563eb;color:#fff;border-color:#2563eb}
 #tdg-imged .lk-pv{white-space:pre-wrap;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;font-size:12.5px;max-height:170px;overflow:auto;color:#0f172a}
 #tdg .lark-st .okk{color:#16a34a;font-weight:600}
 #tdg .imgsug:empty{display:none}#tdg .imgsug{margin-top:6px;border:1px dashed #0ea5e9;background:#f0f9ff;border-radius:8px;padding:6px 8px;font-size:12px}#tdg .imgsug .is-h{font-weight:700;color:#0369a1;margin-bottom:3px}#tdg .imgsug span{color:#64748b}#tdg .imgsug .is-cut{color:#b45309;margin-top:3px}
