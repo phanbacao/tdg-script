@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.2.8
-// @whatsnew    Tự cập nhật khi có bản mới · nút 📤 Gửi Lark tạo đơn · ⏰ nhắc khách đã hẹn · lấy SĐT từ dòng kết bạn Zalo
+// @version      1.2.9
+// @whatsnew    Tự ghi + tự sửa ô Thông tin khi khách chốt · đọc tên/SĐT/địa chỉ từ ảnh khách gửi (bấm ✓ để dùng) · báo cáo sáng gọn, đếm đúng đơn
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.2.8';
+  const VERSION = '1.2.9';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -380,7 +380,7 @@
   // Chạy đua: model trong ⚙ trước; sau 6 giây chưa xong thì gọi thêm flash-lite-latest; sau 14 giây gọi thêm flash-latest. Model nào báo 404 thì bỏ qua cho đến khi tải lại trang.
   const GEMINI_RACE = [{ model: null, delay: 0 }, { model: 'gemini-flash-lite-latest', delay: 3000 }, { model: 'gemini-flash-latest', delay: 8000 }, { model: 'gemini-3.8-flash', delay: 15000 }];
   const DEAD_MODELS = new Set();
-  const OUT_SCHEMA = { type: 'OBJECT', properties: { reply_1: { type: 'STRING' }, kieu_1: { type: 'STRING' }, reply_2: { type: 'STRING' }, kieu_2: { type: 'STRING' }, reply_3: { type: 'STRING' }, kieu_3: { type: 'STRING' }, goi_khach: { type: 'STRING' }, tinh_huong: { type: 'STRING' }, mo_the_don: { type: 'BOOLEAN' }, chuyen_nguoi: { type: 'BOOLEAN' }, ly_do: { type: 'STRING' }, mo_ta_anh: { type: 'STRING' }, don_ten: { type: 'STRING' }, don_sdt: { type: 'STRING' }, don_dia_chi: { type: 'STRING' }, don_ma_san: { type: 'STRING' }, don_viec: { type: 'STRING' }, don_qua: { type: 'STRING' }, don_thu: { type: 'STRING' }, bao_hanh_tom_tat: { type: 'STRING' }, nhom: { type: 'STRING' }, khong_phai_khach: { type: 'BOOLEAN' }, loai_hoi_thoai: { type: 'STRING' }, gui_anh: { type: 'STRING' }, hs_co_tay: { type: 'STRING' }, hs_size: { type: 'STRING' }, hs_mua_cho_ai: { type: 'STRING' }, hs_menh: { type: 'STRING' }, hs_tam_gia: { type: 'STRING' }, hs_quan_tam: { type: 'STRING' }, hs_viec_dang_do: { type: 'STRING' }, hs_luu_y: { type: 'STRING' }, hs_dan_rieng: { type: 'STRING' }, hen_viec: { type: 'STRING' }, hen_luc: { type: 'STRING' }, hen_nhac: { type: 'STRING' }, hs_su_kien: { type: 'STRING' } }, required: ['reply_1', 'reply_2', 'reply_3', 'goi_khach', 'mo_the_don'] };
+  const OUT_SCHEMA = { type: 'OBJECT', properties: { reply_1: { type: 'STRING' }, kieu_1: { type: 'STRING' }, reply_2: { type: 'STRING' }, kieu_2: { type: 'STRING' }, reply_3: { type: 'STRING' }, kieu_3: { type: 'STRING' }, goi_khach: { type: 'STRING' }, tinh_huong: { type: 'STRING' }, mo_the_don: { type: 'BOOLEAN' }, chuyen_nguoi: { type: 'BOOLEAN' }, ly_do: { type: 'STRING' }, mo_ta_anh: { type: 'STRING' }, don_ten: { type: 'STRING' }, don_sdt: { type: 'STRING' }, don_dia_chi: { type: 'STRING' }, don_ma_san: { type: 'STRING' }, don_viec: { type: 'STRING' }, don_qua: { type: 'STRING' }, don_thu: { type: 'STRING' }, bao_hanh_tom_tat: { type: 'STRING' }, nhom: { type: 'STRING' }, khong_phai_khach: { type: 'BOOLEAN' }, loai_hoi_thoai: { type: 'STRING' }, gui_anh: { type: 'STRING' }, hs_co_tay: { type: 'STRING' }, hs_size: { type: 'STRING' }, hs_mua_cho_ai: { type: 'STRING' }, hs_menh: { type: 'STRING' }, hs_tam_gia: { type: 'STRING' }, hs_quan_tam: { type: 'STRING' }, hs_viec_dang_do: { type: 'STRING' }, hs_luu_y: { type: 'STRING' }, hs_dan_rieng: { type: 'STRING' }, anh_ten: { type: 'STRING' }, anh_sdt: { type: 'STRING' }, anh_dia_chi: { type: 'STRING' }, anh_ma_van_don: { type: 'STRING' }, anh_dc_bi_cat: { type: 'BOOLEAN' }, hen_viec: { type: 'STRING' }, hen_luc: { type: 'STRING' }, hen_nhac: { type: 'STRING' }, hs_su_kien: { type: 'STRING' } }, required: ['reply_1', 'reply_2', 'reply_3', 'goi_khach', 'mo_the_don'] };
   async function callGemini(systemText, userText, images, onModel) {
     if (!cfg.geminiKey) throw new Error('Chưa nhập key Gemini (⚙)');
     const parts = [{ text: userText }].concat(images || []);
@@ -436,7 +436,8 @@ Shop tự xưng "Shop" (khi chủ động nhắn khách sàn lần đầu đư�
 - Dòng "[SHOP ĐÃ GỬI N ẢNH]" = Shop đã gửi ảnh (ảnh sản phẩm kèm giá, ảnh người mẫu đeo thử, ảnh hướng dẫn đo tay, tem SPX thu hồi, ảnh hướng dẫn trả hàng/đánh giá, ảnh chuyển khoản hoàn tiền…) – đoán loại ảnh theo câu Shop nhắn kèm; KHÔNG đề nghị gửi lại ảnh đó; ảnh sản phẩm thì hỏi khách ưng mẫu nào.
 
 ## ĐỌC ẢNH KHÁCH GỬI (học từ chat cũ)
-(1) Đo cổ tay bằng tờ tiền / thước dây → tư vấn size (xem cách đọc ở mục BẢO HÀNH). (2) Tem vận chuyển SPX/VNGH → đó là MÃ VẬN ĐƠN; tem có "mã đơn hàng" thì đọc, không thì xin mã đơn trên app. (3) Ảnh màn hình đơn trên app → đọc mã đơn, sản phẩm, size, ngày. (4) Ảnh sản phẩm đã nhận (vỡ, lỗi, sai size, nhạt mùi, đổi màu) → xử lý bảo hành, xin lỗi trước. (5) Ảnh đã đánh giá 5 sao → cảm ơn, tiến hành lên đơn đổi. (6) Ảnh chuyển khoản → xác nhận đúng số tiền thấy trong ảnh, cảm ơn, đơn ghi "Thu cod: 0đ". (7) Ảnh sản phẩm khách muốn mua (chụp bài đăng, hộp/hũ cũ muốn mua lại) → nhận ra sản phẩm, báo giá theo PANCAKE – GIÁ. (8) Ảnh chào hàng, bảng giá vận chuyển, quảng cáo của bên khác → khong_phai_khach.
+ẢNH CÓ THÔNG TIN NHẬN HÀNG (ảnh đơn trên app, ảnh ghi chú…): anh_ten, anh_sdt, anh_dia_chi = chép ĐÚNG chữ trong ảnh (không đoán, không thêm); anh_ma_van_don = mã vận đơn trong ảnh (SPXVN…, VNGH…) nếu có. Địa chỉ trong ảnh bị cắt (có "…" hoặc "Xem thêm") → anh_dc_bi_cat=true và phương án 1 nhờ khách bấm "Xem thêm" rồi chụp lại giúp Shop địa chỉ đầy đủ. Không có ảnh như vậy thì để trống các trường anh_*.
+(1) Đo cổ tay bằng tờ tiền / thước dây → tư vấn size (xem cách đọc ở mục BẢO HÀNH). (2) Tem vận chuyển SPX/VNGH → đó là MÃ VẬN ĐƠN; tem có "mã đơn hàng" thì đọc, không có thì dùng mã vận đơn (không xin thêm). (3) Ảnh màn hình đơn trên app → đọc mã đơn, sản phẩm, size, ngày. (4) Ảnh sản phẩm đã nhận (vỡ, lỗi, sai size, nhạt mùi, đổi màu) → xử lý bảo hành, xin lỗi trước. (5) Ảnh đã đánh giá 5 sao → cảm ơn, tiến hành lên đơn đổi. (6) Ảnh chuyển khoản → xác nhận đúng số tiền thấy trong ảnh, cảm ơn, đơn ghi "Thu cod: 0đ". (7) Ảnh sản phẩm khách muốn mua (chụp bài đăng, hộp/hũ cũ muốn mua lại) → nhận ra sản phẩm, báo giá theo PANCAKE – GIÁ. (8) Ảnh chào hàng, bảng giá vận chuyển, quảng cáo của bên khác → khong_phai_khach.
 - KHÔNG hỏi lại câu Shop đã hỏi trong hội thoại (xem mục SHOP ĐÃ HỎI). Khách chưa trả lời: nhắc nhẹ đúng 1 ý, và nếu Shop đã hỏi cùng 1 ý từ 2 lần → KHÔNG hỏi lần 3, đổi cách: đưa thẳng gợi ý mẫu/tầm giá phù hợp với điều khách đã nói, hoặc đề nghị cách khác (vd đo cổ tay bằng tờ tiền 100k rồi chụp gửi Shop).
 - Tin cuối của khách chỉ là ok / cảm ơn / sticker: cả 3 phương án là câu kết ngắn, khác nhau, không hỏi thêm.
 - KHÔNG tự khẳng định còn/hết hàng: nói "Shop kiểm tra kho rồi báo bạn ngay nha". Không hứa chữa bệnh, đổi vận. Không bịa thông số, chính sách, giá.
@@ -445,7 +446,7 @@ Shop tự xưng "Shop" (khi chủ động nhắn khách sàn lần đầu đư�
 - Khi soạn câu Shop chủ động nhắn (khách chưa nhắn gì mới): ngắn, đúng việc đang dở (vd Shop đã xin mã đơn mà khách chưa gửi → nhắc nhẹ đúng điều đó), không mở chủ đề mới.
 
 ## BẢO HÀNH / ĐỔI TRẢ (khách mua trên sàn nhắn qua Zalo)
-- Chưa có mã đơn → xin mã đơn hàng trước (khách gửi mã vận đơn SPXVN…/VNGH… thì nhờ gửi mã đơn hàng trên app).
+- Chưa có mã đơn → xin mã đơn hàng trước. Khách đã gửi mã vận đơn (SPXVN…/VNGH…, chữ hoặc ảnh) thì Shop dùng mã vận đơn đó, KHÔNG xin thêm mã đơn.
 - Đổi size trong 30 ngày từ khi nhận hàng. Hướng dẫn đo: quấn tờ 100k sát cổ tay, hai mép áp sát, chụp gửi Shop.
 - Size vòng 108 (quấn 4 vòng): 6li ~15,5cm; 7li ~16–18cm; 8li 18–20cm (vừa khít ~19,5cm). Tay nhỏ có thể đeo 7li quấn 5 vòng (VD cổ tay 13,5cm → 7li quấn 5 vòng). 6li 4 vòng ≈ 8li 5 vòng.
 - Đọc ảnh đo bằng tờ 100k (dài 14,4cm) quấn sát cổ tay: hai mép chồng lên nhau → cổ tay nhỏ hơn 14,4cm; hở 0–2cm → 6li; hở 2–4cm → 7li; hở 4–6cm → 8li (tham khảo, còn tuỳ số vòng quấn). Ảnh đo bằng thước dây → đọc đúng số cm.
@@ -655,6 +656,18 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     don.dc = cleanDc(don.dc); if (isShopAddr(don.dc)) don.dc = '';
     let addr = null; try { addr = convertAddr(don.dc); if (addr && addr.status === 'ok' && norm(addr.neu) !== norm(don.dc)) { log(`Đổi địa chỉ cũ → mới: "${don.dc}" → "${addr.neu}"`, '', false); don.dcOld = don.dc; don.dc = addr.neu; } } catch (e) { } if (SHOP_PHONES.includes(don.sdt)) don.sdt = ''; if (SHOP_NAME_RX.test(don.ten || '')) don.ten = info.ten && !SHOP_NAME_RX.test(info.ten) ? info.ten : '';
     learnedFix(don);
+    // 1.2.9: thông tin đã được nhân viên bấm ✓ từ ảnh → dùng cho các lần soạn sau
+    const okImg = (noteMem[A.convId] || {}).img; if (okImg) ['ten', 'sdt', 'dc', 'ma'].forEach((k) => { if (okImg[k] && !don[k]) don[k] = okImg[k]; });
+    // 1.2.9: thông tin đọc từ ẢNH khách gửi → chỉ GỢI Ý, nhân viên bấm ✓ mới dùng
+    let imgInfo = null;
+    if (custPhotos.length) {
+      const cutDc = !!out.anh_dc_bi_cat || /…|\.\.\.|xem thêm/i.test(out.anh_dia_chi || '');
+      const ii = { ten: String(out.anh_ten || '').trim(), sdt: phonesIn(out.anh_sdt || '')[0] || '', dc: cutDc ? '' : cleanDc(String(out.anh_dia_chi || '').trim()), ma: ((String(out.anh_ma_van_don || '').match(RX_TRACK) || [])[0] || '').toUpperCase(), cut: cutDc ? String(out.anh_dia_chi || '').trim() : '' };
+      if (isShopAddr(ii.dc)) ii.dc = ''; if (SHOP_PHONES.includes(ii.sdt)) ii.sdt = ''; if (SHOP_NAME_RX.test(ii.ten)) ii.ten = '';
+      ['ten', 'sdt', 'dc', 'ma'].forEach((k) => { if (ii[k] && norm(ii[k]) === norm(don[k])) ii[k] = ''; });
+      if (ii.ma && don.ma) ii.ma = '';
+      if (ii.ten || ii.sdt || ii.dc || ii.ma || ii.cut) imgInfo = ii;
+    }
     try {
       const tot = [1, 2, 3].map((k) => String(out['reply_' + k] || '').match(/tổng(?: đơn| cộng| tiền| cod)?(?: của (?:bạn|anh|chị))?(?: là| hết| còn)?\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ|nghìn)?)/i)).filter(Boolean).map((m) => moneyOf(m[1])).filter((x) => x >= 10000);
       if (tot.length && tot.every((x) => x === tot[0]) && don.thu && moneyOf(don.thu) && moneyOf(don.thu) !== tot[0]) { const old = don.thu; don.thu = don.thu.replace(/\d+\s*(?:tr|triệu)\s*\d{1,3}(?!\d)|[\d.,]+\s*(k|tr|triệu|đ|nghìn)?(?=[\s,]|$)/i, fmtVnd(tot[0])); log(`Sửa tổng tiền ghi chú cho khớp câu soạn: "${old}" → "${don.thu}"`, '', false); }
@@ -667,7 +680,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       don, bh: out.bao_hanh_tom_tat || '', openDon: !!out.mo_the_don || !!(info.track), track: info.track || '', cur: -1, sent: null, staffReplied: false,
       hen: String(out.hen_viec || '').trim() ? { viec: String(out.hen_viec).trim(), luc: String(out.hen_luc || '').trim(), nhac: String(out.hen_nhac || '').trim() } : guessHen((pend.length ? pend : msgs.filter((m) => m.k).slice(-1)).map((m) => m.text || '').join(' ')),
       guiAnh: /do_tay/.test(out.gui_anh || '') ? 'dotay' : /chuyen_khoan|chuyển/.test(out.gui_anh || '') ? 'qr' : '', hs: ['co_tay', 'size', 'mua_cho_ai', 'menh', 'tam_gia', 'quan_tam', 'viec_dang_do', 'luu_y', 'dan_rieng', 'su_kien'].reduce((o, k) => { const v = String(out['hs_' + k] || '').trim(); if (v && !/^(không|chưa|none|null|-)/i.test(v)) o[k] = v; return o; }, {}),
-      addr: addr && (addr.status === 'ok' || addr.status === 'chia') ? addr : null,
+      addr: addr && (addr.status === 'ok' || addr.status === 'chia') ? addr : null, imgInfo,
       nhom, q: (pend.length ? pend.map((m) => m.text || '[' + m.att.map((a) => a.type).join(',') + ']').join(' / ') : lastCust).slice(0, 400),
     };
   }
@@ -733,19 +746,64 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   const orderNoteOf = (A) => (A.notes || []).filter((n) => isOrderBlock(n.msg)).sort((a, b) => noteT(b) - noteT(a))[0] || null;
   const NOTE_KEY = 'tdgp_notes_v1'; const noteMem = JSON.parse(localStorage.getItem(NOTE_KEY) || '{}');
   function saveNoteMem() { const ks = Object.keys(noteMem); if (ks.length > 500) ks.sort((a, b) => noteMem[a].at - noteMem[b].at).slice(0, ks.length - 500).forEach((k) => delete noteMem[k]); localStorage.setItem(NOTE_KEY, JSON.stringify(noteMem)); }
-  // Một khách = một ghi chú đơn. Đủ thông tin mới ghi; có thay đổi thì SỬA ghi chú đó, không tạo thêm.
+  // Một khách = một ghi chú đơn. 1.2.9: khách CHỐT là ghi ngay phần đã có (phần thiếu để trống); có thêm/đổi thông tin thì SỬA đúng dòng đó,
+  // giữ nguyên các dòng nhân viên tự thêm/tự sửa; đơn đã Gửi Lark mà thông tin đổi → báo đỏ "bấm Gửi Lark lại".
+  const F_KEYS = ['ma', 'ten', 'sdt', 'dc', 'viec', 'qua', 'thu'];
+  const quaLine = (q) => (q ? (/^(tặng|gửi tặng|kèm)/i.test(q) ? q : 'Tặng ' + q) : '');
+  const noteTextOf = (d, A) => orderText(d, A.page, A).split('\n').filter((l) => !/^⚠/.test(l.trim())).join('\n');
+  const isChot = (d) => !!(d && String(d.viec || '').trim() && (d.ten || d.sdt || d.dc));
+  function patchNote(curText, oldF, newF, A) {
+    const L = String(curText || '').replace(/\r\n?/g, '\n').split('\n'); const ln = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const findSeq = (arr) => { if (!arr.length) return -1; for (let i = 0; i < L.length; i++) if (arr.every((x, j) => norm(L[i + j] || '') === norm(x))) return i; return -1; };
+    let lastPos = 0;
+    for (const k of F_KEYS) {
+      const nv = k === 'qua' ? quaLine(newF.qua) : newF[k]; const ov = k === 'qua' ? quaLine(oldF.qua) : oldF[k];
+      if (k === 'ma') { if (newF.ma && norm(newF.ma) !== norm(oldF.ma || '')) L[0] = orderText(newF, A.page).split('\n')[0]; continue; }
+      const oldLines = ln(ov), newLines = ln(nv); const at = findSeq(oldLines.length ? oldLines : newLines);
+      if (!newLines.length || norm(nv) === norm(ov)) { const here = findSeq(newLines.length ? newLines : oldLines); if (here >= 0) lastPos = here + (newLines.length || oldLines.length) - 1; continue; }
+      if (at >= 0 && oldLines.length) { L.splice(at, oldLines.length, ...newLines); lastPos = at + newLines.length - 1; }
+      else if (findSeq(newLines) >= 0) { lastPos = findSeq(newLines) + newLines.length - 1; }
+      else { L.splice(lastPos + 1, 0, ...newLines); lastPos += newLines.length; }
+    }
+    return L.join('\n');
+  }
   async function maybeAutoNote(convId, sg) {
-    if (!cfg.autoNote) return; const A = S.active; if (!A || A.convId !== convId) return;
-    if (!donComplete(sg.don)) return;
-    const mem = noteMem[convId] || { order: '', at: 0 };
-    const txt = orderText(sg.don, A.page, A); const h = hash(norm(txt));
+    if (!cfg.autoNote) return; const A = S.active; if (!A || A.convId !== convId || !sg || !sg.don) return;
+    const mem = noteMem[convId] || (noteMem[convId] = { order: '', at: 0 });
+    const cur = (mem.noteId && (A.notes || []).find((n) => String(n.id) === String(mem.noteId))) || orderNoteOf(A);
+    if (!cur && !isChot(sg.don)) return;
+    const newF = F_KEYS.reduce((o, k) => { o[k] = sg.don[k] || ''; return o; }, {});
+    const botText = noteTextOf(sg.don, A);
+    let txt;
+    if (!cur) txt = botText;
+    else if (mem.lastText && norm(cur.msg) === norm(mem.lastText)) txt = botText; // chưa ai sửa tay → ghi lại bản bot
+    else { // nhân viên đã sửa tay / thêm dòng → chỉ sửa đúng dòng có thông tin mới
+      const oldF = mem.last || Object.assign({ ma: '', qua: '', thu: '', viec: '' }, parseOrderBlock(cur.msg) || {});
+      const changed = F_KEYS.filter((k) => newF[k] && norm(newF[k]) !== norm(oldF[k] || ''));
+      if (!changed.length) { mem.last = newF; saveNoteMem(); return; }
+      txt = patchNote(cur.msg, oldF, newF, A);
+    }
+    const h = hash(norm(txt));
+    if (cur && norm(cur.msg) === norm(txt)) { mem.order = h; mem.last = newF; mem.lastText = txt; mem.noteId = cur.id; saveNoteMem(); return; }
     if (h === mem.order || Date.now() - mem.at < 2 * 60000) return;
-    const cur = orderNoteOf(A);
-    if ((A.notes || []).some((x) => norm(x.msg) === norm(txt))) { mem.order = h; noteMem[convId] = mem; saveNoteMem(); return; }
     let ok;
-    if (cur) { ok = await editNote(A, cur, txt); if (ok) log('Đã sửa ghi chú đơn (không tạo thêm)', 'ok', { conv: convId, text: txt }); else { log('Không sửa được ghi chú đơn – không tạo thêm, nhân viên bấm 📝 để sửa', 'warn', { conv: convId }); mem.at = Date.now(); noteMem[convId] = mem; saveNoteMem(); return; } }
+    if (cur) { ok = await editNote(A, cur, txt); if (ok) log('Đã sửa ghi chú đơn (giữ dòng nhân viên tự ghi, không tạo thêm)', 'ok', { conv: convId, text: txt }); else { log('Không sửa được ghi chú đơn – không tạo thêm, nhân viên bấm 📝 để sửa', 'warn', { conv: convId }); mem.at = Date.now(); saveNoteMem(); return; } }
     else ok = await postNote(A, txt);
-    if (ok) { mem.order = h; mem.at = Date.now(); noteMem[convId] = mem; saveNoteMem(); render(); }
+    if (ok) {
+      const nn = (A.notes || []).find((n) => norm(n.msg) === norm(txt)); if (nn) mem.noteId = nn.id;
+      mem.order = h; mem.at = Date.now(); mem.last = newF; mem.lastText = txt; saveNoteMem();
+      const pf = PROF[convId]; if (cur && pf && pf.lark && !pf.lark.stale && pf.lark.h !== hash(norm(txt))) { pf.lark.stale = true; pf.at = Date.now(); saveProf(); pushProfile(pf, true); log('⚠ Đơn đã gửi Lark nhưng thông tin vừa đổi – cần bấm Gửi Lark lại', 'warn', false); }
+      render();
+    }
+  }
+  function useImgInfo(on) {
+    const A = S.active; const sg = curSg(); if (!A || !sg || !sg.imgInfo) return; const ii = sg.imgInfo;
+    if (on) {
+      const mem = noteMem[A.convId] || (noteMem[A.convId] = { order: '', at: 0 }); mem.img = Object.assign({}, mem.img || {});
+      ['ten', 'sdt', 'dc', 'ma'].forEach((k) => { if (ii[k]) { sg.don[k] = ii[k]; mem.img[k] = ii[k]; } }); saveNoteMem();
+      delete S.donEdit[A.convId]; log('Nhân viên bấm ✓ dùng thông tin đọc từ ảnh: ' + ['ten', 'sdt', 'dc', 'ma'].filter((k) => ii[k]).map((k) => ii[k]).join(' / '), 'ok', { conv: A.convId });
+      sg.imgInfo = ii.cut ? { cut: ii.cut } : null; render(); maybeAutoNote(A.convId, sg);
+    } else { sg.imgInfo = null; log('Nhân viên bỏ thông tin đọc từ ảnh', '', false); render(); }
   }
 
   const donLearned = new Set();
@@ -1378,25 +1436,31 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   }
 
   // ===================== TỰ RÀ SOÁT MỖI ĐÊM =====================
-  // Từ 22h: rà soát ngày hôm nay. Trước 22h: nếu hôm qua chưa ai rà soát thì rà soát bù. Apps Script chỉ nhận bản đầu tiên của mỗi ngày (nhiều máy không bị trùng).
+  // 1.2.9: sau 0h rà soát trọn ngày HÔM QUA (máy nào mở Pancake đầu tiên sẽ làm). Apps Script chỉ nhận bản đầu tiên của mỗi ngày (nhiều máy không bị trùng).
   const REV_KEY = 'tdgp_review_v1';
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   let reviewing = false;
   async function selfReviewTick(force) {
     if (reviewing || !cfg.hook || (!force && (!cfg.selfReview || userBusy()))) return;
-    const now = new Date(); const day = new Date(now.getTime() - (now.getHours() >= 22 ? 0 : 864e5)); const dkey = ymd(day);
+    const now = new Date(); const day = new Date(now.getTime() - 864e5); const dkey = ymd(day);
     if (!force && localStorage.getItem(REV_KEY) === dkey) return;
     reviewing = true; const t0 = Date.now();
     try {
       const from = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime(), to = from + 864e5;
-      const rows = [], cnt = {}; let nConv = 0, chot = 0, bh = 0, unans = 0;
+      const rows = [], cnt = {}; let nConv = 0, chot = 0, bh = 0, unans = 0; const donTen = [], bhTen = [];
+      const BH_RX = /vỡ|bể|nứt|mẻ|đứt|lỗi|hỏng|sai (size|hàng|mẫu)|đổi (size|vòng|hàng|sang)|chật|rộng|bảo hành|thay dây|xâu lại|thiếu hàng|nhạt mùi|trả hàng/i;
       const add = (type, c, detail) => { cnt[type] = (cnt[type] || 0) + 1; if (rows.length < 400) rows.push([dkey, cfg.userName, type, c.br, c.name, String(detail).slice(0, 500), c.id]); };
       await DB.each('conv', (c) => {
         const ms = (c.msgs || []).filter((m) => m.k !== 2); const inDay = ms.filter((m) => { const t = Date.parse(m.t + 'Z'); return t >= from && t < to; });
-        if (!inDay.length) return; nConv++;
+        const lk = (PROF[c.id] || {}).lark; const lkIn = !!(lk && lk.at >= from && lk.at < to);
+        const notesIn = (c.notes || []).filter((n) => { const t = noteT(n); return t >= from && t < to && isOrderBlock(n.msg); });
+        if (!inDay.length && !notesIn.length && !lkIn) return; nConv++;
         const info = extractInfo(ms, c.notes || []);
-        if (inDay.some((m) => m.k === 0 && m.text && isOrderBlock(m.text))) chot++;
-        if (info.ma) bh++;
+        const blocksIn = inDay.filter((m) => m.k === 0 && m.text && isOrderBlock(m.text)).map((m) => m.text).concat(notesIn.map((n) => n.msg));
+        const nm = c.name || '(không tên)';
+        if (blocksIn.length || lkIn) { chot++; donTen.push(nm); }
+        // bảo hành/đổi trả: tin tạo đơn có "Gửi đi / Thu hồi / gửi bù", hoặc khách sàn (có mã đơn) nhắn chuyện lỗi/đổi/size trong ngày
+        if (blocksIn.some((t) => /gửi đi|thu hồi|gửi bù|đổi size|bảo hành/i.test(t)) || (info.ma && inDay.some((m) => m.k === 1 && BH_RX.test(m.text || '')))) { bh++; bhTen.push(nm); }
         if (info.ten && ADDR_RX.test(info.ten) && info.ten.length > 12) add('Tên khách bị đọc thành địa chỉ', c, info.ten);
         if (info.dc && /\b\d+([.,]\d+)?\s*(kg|hộp|bó|vòng|bịch|túi)\b|gửi bù|thu cod|thu hộ/i.test(info.dc)) add('Địa chỉ lẫn dòng sản phẩm', c, info.dc);
         if (info.viec && info.viec.split('\n').some((x) => CHAT_LINE_RX.test(x))) add('Ô sản phẩm lẫn câu chat', c, info.viec);
@@ -1410,7 +1474,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
         if (last && last.k === 1 && !sysLast && !broadcast && lt >= from && lt < to && Date.now() - lt > 2 * 3600e3 && !isClosing(Object.assign({}, last, { att: [] })) && !notCust[c.id]) { unans++; add('Khách nhắn chưa được trả lời (quá 2 tiếng)', c, last.text || '[' + last.att + ']'); }
       });
       const L = allLessons().filter((l) => { const t = l.ts; return t >= from && t < to; });
-      const sum = { hoi_thoai: nConv, chot_don: chot, bao_hanh: bh, chua_tra_loi: unans, loi: cnt, bai_hoc_moi: L.length, cap_chat_cu: PAIRS.length, cap_chot_don: PSTAT.chot };
+      const sum = { hoi_thoai: nConv, chot_don: chot, don_ten: donTen, bao_hanh: bh, bh_ten: bhTen, chua_tra_loi: unans, loi: cnt, bai_hoc_moi: L.length, cap_chat_cu: PAIRS.length, cap_chot_don: PSTAT.chot };
       rows.unshift([dkey, cfg.userName, 'TÓM TẮT', '', '', JSON.stringify(sum), '']);
       const ok = await postHook({ action: 'review', day: dkey, rows });
       if (ok) { localStorage.setItem(REV_KEY, dkey); log(`Tự rà soát ngày ${dkey} xong (${Math.round((Date.now() - t0) / 1000)}s): ${nConv} hội thoại, ${Object.values(cnt).reduce((a, b) => a + b, 0)} điểm cần xem`, 'ok', { sum }); }
@@ -1462,6 +1526,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
 #tdg-imged .ie-note{font-size:11px;color:#94a3b8;margin-top:3px}
 #tdg-imged .lk-pv{white-space:pre-wrap;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;font-size:12.5px;max-height:170px;overflow:auto;color:#0f172a}
 #tdg .lark-st .okk{color:#16a34a;font-weight:600}
+#tdg .imgsug:empty{display:none}#tdg .imgsug{margin-top:6px;border:1px dashed #0ea5e9;background:#f0f9ff;border-radius:8px;padding:6px 8px;font-size:12px}#tdg .imgsug .is-h{font-weight:700;color:#0369a1;margin-bottom:3px}#tdg .imgsug span{color:#64748b}#tdg .imgsug .is-cut{color:#b45309;margin-top:3px}
 #tdg .hsb{margin-left:auto;margin-right:4px;border:0;border-radius:8px;padding:3px 9px;background:#fde68a;color:#78350f;font-weight:700;font-size:12px;cursor:pointer}
 #tdg .hsb.on{background:#f59e0b;color:#fff}
 #tdg .hs{background:#fffbeb;border-bottom:2px solid #f59e0b;padding:8px 10px;max-height:46vh;overflow:auto;font-size:12px}
@@ -1615,6 +1680,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
         </div>
         <div id="tdg-pane-don" style="display:none">
           <ul class="chk" id="tdg-chk"></ul>
+          <div class="imgsug" id="tdg-imgsug"></div>
           <textarea class="don" id="tdg-don"></textarea>
           <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button class="b p" id="tdg-lark" title="Gửi nguyên văn tin tạo đơn vào nhóm Lark Tạo đơn TDG (có ô sửa + xem trước)">📤 Gửi Lark</button><button class="b" id="tdg-copy">📋 Chép</button><button class="b" id="tdg-note">📝 Ghi ô Thông tin</button></div>
           <div class="mini lark-st" id="tdg-larkst" style="margin-top:5px"></div>
@@ -1678,7 +1744,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     els.down.onclick = () => { S.fb = S.fb ? null : { reasons: [], note: '' }; render(); };
     els.outreach.onclick = () => { S.outreach = S.outreach ? null : { san: 'Shopee', sao: '1', sp: '', lydo: '' }; render(); };
     els.copy.onclick = async () => { const t = els.don.value; learnDon(S.active, t); try { await navigator.clipboard.writeText(t); } catch (e) { els.don.select(); document.execCommand('copy'); } els.copy.textContent = '✓ Đã chép'; log('Đã chép tin tạo đơn', 'ok', false); setTimeout(() => { els.copy.textContent = '📋 Chép'; }, 1500); };
-    els.lark = $('tdg-lark'); els.larkst = $('tdg-larkst'); els.lark.onclick = (e) => { e.stopPropagation(); openLarkBox(); };
+    els.imgsug = $('tdg-imgsug'); els.lark = $('tdg-lark'); els.larkst = $('tdg-larkst'); els.lark.onclick = (e) => { e.stopPropagation(); openLarkBox(); };
     els.note.onclick = async () => {
       const A = S.active; const b = els.note; if (!A || !A.page) return; if (b.dataset.busy) return;
       const t = els.don.value.trim(); if (!t) { b.textContent = '⚠ Tin đơn đang trống'; setTimeout(render, 2500); return; }
@@ -1727,6 +1793,8 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       else if (act === 'forcedraft') { if (S.active) { S.force[S.active.convId] = true; resuggest(); } }
       else if (act === 'proactive') resuggest();
       else if (act === 'relearn') { loadLessons(true).then(() => { renderCfgInfo(); }); }
+      else if (act === 'imgok') useImgInfo(true);
+      else if (act === 'imgno') useImgInfo(false);
       else if (act === 'sendimg') sendImage(val);
       else if (act === 'editimg') openImgEditor(val);
       else if (act === 'addrmsg') { const sg = curSg(); const t = sg && addrMsg(sg.addr, sg.pron); const ta = chatBox(); if (t && ta) { const cur = (ta.value || '').trim(); if (cur && !isBotText(cur)) { S.err = 'Ô chat đang có chữ bạn gõ – gửi hoặc xoá trước rồi bấm lại'; render(); } else { setChat(ta, t); S.imgFill = S.imgFill || {}; S.imgFill[S.active.convId] = { kind: 'diachi', text: t, at: Date.now() }; log('Đã điền câu ' + (sg.addr.status === 'ok' ? 'xác nhận địa chỉ mới' : 'hỏi lại xã/phường mới') + ' vào ô chat', 'ok', false); } } }
@@ -1905,7 +1973,8 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     if (!els.note.dataset.busy) els.note.textContent = cur ? '📝 Sửa ghi chú đơn' : '📝 Ghi ô Thông tin';
     els.donnotes.innerHTML = ns.length ? `Ghi chú đã có (${ns.length})${cur ? ' · bot sẽ sửa ghi chú đơn hiện có, không tạo thêm' : ''}: ${ns.slice(-3).map((n) => esc(n.msg.split('\n')[0].slice(0, 40))).join(' · ')}` : 'Chưa có ghi chú ở ô Thông tin · đủ tên/SĐT/địa chỉ/sản phẩm bot mới ghi';
     els.autonote.textContent = 'Tự ghi ô Thông tin: ' + (cfg.autoNote ? 'BẬT' : 'tắt');
-    if (els.larkst) { const lk = (PROF[A.convId] || {}).lark; els.larkst.innerHTML = lk ? `<span class="okk">✓ Đã gửi Lark lúc ${esc(fmtAt(lk.at))}${lk.who ? ' (' + esc(lk.who) + ')' : ''}${lk.n > 1 ? ' · ' + lk.n + ' lần' : ''}</span>` : ''; }
+    if (els.larkst) { const lk = (PROF[A.convId] || {}).lark; els.larkst.innerHTML = !lk ? '' : lk.stale ? `<span style="color:#dc2626;font-weight:700">⚠ Đơn đã gửi Lark lúc ${esc(fmtAt(lk.at))} – thông tin vừa đổi, bấm Gửi Lark lại</span>` : `<span class="okk">✓ Đã gửi Lark lúc ${esc(fmtAt(lk.at))}${lk.who ? ' (' + esc(lk.who) + ')' : ''}${lk.n > 1 ? ' · ' + lk.n + ' lần' : ''}</span>`; }
+    if (els.imgsug) { const ii = sg && sg.imgInfo; els.imgsug.innerHTML = !ii ? '' : `<div class="is-h">📷 Đọc từ ảnh khách gửi – kiểm tra rồi bấm ✓</div>${[['ten', 'Tên'], ['sdt', 'SĐT'], ['dc', 'Địa chỉ'], ['ma', 'Mã vận đơn']].filter(([k]) => ii[k]).map(([k, l]) => `<div><span>${l}:</span> <b>${esc(ii[k])}</b></div>`).join('')}${ii.cut ? `<div class="is-cut">Địa chỉ trong ảnh bị cắt: "${esc(ii.cut.slice(0, 80))}" → đã soạn câu nhờ khách gửi đủ địa chỉ</div>` : ''}${ii.ten || ii.sdt || ii.dc || ii.ma ? '<div class="row" style="margin-top:5px"><button class="b p" data-act="imgok">✓ Dùng thông tin này</button><button class="b" data-act="imgno">✕ Bỏ</button></div>' : ''}`; }
   }
   function addrRow(sg) {
     const a = sg && sg.addr; if (!a) return '';
