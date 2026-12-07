@@ -16,7 +16,7 @@ Cập nhật lần cuối: 06/12/2026
 | In đơn | Cao - In don tiktok | 1.7 | 19/11/2026 | Máy Cao | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/in-don/tiktok.user.js) | Xem ngay ngang hàng mã đơn, chỉ lọc (không tick); viền quanh ô tick; ✕ Note có Hoàn tác 5 giây |
 | Note fulfillment | Note fulfillment shopee | 3.8 | 19/11/2026 | Máy Fulfillment | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/shopee.user.js) | Xem ngay ngang hàng mã đơn, chỉ lọc (không tick); viền quanh ô tick; ✕ Note có Hoàn tác 5 giây |
 | Note fulfillment | Note fulfillment tiktok | 1.7 | 19/11/2026 | Máy Fulfillment | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/tiktok.user.js) | Xem ngay ngang hàng mã đơn, chỉ lọc (không tick); viền quanh ô tick; ✕ Note có Hoàn tác 5 giây |
-| Chatbot | TDG-pancake (Zalo SMH + THHX trên Pancake) | 1.2.9 | 07/12/2026 | Máy Cao | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js) | Tự ghi + tự sửa ô Thông tin khi khách chốt (giữ dòng nhân viên tự ghi); đọc tên/SĐT/địa chỉ/mã vận đơn từ ảnh khách gửi (bấm ✓ để dùng); báo cáo sáng gọn, đếm đúng đơn. Bộ nạp tự lên bản mới |
+| Chatbot | TDG-pancake (Zalo SMH + THHX trên Pancake) | 1.3 | 08/12/2026 | Máy Cao | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js) | Gửi Lark: chọn người cần tag (mặc định Mỹ Ty), xem trước hiện đúng dòng tag. Bộ nạp tự lên bản mới |
 | Đăng bài FB | Smh dang bai fb kenh 1 | 6.37 | 07/11/2026 | Máy Cao + Máy Giao | [kho riêng](https://github.com/phanbacao/smh-dang-bai-fb) | (đang ở kho smh-dang-bai-fb) |
 
 Không có mã bí mật nào trong kho này.
