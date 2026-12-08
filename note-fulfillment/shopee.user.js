@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Note fulfillment shopee
 // @namespace    sonmochuong.notefulfillment
-// @version      3.8
+// @version      1.0
 // @description  PC in đơn (đóng gói/in đơn): banner nhỏ gọn giữa-trên màn hình báo đơn hoả tốc, đơn có Note, đơn có mã số lượng ≥10, đơn giá trị ≥3 triệu + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab. Có tự kiểm tra để không bỏ sót.
 // @match        https://banhang.shopee.vn/*
 // @run-at       document-idle
@@ -36,13 +36,13 @@
     if (document.body) nhac(); else document.addEventListener('DOMContentLoaded', nhac);
     return;
   }
-  window.__NOTE_FULFILLMENT = '3.8';
+  window.__NOTE_FULFILLMENT = '1.0';
 
   /* ===================================================================
      PHẦN CÀI ĐẶT
      =================================================================== */
 
-  const PHIEN_BAN          = '3.8';
+  const PHIEN_BAN          = '1.0';
   const NGUONG_SO_LUONG    = 10;        // 1 mã sản phẩm trong đơn có số lượng từ mức này
   const NGUONG_GIA_TRI_DON = 3000000;   // tổng tiền hàng của đơn (giá bán × SL, bỏ quà) từ mức này
   const CHU_KY_DOC_GIAY   = 45;       // tự đọc lại mỗi 45 giây
@@ -56,8 +56,17 @@
   const TRANG_GHL = '/portal/sale/mass/ship';
   const HAN_NHO = 3 * 24 * 3600 * 1000;
 
-  const log = (...a) => console.log('%c[Note-fulfillment v' + PHIEN_BAN + ']',
-    'color:#ee4d2d;font-weight:bold', ...a);
+  // Bản 1.0: nhật ký lưu vào máy (300 dòng gần nhất) để copy bằng nút 📋
+  const log = (...a) => {
+    console.log('%c[Note-fulfillment v' + PHIEN_BAN + ']', 'color:#ee4d2d;font-weight:bold', ...a);
+    try {
+      const d = new Date(), h = (n) => (n < 10 ? '0' : '') + n;
+      const dong = h(d.getDate()) + '/' + h(d.getMonth() + 1) + ' ' + h(d.getHours()) + ':' + h(d.getMinutes()) + ':' + h(d.getSeconds()) + ' ' +
+        a.map((x) => (typeof x === 'string' ? x : (x && x.message) || JSON.stringify(x))).join(' ');
+      const k = 'ntf-nhatky', cu = JSON.parse(localStorage.getItem(k) || '[]');
+      cu.push(dong); localStorage.setItem(k, JSON.stringify(cu.slice(-300)));
+    } catch (e) {}
+  };
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
   const hai = (n) => (n < 10 ? '0' : '') + n;
   const gioNgan = (t) => { const d = new Date(t); return hai(d.getHours()) + ':' + hai(d.getMinutes()); };
@@ -385,16 +394,31 @@
 
   // Đọc chi tiết các đơn CHƯA có trong bộ nhớ, mỗi đơn thử tối đa 3 lần.
   // Trả về danh sách đơn vẫn đọc không được sau 3 lần.
+
+  // Bản 1.0: đơn đang ghi "không có note" thì đọc lại note sau 2 phút, 10 phút, rồi mỗi giờ
+  // (phòng lúc đọc lần đầu Shopee chưa trả phần note -> nhớ sai "không note")
+  function canDocLaiNote(c) {
+    if (!c || c.tn) return false;
+    const gio = Date.now(), tuoi = gio - (c.t0 || c.tDoc || c.t || gio), tu = gio - (c.tDoc || c.t || 0);
+    const khoang = tuoi < 5 * 60000 ? 2 * 60000 : tuoi < 30 * 60000 ? 10 * 60000 : 60 * 60000;
+    return tu >= khoang;
+  }
   async function docChiTietMoi(ids) {
     // Bản 3.3: đơn nhớ từ bản cũ (chưa có ĐVVC) và đơn đang điều phối thì đọc lại
     // (ĐVVC của đơn điều phối sẽ đổi khi Shopee gán xong)
-    let can = ids.filter((id) => !nho.don[id] || nho.don[id].dv === undefined || laDieuPhoi(nho.don[id]));
+    let can = ids.filter((id) => !nho.don[id] || nho.don[id].dv === undefined || laDieuPhoi(nho.don[id]) || canDocLaiNote(nho.don[id]));
     for (let lan = 1; lan <= 3 && can.length; lan++) {
       if (lan > 1) await nghi(1200 * lan);
       const hong = [];
       for (let i = 0; i < can.length; i += 6) {
         await Promise.all(can.slice(i, i + 6).map(async (id) => {
-          try { nho.don[id] = await chiTiet1Don(id); }
+          try {
+            const cu = nho.don[id], k = await chiTiet1Don(id);
+            k.tDoc = Date.now(); k.t0 = (cu && (cu.t0 || cu.t)) || Date.now();
+            if (!cu) log('Đơn mới ' + k.ma + ': ' + (k.tn ? 'CÓ note' : 'không note'));
+            else if (!cu.tn && k.tn) log('Đọc lại đơn ' + k.ma + ': nay CÓ note (lần trước đọc chưa thấy)');
+            nho.don[id] = k;
+          }
           catch (e) { hong.push(id); if (lan === 3) log('Đơn ' + id + ' đọc hỏng 3 lần: ' + e.message); }
         }));
       }
@@ -1158,7 +1182,7 @@
     xnDangChay = false;
   }
   function xnBatDau() {
-    setInterval(xnGanNut, 1000);
+    setInterval(xn2GanNut, 1000);   // bản 1.0: nút Xem ngay ở cuối mọi dòng
     if (xnJob() && xnLaTrangDich()) setTimeout(xnChay, 1500);
     else (function cho(n) { if (xnJob() && xnLaTrangDich()) { setTimeout(xnChay, 1500); return; } if (n > 0) setTimeout(function () { cho(n - 1); }, 1000); })(20);
   }
@@ -1232,7 +1256,7 @@
   function tatLoc(o) {
     if (!o || o.ht) return o;
     const k = String(o.ma || o.id || '');
-    if (!k || !tatDoc()[k]) return o;
+    return o;   // bản 1.0: Note luôn hiện, không cho tắt
     if (!(o.tn || o.tnK || o.tnS)) return o;
     tatThay[k] = Date.now();
     return Object.assign({}, o, { tn: '', tnK: '', tnS: '' });
@@ -1246,7 +1270,7 @@
     try {
       const p = document.getElementById(TAT.POPUP);
       if (p) p.querySelectorAll('.' + TAT.P + '-r').forEach(function (r) {
-        if (r.querySelector('.' + TAT.P + '-x')) return;
+        return;   // bản 1.0: bỏ nút ✕ tắt Note
         if (!r.querySelector(TAT.NOTE) || r.querySelector('.' + TAT.P + '-nh.ht')) return;
         const ma = r.querySelector('.' + TAT.P + '-ma');
         const k = ma ? (ma.textContent || '').trim() : '';
@@ -1321,11 +1345,11 @@
       const k = String(n) + '|' + (cu ? cu.ban : '');
       if (f._k === k) return;
       f._k = k; f.textContent = '';
-      f.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:6px;font:12px/1.3 system-ui,"Segoe UI",sans-serif';
+      f.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;margin-top:3px;font:9.6px/1.3 system-ui,"Segoe UI",sans-serif';
       const trai = document.createElement('span'); trai.style.cssText = 'flex:1;min-width:0';
       if (n) trai.appendChild(tatLink(n));
       const phai = document.createElement('span');
-      phai.textContent = 'Note fulfillment shopee · ' + PHIEN_BAN + (cu ? ' · ⚠ có bản ' + cu.ban : ''); phai.title = cu ? 'GitHub đã có bản ' + cu.ban + ' hơn 8 tiếng mà máy chưa tự cập nhật' : 'Script đang chạy · phiên bản';
+      phai.textContent = PHIEN_BAN + (cu ? ' · ⚠ có bản ' + cu.ban : ''); phai.title = cu ? 'GitHub đã có bản ' + cu.ban + ' hơn 8 tiếng mà máy chưa tự cập nhật' : 'Script đang chạy · phiên bản';
       phai.style.cssText = 'flex:none;font-weight:600;color:' + (cu ? '#c62828' : '#6b7280');
       f.appendChild(trai); f.appendChild(phai);
       return;
@@ -1373,4 +1397,116 @@
   setInterval(tcNut, 5000);
 
   setInterval(tatNut, 1000);   // bản 3.8: nút ✕ tắt Note
+
+  /* ---------- Bản 1.0: popup gọn — 1 hàng/đơn, nhỏ 80%, 👁 Xem ngay cuối MỌI dòng ----------
+     - Đơn hoả tốc: Xem ngay lọc đơn hoả tốc như cũ.
+     - Đơn khác: KHÔNG lọc — mở danh sách đơn, cuộn đơn đó ra giữa màn hình, có viền + viền ô tick. */
+  const XN2 = { P: TAT.P, POPUP: TAT.POPUP, MK: XN.P, KEY: 'xn2_job_' + XN.P, SAN: 'sp' };
+  (function () {
+    const P = XN2.P, B = XN2.POPUP, M = XN2.MK;
+    const css = '#' + B + '{zoom:.8}' +
+      '#' + B + ' .' + P + '-r{flex-wrap:nowrap !important;white-space:nowrap;align-items:center !important}' +
+      '#' + B + ' .' + P + '-r > *{flex-shrink:0}' +
+      '#' + B + ' .' + P + '-t{flex:0 1 auto !important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '#' + B + ' .' + P + '-note{flex:1 1 auto !important;min-width:0;margin-top:0 !important;padding:2px 8px !important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap !important}' +
+      '#' + B + ' button.' + P + '-xn2{all:unset;flex:none !important;margin-left:auto !important;cursor:pointer;color:#fff;background:var(--rc,#1565c0);font-size:12px;font-weight:900;padding:3px 11px;border-radius:5px;line-height:1.5;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}' +
+      '#' + B + ' button.' + P + '-xn2:hover{filter:brightness(.88)}' +
+      '#' + P + '-chan{font-size:9.6px !important;justify-content:center}' +
+      // đơn vừa bấm Xem ngay trên trang danh sách
+      '.mass-ship-card.' + M + '-xn2,a.order-card.' + M + '-xn2{background:#eaf3fe !important;box-shadow:inset 0 0 0 3px #1565c0 !important;border-radius:8px}' +
+      '.mass-ship-card.' + M + '-xn2 .mass-ship-col.checkbox{overflow:visible !important}' +
+      '.mass-ship-card.' + M + '-xn2 .eds-checkbox,a.order-card.' + M + '-xn2 .eds-checkbox{position:relative;z-index:5}' +
+      '.' + M + '-xn2 .eds-checkbox__indicator,tr.' + M + '-xn2 label.p-checkbox{background:#fff;border-radius:3px;box-shadow:0 0 0 2px #fff,0 0 0 4px #1565c0 !important}' +
+      'tr.' + M + '-xn2 > td{background:#eaf3fe !important}' +
+      'tr.' + M + '-xn2 > td:first-child{box-shadow:inset 4px 0 0 #1565c0}';
+    try { const st = document.createElement('style'); st.id = P + '-v10css'; st.textContent = css; (document.head || document.documentElement).appendChild(st); } catch (e) {}
+  })();
+  function xn2DuongDich() { return XN2.SAN === 'sp' ? '/portal/sale/order?type=toship' : '/order?tab=to_ship'; }
+  function xn2The(ma) {
+    const sel = XN2.SAN === 'sp' ? '.mass-ship-card, a.order-card' : 'tbody tr';
+    return [...document.querySelectorAll(sel)].find(function (e) {
+      return !e.closest('#' + XN2.POPUP) && (e.textContent || '').indexOf(ma) !== -1 && e.getBoundingClientRect().height > 0;
+    });
+  }
+  async function xn2Chay(ma) {
+    try { localStorage.removeItem(XN2.KEY); } catch (e) {}
+    xnBao('⏳ Đang tìm đơn ' + ma + ' trong danh sách…');
+    log('Xem ngay đơn ' + ma + ': tìm trong danh sách');
+    try {
+      const the = await xnCho(function () { return xn2The(ma); }, 20000, 'đơn ' + ma + ' trên trang này');
+      document.querySelectorAll('.' + XN2.MK + '-xn2').forEach(function (x) { x.classList.remove(XN2.MK + '-xn2'); });
+      the.classList.add(XN2.MK + '-xn2');
+      the.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      setTimeout(function () { the.classList.remove(XN2.MK + '-xn2'); }, 60000);
+      xnBao('✔ Đơn ' + ma + ' đang ở giữa màn hình — anh tick chọn rồi in', '#14853b');
+      log('Xem ngay đơn ' + ma + ': đã đưa ra giữa màn hình');
+    } catch (e) {
+      xnBao('⚠ Không thấy đơn ' + ma + ' trên trang này — có thể đơn ở trang sau hoặc đã giao. Anh tìm tay giúp.', '#c62828');
+      log('Xem ngay đơn ' + ma + ' LỖI: ' + e.message);
+    }
+  }
+  function xn2Bam(ma, laHT, b) {
+    b.textContent = '⏳ Đang mở…';
+    setTimeout(function () { b.textContent = '👁 Xem ngay'; }, 5000);
+    if (laHT) {
+      try { localStorage.setItem(XN.KEY, JSON.stringify({ t: Date.now() })); } catch (e) {}
+      log('Bấm "Xem ngay" trên dòng hoả tốc ' + ma);
+      if (xnLaTrangDich()) xnChay(); else location.href = xnDuongDich();
+      return;
+    }
+    log('Bấm "Xem ngay" trên dòng đơn ' + ma);
+    if (xn2The(ma)) { xn2Chay(ma); return; }
+    try { localStorage.setItem(XN2.KEY, JSON.stringify({ ma: ma, t: Date.now() })); } catch (e) {}
+    location.href = xn2DuongDich();
+  }
+  function xn2GanNut() {
+    try {
+      const p = document.getElementById(XN2.POPUP);
+      if (!p) return;
+      p.querySelectorAll('.' + XN2.MK + '-xn').forEach(function (x) { x.remove(); });   // nút cũ (bản 8.9) bỏ
+      p.querySelectorAll('.' + XN2.P + '-r').forEach(function (r) {
+        const n = r.querySelector('.' + XN2.P + '-note') || r.querySelector('.' + XN2.P + '-t');
+        if (n && !n.title) n.title = (n.textContent || '').trim();   // rê chuột xem đủ note dài
+        let b = r.querySelector('.' + XN2.P + '-xn2');
+        if (b && b === r.lastElementChild) return;
+        const maEl = r.querySelector('.' + XN2.P + '-ma');
+        const ma = maEl ? (maEl.textContent || '').trim() : '';
+        if (!ma) return;
+        if (!b) {
+          b = document.createElement('button');
+          b.type = 'button'; b.className = XN2.P + '-xn2'; b.textContent = '👁 Xem ngay';
+          const laHT = !!r.querySelector(XN.NHAN);
+          b.title = laHT ? 'Mở trang và lọc sẵn đơn hoả tốc — anh tự tick rồi in' : 'Mở danh sách và đưa đơn ' + ma + ' ra giữa màn hình';
+          b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); xn2Bam(ma, laHT, b); };
+        }
+        r.appendChild(b);   // luôn nằm cuối dòng
+      });
+    } catch (e) {}
+  }
+  (function cho2(n) {
+    let j = null; try { j = JSON.parse(localStorage.getItem(XN2.KEY) || 'null'); } catch (e) {}
+    if (j && j.ma && Date.now() - j.t < 90000) { setTimeout(function () { xn2Chay(j.ma); }, 1500); return; }
+    if (n > 0) setTimeout(function () { cho2(n - 1); }, 1000);
+  })(20);
+
+  // Bản 1.0: nút 📋 copy nhật ký ở chân popup (để gửi Claude khi có lỗi)
+  function nkNutCopy() {
+    try {
+      const f = document.getElementById(XN2.P + '-chan');
+      if (!f || f.querySelector('.' + XN2.P + '-nk')) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = XN2.P + '-nk'; b.textContent = '📋';
+      b.title = 'Copy nhật ký để gửi Claude khi có lỗi';
+      b.style.cssText = 'all:unset;cursor:pointer;font-size:11px;line-height:1;padding:0 2px';
+      b.onclick = function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        let a = []; try { a = JSON.parse(localStorage.getItem('ntf-nhatky') || '[]'); } catch (e) {}
+        const chu = '[' + document.title + '] ' + location.href.split('?')[0] + ' · bản ' + PHIEN_BAN + '\n' + a.slice(-300).join('\n');
+        const xong = function () { b.textContent = '✔'; setTimeout(function () { b.textContent = '📋'; }, 1500); };
+        try { navigator.clipboard.writeText(chu).then(xong, function () { chepTay(chu, xong); }); } catch (e) { chepTay(chu, xong); }
+      };
+      f.appendChild(b);
+    } catch (e) {}
+  }
+  setInterval(nkNutCopy, 1500);
 })();
