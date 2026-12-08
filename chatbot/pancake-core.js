@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.3
+// @version      1.3.1
 // @whatsnew    Gửi Lark: chọn người cần tag (mặc định Mỹ Ty), xem trước hiện đúng dòng tag
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.3';
+  const VERSION = '1.3.1';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -179,6 +179,7 @@
       kb.products = (tabs['SẢN PHẨM'] || []).map((o) => ({ th: col(o, 'thương hiệu'), nhom: col(o, 'nhóm'), ten: col(o, 'tên đầy đủ'), tenngan: col(o, 'tên ngắn'), gia: col(o, 'khoảng giá'), phanloai: col(o, 'phân loại'), diemrieng: col(o, 'điểm riêng') })).filter((p) => p.ten);
       kb.faq = (tabs['HỎI–ĐÁP'] || []).concat(tabs['PANCAKE – HỎI–ĐÁP'] || []).map((o) => ({ th: col(o, 'thương hiệu'), hoi: col(o, 'câu hỏi', 'khách hỏi'), dap: col(o, 'câu trả lời', 'shop trả lời') })).filter((q) => q.hoi && q.dap);
       kb.prices = (tabs['PANCAKE – GIÁ'] || []).map((o) => ({ th: col(o, 'thương hiệu'), sp: col(o, 'sản phẩm'), gia: col(o, 'giá'), ghichu: col(o, 'ghi chú') })).filter((p) => p.sp);
+      kb.web = await giaWeb(force);
       kb.promos = (tabs['KHUYẾN MÃI'] || []).filter((o) => col(o, 'đang chạy')).map((o) => ({ th: col(o, 'thương hiệu'), ct: col(o, 'chương trình'), ad: col(o, 'áp dụng') }));
       kb.hasPancake = !!(kb.policiesP.length || Object.keys(kb.voiceP).length);
       S.kb = kb; try { localStorage.setItem(KB_KEY, JSON.stringify(kb)); } catch (e) { }
@@ -186,6 +187,20 @@
       S.kbStatus = kbSummary(); log('Đã tải kho: ' + S.kbStatus, 'ok', false);
     }, 45000).catch((e) => { S.kbStatus = 'lỗi: ' + e.message; if (cached) { S.kb = cached; S.kbStatus += ' (dùng bản cũ)'; } });
     renderCfgInfo();
+  }
+  // 1.3.1: giá web sonmochuong.com (Apps Script đọc trang sản phẩm + giá từng size, lưu 6 giờ); lỗi → dùng bản lưu gần nhất / bảng PANCAKE – GIÁ
+  const GW_KEY = 'tdgp_giaweb';
+  async function giaWeb(force) {
+    let c = null; try { c = JSON.parse(localStorage.getItem(GW_KEY) || 'null'); } catch (e) { }
+    if (c && !force && Date.now() - c.got < 6 * 3600e3) return c;
+    if (!cfg.hook) return c;
+    const t0 = Date.now();
+    try {
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'giaweb=1&t=' + Date.now())).json();
+      if (!j || !j.ok || !Array.isArray(j.lines) || !j.lines.length) throw new Error((j && j.error) || 'Apps Script chưa có phần giá web');
+      const o = { got: Date.now(), at: j.at, lines: j.lines, cu: !!j.cu }; try { localStorage.setItem(GW_KEY, JSON.stringify(o)); } catch (e) { }
+      log(`Đã tải giá web sonmochuong.com: ${j.lines.length} sản phẩm (${Math.round((Date.now() - t0) / 1000)}s)${j.cu ? ' – web đang lỗi, dùng bản lưu gần nhất' : ''}`, 'ok', false); return o;
+    } catch (e) { log('Không lấy được giá web (' + e.message + ') → dùng bảng PANCAKE – GIÁ' + (c ? ' + giá web lưu lúc ' + fmtT(c.got) : ''), 'warn', false); return c; }
   }
   function kbSummary() { const k = S.kb; if (!k) return 'chưa tải'; return `${k.products.length} SP · ${k.faq.length} hỏi–đáp · ${k.policies.length + k.policiesP.length} chính sách${k.hasPancake ? ' · có bộ não Pancake' : ' · kiến thức tạm'}`; }
 
@@ -214,9 +229,13 @@
   }
   function addLesson(o) {
     if (!cfg.learn && !/phải khách|là khách/.test(o.type)) return;
+    if (o.type === 'mẫu câu') {
+      o.q = cleanQ(o.q); if (!o.q || JUNK_Q.test(o.q) || isTrivial(o.a)) { log('Bỏ bài học rác (tin hệ thống / câu xã giao)', '', false); return; }
+      if (PRICE_POLICY_RX.test(o.a)) { o.type = 'chờ duyệt (giá/chính sách)'; o.why = (o.why ? o.why + ' · ' : '') + 'chạm giá/chính sách – Cao duyệt rồi mới học'; }
+    }
     const l = Object.assign({ id: 'L' + Date.now().toString(36) + rnd(100, 999), ts: Date.now(), who: cfg.userName || '?', br: '', type: '', nhom: '', q: '', bot: '', a: '', why: '', conv: '' }, o);
     LEARN.local.push(l); saveLearn(); if (/phải khách|là khách|sửa đơn/.test(l.type)) applyNotCust();
-    hookSend({ action: 'lesson', rows: [[l.id, new Date(l.ts).toISOString(), l.who, l.br, l.type, l.nhom, String(l.q).slice(0, 800), String(l.bot).slice(0, 1500), String(l.a).slice(0, 1500), l.why, l.conv, 'Có']] });
+    hookSend({ action: 'lesson', rows: [[l.id, new Date(l.ts).toISOString(), l.who, l.br, l.type, l.nhom, String(l.q).slice(0, 800), String(l.bot).slice(0, 1500), String(l.a).slice(0, 1500), l.why, l.conv, /^chờ duyệt/.test(l.type) ? 'Chờ duyệt' : 'Có']] });
     log(`📚 Bot học thêm (${l.type}): ${String(l.a || l.why).slice(0, 70)}`, 'ok', false);
   }
   // Giá trị nhân viên đã sửa lại trong tin đơn (vd địa chỉ Shop bị lấy nhầm) → lần sau không lấy nữa
@@ -380,7 +399,7 @@
   // Chạy đua: model trong ⚙ trước; sau 6 giây chưa xong thì gọi thêm flash-lite-latest; sau 14 giây gọi thêm flash-latest. Model nào báo 404 thì bỏ qua cho đến khi tải lại trang.
   const GEMINI_RACE = [{ model: null, delay: 0 }, { model: 'gemini-flash-lite-latest', delay: 3000 }, { model: 'gemini-flash-latest', delay: 8000 }, { model: 'gemini-3.8-flash', delay: 15000 }];
   const DEAD_MODELS = new Set();
-  const OUT_SCHEMA = { type: 'OBJECT', properties: { reply_1: { type: 'STRING' }, kieu_1: { type: 'STRING' }, reply_2: { type: 'STRING' }, kieu_2: { type: 'STRING' }, reply_3: { type: 'STRING' }, kieu_3: { type: 'STRING' }, goi_khach: { type: 'STRING' }, tinh_huong: { type: 'STRING' }, mo_the_don: { type: 'BOOLEAN' }, chuyen_nguoi: { type: 'BOOLEAN' }, ly_do: { type: 'STRING' }, mo_ta_anh: { type: 'STRING' }, don_ten: { type: 'STRING' }, don_sdt: { type: 'STRING' }, don_dia_chi: { type: 'STRING' }, don_ma_san: { type: 'STRING' }, don_viec: { type: 'STRING' }, don_qua: { type: 'STRING' }, don_thu: { type: 'STRING' }, bao_hanh_tom_tat: { type: 'STRING' }, nhom: { type: 'STRING' }, khong_phai_khach: { type: 'BOOLEAN' }, loai_hoi_thoai: { type: 'STRING' }, gui_anh: { type: 'STRING' }, hs_co_tay: { type: 'STRING' }, hs_size: { type: 'STRING' }, hs_mua_cho_ai: { type: 'STRING' }, hs_menh: { type: 'STRING' }, hs_tam_gia: { type: 'STRING' }, hs_quan_tam: { type: 'STRING' }, hs_viec_dang_do: { type: 'STRING' }, hs_luu_y: { type: 'STRING' }, hs_dan_rieng: { type: 'STRING' }, anh_ten: { type: 'STRING' }, anh_sdt: { type: 'STRING' }, anh_dia_chi: { type: 'STRING' }, anh_ma_van_don: { type: 'STRING' }, anh_dc_bi_cat: { type: 'BOOLEAN' }, hen_viec: { type: 'STRING' }, hen_luc: { type: 'STRING' }, hen_nhac: { type: 'STRING' }, hs_su_kien: { type: 'STRING' } }, required: ['reply_1', 'reply_2', 'reply_3', 'goi_khach', 'mo_the_don'] };
+  const OUT_SCHEMA = { type: 'OBJECT', properties: { reply_1: { type: 'STRING' }, kieu_1: { type: 'STRING' }, reply_2: { type: 'STRING' }, kieu_2: { type: 'STRING' }, reply_3: { type: 'STRING' }, kieu_3: { type: 'STRING' }, goi_khach: { type: 'STRING' }, tinh_huong: { type: 'STRING' }, mo_the_don: { type: 'BOOLEAN' }, chuyen_nguoi: { type: 'BOOLEAN' }, ly_do: { type: 'STRING' }, mo_ta_anh: { type: 'STRING' }, don_ten: { type: 'STRING' }, don_sdt: { type: 'STRING' }, don_dia_chi: { type: 'STRING' }, don_ma_san: { type: 'STRING' }, don_viec: { type: 'STRING' }, don_qua: { type: 'STRING' }, don_thu: { type: 'STRING' }, bao_hanh_tom_tat: { type: 'STRING' }, nhom: { type: 'STRING' }, khong_phai_khach: { type: 'BOOLEAN' }, loai_hoi_thoai: { type: 'STRING' }, gui_anh: { type: 'STRING' }, hs_co_tay: { type: 'STRING' }, hs_size: { type: 'STRING' }, hs_mua_cho_ai: { type: 'STRING' }, hs_menh: { type: 'STRING' }, hs_tam_gia: { type: 'STRING' }, hs_quan_tam: { type: 'STRING' }, hs_viec_dang_do: { type: 'STRING' }, hs_luu_y: { type: 'STRING' }, hs_dan_rieng: { type: 'STRING' }, anh_ten: { type: 'STRING' }, anh_sdt: { type: 'STRING' }, anh_dia_chi: { type: 'STRING' }, anh_ma_van_don: { type: 'STRING' }, anh_dc_bi_cat: { type: 'BOOLEAN' }, anh_san_pham_cu: { type: 'STRING' }, de_xuat_doi_viec: { type: 'STRING' }, de_xuat_doi_thu: { type: 'STRING' }, hen_viec: { type: 'STRING' }, hen_luc: { type: 'STRING' }, hen_nhac: { type: 'STRING' }, hs_su_kien: { type: 'STRING' } }, required: ['reply_1', 'reply_2', 'reply_3', 'goi_khach', 'mo_the_don'] };
   async function callGemini(systemText, userText, images, onModel) {
     if (!cfg.geminiKey) throw new Error('Chưa nhập key Gemini (⚙)');
     const parts = [{ text: userText }].concat(images || []);
@@ -437,7 +456,7 @@ Shop tự xưng "Shop" (khi chủ động nhắn khách sàn lần đầu đư�
 
 ## ĐỌC ẢNH KHÁCH GỬI (học từ chat cũ)
 ẢNH CÓ THÔNG TIN NHẬN HÀNG (ảnh đơn trên app, ảnh ghi chú…): anh_ten, anh_sdt, anh_dia_chi = chép ĐÚNG chữ trong ảnh (không đoán, không thêm); anh_ma_van_don = mã vận đơn trong ảnh (SPXVN…, VNGH…) nếu có. Địa chỉ trong ảnh bị cắt (có "…" hoặc "Xem thêm") → anh_dc_bi_cat=true và phương án 1 nhờ khách bấm "Xem thêm" rồi chụp lại giúp Shop địa chỉ đầy đủ. Không có ảnh như vậy thì để trống các trường anh_*.
-(1) Đo cổ tay bằng tờ tiền / thước dây → tư vấn size (xem cách đọc ở mục BẢO HÀNH). (2) Tem vận chuyển SPX/VNGH → đó là MÃ VẬN ĐƠN; tem có "mã đơn hàng" thì đọc, không có thì dùng mã vận đơn (không xin thêm). (3) Ảnh màn hình đơn trên app → đọc mã đơn, sản phẩm, size, ngày. (4) Ảnh sản phẩm đã nhận (vỡ, lỗi, sai size, nhạt mùi, đổi màu) → xử lý bảo hành, xin lỗi trước. (5) Ảnh đã đánh giá 5 sao → cảm ơn, tiến hành lên đơn đổi. (6) Ảnh chuyển khoản → xác nhận đúng số tiền thấy trong ảnh, cảm ơn, đơn ghi "Thu cod: 0đ". (7) Ảnh sản phẩm khách muốn mua (chụp bài đăng, hộp/hũ cũ muốn mua lại) → nhận ra sản phẩm, báo giá theo PANCAKE – GIÁ. (8) Ảnh chào hàng, bảng giá vận chuyển, quảng cáo của bên khác → khong_phai_khach.
+(1) Đo cổ tay bằng tờ tiền / thước dây → tư vấn size (xem cách đọc ở mục BẢO HÀNH). (2) Tem vận chuyển SPX/VNGH → đó là MÃ VẬN ĐƠN; tem có "mã đơn hàng" thì đọc, không có thì dùng mã vận đơn (không xin thêm). (3) Ảnh màn hình đơn trên app → đọc mã đơn, sản phẩm, size, ngày; anh_san_pham_cu = sản phẩm + size của ĐƠN CŨ trong ảnh, chép đúng chữ (vd "108 BÁCH XANH 7li"). Nếu khách đang báo không vừa size / muốn đổi → de_xuat_doi_viec + de_xuat_doi_thu theo mục VÒNG KHÔNG VỪA SIZE (vd "108 bách xanh 8li" + "Thu cod: 35k, miễn phí ship ạ"; đổi có thu hồi thì 2 dòng "Gửi đi: …" / "Thu hồi: …"); size mới theo cổ tay khách + BẢNG SIZE, chưa biết cổ tay thì ghi size là "?li". (4) Ảnh sản phẩm đã nhận (vỡ, lỗi, sai size, nhạt mùi, đổi màu) → xử lý bảo hành, xin lỗi trước. (5) Ảnh đã đánh giá 5 sao → cảm ơn, tiến hành lên đơn đổi. (6) Ảnh chuyển khoản → xác nhận đúng số tiền thấy trong ảnh, cảm ơn, đơn ghi "Thu cod: 0đ". (7) Ảnh sản phẩm khách muốn mua (chụp bài đăng, hộp/hũ cũ muốn mua lại) → nhận ra sản phẩm, báo giá theo PANCAKE – GIÁ. (8) Ảnh chào hàng, bảng giá vận chuyển, quảng cáo của bên khác → khong_phai_khach.
 - KHÔNG hỏi lại câu Shop đã hỏi trong hội thoại (xem mục SHOP ĐÃ HỎI). Khách chưa trả lời: nhắc nhẹ đúng 1 ý, và nếu Shop đã hỏi cùng 1 ý từ 2 lần → KHÔNG hỏi lần 3, đổi cách: đưa thẳng gợi ý mẫu/tầm giá phù hợp với điều khách đã nói, hoặc đề nghị cách khác (vd đo cổ tay bằng tờ tiền 100k rồi chụp gửi Shop).
 - Tin cuối của khách chỉ là ok / cảm ơn / sticker: cả 3 phương án là câu kết ngắn, khác nhau, không hỏi thêm.
 - KHÔNG tự khẳng định còn/hết hàng: nói "Shop kiểm tra kho rồi báo bạn ngay nha". Không hứa chữa bệnh, đổi vận. Không bịa thông số, chính sách, giá.
@@ -446,16 +465,17 @@ Shop tự xưng "Shop" (khi chủ động nhắn khách sàn lần đầu đư�
 - Khi soạn câu Shop chủ động nhắn (khách chưa nhắn gì mới): ngắn, đúng việc đang dở (vd Shop đã xin mã đơn mà khách chưa gửi → nhắc nhẹ đúng điều đó), không mở chủ đề mới.
 
 ## BẢO HÀNH / ĐỔI TRẢ (khách mua trên sàn nhắn qua Zalo)
-- Chưa có mã đơn → xin mã đơn hàng trước. Khách đã gửi mã vận đơn (SPXVN…/VNGH…, chữ hoặc ảnh) thì Shop dùng mã vận đơn đó, KHÔNG xin thêm mã đơn.
+- Chưa có mã đơn → xin mã đơn hàng trước (khách hỏi bảo hành/đổi/lỗi mà chưa có mã đơn hay mã vận đơn → reply_1 PHẢI xin mã đơn trước, chưa hướng dẫn quy trình đổi). Khách đã gửi mã vận đơn (SPXVN…/VNGH…, chữ hoặc ảnh) thì Shop dùng mã vận đơn đó, KHÔNG xin thêm mã đơn.
 - Đổi size trong 30 ngày từ khi nhận hàng. Hướng dẫn đo: quấn tờ 100k sát cổ tay, hai mép áp sát, chụp gửi Shop.
-- Size vòng 108 (quấn 4 vòng): 6li ~15,5cm; 7li ~16–18cm; 8li 18–20cm (vừa khít ~19,5cm). Tay nhỏ có thể đeo 7li quấn 5 vòng (VD cổ tay 13,5cm → 7li quấn 5 vòng). 6li 4 vòng ≈ 8li 5 vòng.
+- BẢNG SIZE VÒNG 108 SHOP ĐANG DÙNG (theo cổ tay): 12–14cm → 7li quấn 5 vòng; 14–16cm → 6li; 16–18cm → 7li; 18–20cm → 8li. Báo size đúng theo bảng này.
+- Khách tự đo không có người giúp: quấn tờ 100k (hoặc sợi dây chun/dây mảnh) sát cổ tay, đánh dấu chỗ gặp nhau rồi chụp gửi Shop / đo đoạn dây bằng thước.
 - Đọc ảnh đo bằng tờ 100k (dài 14,4cm) quấn sát cổ tay: hai mép chồng lên nhau → cổ tay nhỏ hơn 14,4cm; hở 0–2cm → 6li; hở 2–4cm → 7li; hở 4–6cm → 8li (tham khảo, còn tuỳ số vòng quấn). Ảnh đo bằng thước dây → đọc đúng số cm.
 - Khách cần đo size (Zalo SMH): hướng dẫn quấn tờ 100k sát cổ tay như ảnh mẫu rồi chụp gửi Shop; đặt gui_anh="do_tay" để nhân viên gửi ảnh hướng dẫn.
 - Phí ship khi đổi size/đổi trả: khách chịu 25k mỗi chiều (nếu PANCAKE – CHÍNH SÁCH ghi số khác thì theo bảng). Shop có chương trình: khách đánh giá 5 sao đơn hàng trên app (kèm hình ảnh, lời nhận xét) thì được MIỄN PHÍ vận chuyển đổi trả 2 chiều – CHỈ nói với khách sàn đang đổi trả, dùng câu kiểu nhân viên: "Dạ bên Shop có chương trình đánh giá 5 sao sẽ được miễn phí vận chuyển đổi trả 2 chiều, nhờ bạn đánh giá đơn hàng trên app kèm hình ảnh giúp Shop với nha". Không nói chương trình này ở tình huống khác.
 - Đổi cho khách sàn: Shop tạo 2 đơn song song – 1 giao mới, 1 thu hồi (khách đóng sản phẩm cũ vào hộp, viết mã thu hồi SPX lên hộp, đưa shipper; khách GIỮ LẠI quà tặng, chỉ gửi sản phẩm). Hoặc khách bấm trả hàng trên app, lý do "không còn nhu cầu", rồi đặt lại size mới.
 - Đứt dây / cần xâu lại: Shop xâu dây miễn phí, khách chịu phí ship 2 chiều; mỗi vòng có tặng 1m dây dự phòng (dùng được 2 lần) – hỏi khách còn dây dự phòng không.
 - Lỡ đụng nước: lau khô bằng khăn mềm, phơi nắng nhẹ; vòng sậm màu hơn là bình thường, đeo lâu càng bóng và thơm. Vòng nhạt mùi/ẩm: phơi nắng nhẹ cho mùi trở lại; không được thì Shop đổi vòng khác.
-- Đổi lên size lớn hơn: có phí chênh lệch theo giá web (lấy từ PANCAKE – GIÁ; chưa rõ thì "Shop báo phí chênh lệch cho bạn ngay").
+- Đổi lên size lớn hơn: có phí chênh lệch theo giá web (lấy từ GIÁ WEB / PANCAKE – GIÁ; chưa rõ thì "Shop báo phí chênh lệch cho bạn ngay").
 - VÒNG KHÔNG VỪA SIZE (Shop chốt): (a) Vòng BÁCH XANH → KHÔNG đổi, KHÔNG thu hồi (đổi tốn 2 chiều ship); đề xuất khách mua vòng mới đúng size giá ưu đãi 35k, miễn phí ship, khách giữ vòng cũ. (b) Vòng khác có giá web DƯỚI 100k (xem PANCAKE – GIÁ) → cũng mua mới, giá ưu đãi bằng nửa giá web (làm tròn tới nghìn), miễn ship, không thu hồi. (c) Vòng từ 100k trở lên (trầm chuẩn tròn đơn, tốc kiến…) → thu hồi để đổi: Shop tạo 2 đơn song song, 1 giao vòng mới, 1 thu hồi vòng cũ; ship 25k mỗi chiều (khách sàn đánh giá 5 sao thì miễn). Cách khác: tháo bớt hạt cho vừa (Shop tặng dây + kim xâu), hoặc khách nhấn hoàn trên sàn rồi đặt lại size mới.
 - HÀNG BỂ VỠ KHI GIAO (học từ chat cũ): xin lỗi trước, xin ảnh + mã đơn. Nhang vân mây, nụ, than, hộp gỗ pano, vòng bách xanh bể/gãy/nứt → GỬI BÙ miễn phí, không thu hồi ("Dạ Shop gửi bù cho mình, mình không tốn phí gì ạ"). Vòng trầm chỉ mẻ/bể 1–2 hạt → gửi hạt thay, không đổi cả vòng (phí nếu có để nhân viên báo). Ống gỗ nhang không tăm, máng nhung bể/nứt → đổi có thu hồi. Thác khói lỗi → hoàn tiền + thu hồi, chuyển nhân viên (chuyen_nguoi=true). Xem kỹ ảnh khách gửi để biết vỡ nhiều hay chỉ mẻ hạt.
 - Xâu lại: nút thắt giấu trong hạt, đẩy hạt tìm hạt cứng; 1m dây chia đôi, gập đôi xâu, cột 3 nút rồi giấu vào hạt.
@@ -465,6 +485,11 @@ Shop tự xưng "Shop" (khi chủ động nhắn khách sàn lần đầu đư�
 - Thay dây, bảo hành, sửa vòng: CHỈ cho sản phẩm mua tại Shop. Vòng mua nơi khác thì không nhận, mời khách hỏi nơi đã mua. Khách mất mã đơn: hỏi tên/SĐT đặt hàng hoặc ảnh sản phẩm để Shop tra, không yêu cầu quá nhiều.
 - Cách Shop hay chốt trên Zalo: xin "tên, SĐT, địa chỉ" trong 1 câu; báo "nay Shop đi đơn, tầm 1–3 ngày nhận" (HCM 1–2 ngày, tỉnh xa 2–5 ngày); quà tặng theo mục KHUYẾN MÃI ĐANG CHẠY (nếu có).
 
+## TÌNH HUỐNG KHÁC (học từ chat thật)
+- Khách hỏi bán/thu mua trầm (muốn bán trầm cho Shop): KHÔNG từ chối, nhờ khách gửi ảnh trầm để Shop xem.
+- Tư vấn vòng (bán hàng): hỏi cổ tay trước khi báo giá theo size.
+- Trầm Hương Hà Xá – khách nam hỏi vòng: hỏi thêm cân nặng để tư vấn size.
+
 ## ĐÁNH GIÁ TRÊN SÀN
 Chỉ nhắc đánh giá 5 sao trong đúng tình huống đổi trả của khách sàn (mục trên). KHÔNG tự nhờ khách sửa đánh giá xấu.
 
@@ -472,7 +497,7 @@ Chỉ nhắc đánh giá 5 sao trong đúng tình huống đổi trả của kh�
 Khách muốn chuyển khoản: "Dạ Shop gửi bạn mã QR chuyển khoản nha, bạn chuyển xong gửi Shop ảnh giúp Shop ạ" và đặt gui_anh="chuyen_khoan" (nhân viên bấm nút gửi ảnh QR). KHÔNG tự gõ số tài khoản. Đơn chuyển khoản trước thì don_thu ghi "Thu cod: 0đ".
 
 ## GIÁ
-Ưu tiên PANCAKE – GIÁ, sau đó mức giá nhân viên từng báo trong CHAT CŨ (cách báo giá, giá khách quen, giá theo kg/số lượng), sau đó giá sàn. Không tự giảm thêm ngoài những gì nhân viên từng áp dụng; chưa chắc thì "Shop kiểm tra rồi báo lại".
+Ưu tiên GIÁ NHÂN VIÊN ĐÃ CHỐT, rồi GIÁ WEB sonmochuong.com (Zalo SMH), rồi PANCAKE – GIÁ, sau đó mức giá nhân viên từng báo trong CHAT CŨ (cách báo giá, giá khách quen, giá theo kg/số lượng), sau đó giá sàn. Không tự giảm thêm ngoài những gì nhân viên từng áp dụng; chưa chắc thì "Shop kiểm tra rồi báo lại".
 
 ## BA PHƯƠNG ÁN
 reply_1: trả lời thẳng đúng ý khách (hợp nhất, sẽ điền sẵn vào ô chat). reply_2: trả lời kèm 1 câu hỏi lại để tư vấn sâu hơn (hỏi ý khác với điều đã hỏi trong hội thoại). reply_3: hướng tới chốt đơn (xin thông tin lên đơn / mời ghé cửa hàng / đề xuất giải pháp cụ thể). Khách chỉ xã giao thì cả 3 là câu kết ngắn. kieu_1..3: 2–4 chữ. tinh_huong: 1 câu ngắn mô tả tình huống. chuyen_nguoi=true khi khiếu nại nặng, đòi hoàn tiền, mua sỉ, hoặc bạn không chắc (vẫn soạn câu mềm).
@@ -487,7 +512,7 @@ mo_the_don=true khi khách hỏi bảo hành/đổi trả/lỗi hàng hoặc đ�
 
 ## LOẠI HỘI THOẠI
 nhom: "bán hàng" (tư vấn, báo giá, chốt đơn mới) hoặc "bảo hành" (đổi size, lỗi, vỡ, thiếu, thay dây, xâu lại, hỏi đơn đã mua).
-khong_phai_khach=true khi người nhắn KHÔNG phải khách mua hàng: nhân viên nội bộ của Shop (gửi video/tài liệu công việc, báo chuyển khoản nội bộ, trao đổi việc), nhà cung cấp/đối tác (thùng carton, vận chuyển, in ấn, nhập hàng…), tin quảng cáo/spam. loai_hoi_thoai: "khách mua" | "nhân viên nội bộ" | "nhà cung cấp" | "quảng cáo". Không chắc → khong_phai_khach=false.
+khong_phai_khach=true khi người nhắn KHÔNG phải khách mua hàng: nhân viên nội bộ của Shop (gửi video/tài liệu công việc, báo chuyển khoản nội bộ, trao đổi việc), nhà cung cấp/đối tác (thùng carton, vận chuyển, in ấn, nhập hàng…), tin quảng cáo/spam. loai_hoi_thoai: "khách mua" | "nhân viên nội bộ" | "nhà cung cấp" | "quảng cáo". Bên lạ nhắn CHÀO MỜI bán hàng/dịch vụ cho Shop (quà tặng doanh nghiệp, in ấn, ly sứ, quảng cáo, vận chuyển chào giá…) mà Shop chưa từng làm việc → "quảng cáo" (nhà cung cấp = bên đang làm việc với Shop). Không chắc → khong_phai_khach=false.
 gui_anh: "do_tay" khi nên gửi ảnh hướng dẫn đo cổ tay (khách cần tư vấn size mà chưa có số đo), "chuyen_khoan" khi khách muốn chuyển khoản, còn lại để trống.
 
 ## HỒ SƠ KHÁCH (hs_*)
@@ -512,6 +537,8 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       kb.voiceP[br] ? `\n## GIỌNG ĐIỆU ZALO\n${kb.voiceP[br]}` : (kb.voice[br] ? `\n## GIỌNG ĐIỆU\n${kb.voice[br]}` : ''),
       kb.policiesP.length ? `\n## CHÍNH SÁCH RIÊNG ZALO (ưu tiên cao nhất)\n${kb.policiesP.filter((p) => !p.th || p.th === br).map((p) => `- ${p.muc}: ${p.nd}`).join('\n')}` : '',
       `\n## CHÍNH SÁCH CHUNG\n${kb.policies.filter((p) => (!p.th || p.th === br) && notSan(p)).map((p) => `- ${p.muc}: ${p.nd}`).join('\n')}`,
+      br === 'Sơn Mộc Hương' && kb.web && kb.web.lines && kb.web.lines.length ? `\n## GIÁ WEB sonmochuong.com (giá bán hiện tại – ưu tiên khi báo giá Zalo SMH; giá Zalo đã tốt hơn giá sàn, KHÔNG báo giá sàn)\nVòng có giá từng size (li) thì báo đúng size khách cần; chưa biết cổ tay thì hỏi cổ tay trước rồi mới báo giá size.\n${kb.web.lines.map((l) => '- ' + l).join('\n')}` : '',
+      br === 'Sơn Mộc Hương' ? `\n## GIÁ NHÂN VIÊN ĐÃ CHỐT (ưu tiên cao nhất)\n- 108 trầm chuẩn: 6li 140k, 7li 148k, 8li 156k\n- 108 tốc kiến: 4li 1tr280, 6li 1tr280, 7li 1tr440, 8li 1tr600\n- Nhang cây 0,5kg 30cm: phổ thông 120k, cao cấp 220k` : '',
       kb.prices.length ? `\n## PANCAKE – GIÁ\n${kb.prices.filter((p) => !p.th || p.th === br).map((p) => `- ${p.sp}: ${p.gia}${p.ghichu ? ' (' + p.ghichu + ')' : ''}`).join('\n')}` : '',
       promoOf(sh) ? `\n## KHUYẾN MÃI ĐANG CHẠY (Zalo/web ${br} – nhân viên sửa trong ⚙)\n${promoOf(sh)}\nCách dùng: khách hỏi quà/khuyến mãi, hoặc đơn đã đủ mốc → báo đúng quà theo mốc cao nhất đạt được (ghi vào don_qua khi đã chốt). Đơn gần tới mốc kế tiếp → được gợi ý nhẹ 1 câu thêm sản phẩm để nhận quà cao hơn, không ép. Không tự thêm quà ngoài danh sách.` : '',
       kb.promos.length ? `\n## KHUYẾN MÃI\n${kb.promos.filter((p) => !p.th || p.th === br).map((p) => `- ${p.ct} | ${p.ad}`).join('\n')}` : '',
@@ -559,14 +586,27 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     });
     const last = data.msgs[data.msgs.length - 1];
     const sg = S.sg[A.convId];
+    staffBlockNote(A);
     if (sg && last && sg.lastMsgId !== last.id && !last.k) sg.staffReplied = true;
     if (!last || !last.k) { compareSent(A); render(); return; }
     if (sg && sg.lastMsgId === last.id) { render(); return; }
-    if (notCust[A.convId] && !S.force[A.convId]) { render(); return; }
+    if (notCust[A.convId] && !S.force[A.convId]) { fillDecline(A); render(); return; }
     A.closed = pendingOf(data.msgs).every(isClosing);
     if (A.closed) { log('Khách đã kết thúc (cảm ơn/ok/sticker) → không tự soạn', '', false); render(); return; }
     if (!cfg.autoSuggest && !isNew && sg) return;
     suggest(false);
+  }
+  // 1.3.1: tin chào mời dịch vụ / quảng cáo → điền sẵn câu từ chối (nhân viên tự bấm gửi)
+  const DECLINE_AD = 'Hiện bên mình chưa có nhu cầu, cảm ơn bạn.';
+  const isAdConv = (conv) => /quảng cáo|chào (hàng|mời)|spam/i.test(notCust[conv] || '');
+  function fillDecline(A, force) {
+    if (!A || !A.page || !isAdConv(A.convId) || S.force[A.convId]) return false;
+    const nick = domNick(); if (nick && A.name && similarity(nick, A.name) < 0.6) return false;
+    const ta = chatBox(); if (!ta) return false; const cur = (ta.value || '').trim();
+    if (cur && !isBotText(cur)) { if (force) { S.err = 'Ô chat đang có chữ bạn gõ – gửi hoặc xoá trước rồi bấm lại'; render(); } return false; }
+    if (cur === DECLINE_AD) return true;
+    setChat(ta, DECLINE_AD); S.imgFill = S.imgFill || {}; S.imgFill[A.convId] = { kind: 'tuchoi', text: DECLINE_AD, at: Date.now() }; flashChatBox(ta);
+    log('Tin chào mời dịch vụ → đã điền câu từ chối vào ô chat (nhân viên bấm gửi)', 'ok', { conv: A.convId }); return true;
   }
   const pendingOf = (msgs) => { let i = msgs.length; while (i > 0 && msgs[i - 1].k) i--; return msgs.slice(i); };
   const CLOSE_WORDS = /^(ok|oke|okê|okie|oki|okay|okela|dạ|vâng|ừ|uk|ừm|ờ|cảm ơn|cám ơn|thanks|thank you|thank|tks|dạ vâng|vâng ạ|dạ ok|dạ cảm ơn|ok cảm ơn|được rồi|rồi|xong)( (shop|bạn|em|e|nhé|nha|ạ|nhiều|shop nhé|shop nha|bạn nhé|nhé ạ|ạ shop))*$/i;
@@ -578,6 +618,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (S.busy) { if (manual) S.err = 'Bot đang soạn, đợi xíu'; render(); return; }
     if (!A.msgs) { try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 2); A.msgs = d.msgs; A.notes = d.notes; A.info = extractInfo(d.msgs, d.notes); } catch (e) { S.err = e.message; render(); return; } }
     if (!S.kb) await loadKB(false);
+    if (S.sg[A.convId]) { compareSent(A); rememberDraft(A.convId, S.sg[A.convId]); }
     S.busy = true; S.busyAt = Date.now(); S.busyConv = A.convId; S.err = ''; S.aiModel = ''; render();
     const convId = A.convId; const t0 = Date.now();
     try {
@@ -586,6 +627,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
         notCust[convId] = out.loai || 'không phải khách'; saveNotCust(); delete S.sg[convId];
         addLesson({ type: 'không phải khách', br: A.page.short, q: (A.msgs || []).filter((m) => m.k).slice(-2).map((m) => m.text).join(' / ').slice(0, 300), why: out.loai || 'bot tự nhận ra', conv: convId, who: 'bot tự nhận' });
         log(`Bot nhận ra đây không phải khách mua (${out.loai || '?'}) → không soạn`, 'ok', { conv: convId });
+        if (S.active && S.active.convId === convId) fillDecline(S.active);
         return;
       }
       out.orig = out.opts.map((o) => o.text);
@@ -666,7 +708,9 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       if (isShopAddr(ii.dc)) ii.dc = ''; if (SHOP_PHONES.includes(ii.sdt)) ii.sdt = ''; if (SHOP_NAME_RX.test(ii.ten)) ii.ten = '';
       ['ten', 'sdt', 'dc', 'ma'].forEach((k) => { if (ii[k] && norm(ii[k]) === norm(don[k])) ii[k] = ''; });
       if (ii.ma && don.ma) ii.ma = '';
-      if (ii.ten || ii.sdt || ii.dc || ii.ma || ii.cut) imgInfo = ii;
+      ii.cu = String(out.anh_san_pham_cu || '').trim(); ii.dxViec = String(out.de_xuat_doi_viec || '').trim(); ii.dxThu = String(out.de_xuat_doi_thu || '').trim(); if (!ii.dxViec) ii.dxThu = '';
+      if (ii.dxViec && norm(ii.dxViec) === norm(don.viec || '')) ii.dxViec = ii.dxThu = '';
+      if (ii.ten || ii.sdt || ii.dc || ii.ma || ii.cut || ii.cu || ii.dxViec) imgInfo = ii;
     }
     try {
       const tot = [1, 2, 3].map((k) => String(out['reply_' + k] || '').match(/tổng(?: đơn| cộng| tiền| cod)?(?: của (?:bạn|anh|chị))?(?: là| hết| còn)?\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ|nghìn)?)/i)).filter(Boolean).map((m) => moneyOf(m[1])).filter((x) => x >= 10000);
@@ -776,9 +820,11 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const botText = noteTextOf(sg.don, A);
     let txt;
     if (!cur) txt = botText;
-    else if (mem.lastText && norm(cur.msg) === norm(mem.lastText)) txt = botText; // chưa ai sửa tay → ghi lại bản bot
+    else if (mem.src !== 'staff' && mem.lastText && norm(cur.msg) === norm(mem.lastText)) txt = botText; // chưa ai sửa tay → ghi lại bản bot
     else { // nhân viên đã sửa tay / thêm dòng → chỉ sửa đúng dòng có thông tin mới
       const oldF = mem.last || Object.assign({ ma: '', qua: '', thu: '', viec: '' }, parseOrderBlock(cur.msg) || {});
+      if (mem.src === 'staff' && Date.now() - (mem.at || 0) > 3 * 864e5) mem.src = '';
+      if (mem.src === 'staff') ['ma', 'viec', 'qua', 'thu'].forEach((k) => { newF[k] = oldF[k] || ''; }); // tin tạo đơn nhân viên là chuẩn: bot chỉ sửa tên/SĐT/địa chỉ khi khách gửi mới
       const changed = F_KEYS.filter((k) => newF[k] && norm(newF[k]) !== norm(oldF[k] || ''));
       if (!changed.length) { mem.last = newF; saveNoteMem(); return; }
       txt = patchNote(cur.msg, oldF, newF, A);
@@ -796,14 +842,44 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       render();
     }
   }
+  // 1.3.1: nhân viên gửi tin tạo đơn trong chat → ghi NGUYÊN VĂN vào ô Thông tin (chưa có thì tạo, có rồi thì sửa) + cập nhật thẻ Đơn
+  async function staffBlockNote(A) {
+    if (!cfg.autoNote || !A || !A.page || !A.msgs || A.convId.includes('_g_') || notCust[A.convId]) return;
+    const i = A.msgs.map((m) => !m.k && isOrderBlock(m.text)).lastIndexOf(true); if (i < 0 || A.msgs.length - i > 12) return;
+    const m = A.msgs[i]; const mem = noteMem[A.convId] || (noteMem[A.convId] = { order: '', at: 0 }); if (mem.staffBlock === m.id) return;
+    const txt = String(m.text).replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').trim();
+    const pb = parseOrderBlock(txt) || {}; const f = F_KEYS.reduce((o, k) => { o[k] = pb[k] || ''; return o; }, {});
+    const sg = S.sg[A.convId]; if (sg) { sg.don = Object.assign({}, sg.don || {}, Object.fromEntries(Object.entries(f).filter(([, v]) => v))); delete S.donEdit[A.convId]; }
+    const cur = (mem.noteId && (A.notes || []).find((n) => String(n.id) === String(mem.noteId))) || orderNoteOf(A);
+    const mt = Date.parse(String(m.t || '') + 'Z') || 0; if (mt && Date.now() - mt > 2 * 864e5) return; // tin tạo đơn cũ hơn 2 ngày → bỏ qua
+    const tsOf = (v) => { if (typeof v === 'number' || /^\d+$/.test(String(v || ''))) { const x = Number(v); return x < 1e12 ? x * 1000 : x; } const t = String(v || ''); return Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z') || 0; };
+    if (cur && mt && tsOf(cur.at) > mt + 60000 && norm(cur.msg) !== norm(txt)) { mem.staffBlock = m.id; saveNoteMem(); log('Ô Thông tin được sửa SAU tin tạo đơn nhân viên → giữ nguyên ô Thông tin', '', false); return; }
+    mem.staffBlock = m.id; mem.src = 'staff';
+    if (cur && norm(cur.msg) === norm(txt)) { mem.noteId = cur.id; mem.last = f; mem.lastText = txt; mem.order = hash(norm(txt)); saveNoteMem(); render(); return; }
+    const ok = cur ? await editNote(A, cur, txt) : await postNote(A, txt);
+    if (!ok) { mem.src = ''; mem.at = Date.now(); saveNoteMem(); log('Chưa thấy tin tạo đơn nhân viên trong ô Thông tin (không ghi lại để tránh trùng) – kiểm tra, cần thì bấm 📝 ghi tay', 'warn', { conv: A.convId }); return; }
+    const nn = (A.notes || []).find((n) => norm(n.msg) === norm(txt)); if (nn) mem.noteId = nn.id;
+    mem.last = f; mem.lastText = txt; mem.order = hash(norm(txt)); mem.at = Date.now(); saveNoteMem();
+    try { A.info = extractInfo(A.msgs, A.notes); } catch (e) { }
+    log(`Nhân viên gửi tin tạo đơn → đã ${cur ? 'sửa' : 'ghi'} nguyên văn vào ô Thông tin`, 'ok', { conv: A.convId, text: txt });
+    const pf = PROF[A.convId]; if (cur && pf && pf.lark && !pf.lark.stale && pf.lark.h !== hash(norm(txt))) { pf.lark.stale = true; pf.at = Date.now(); saveProf(); pushProfile(pf, true); log('⚠ Đơn đã gửi Lark nhưng thông tin vừa đổi – cần bấm Gửi Lark lại', 'warn', false); }
+    render();
+  }
   function useImgInfo(on) {
     const A = S.active; const sg = curSg(); if (!A || !sg || !sg.imgInfo) return; const ii = sg.imgInfo;
     if (on) {
       const mem = noteMem[A.convId] || (noteMem[A.convId] = { order: '', at: 0 }); mem.img = Object.assign({}, mem.img || {});
       ['ten', 'sdt', 'dc', 'ma'].forEach((k) => { if (ii[k]) { sg.don[k] = ii[k]; mem.img[k] = ii[k]; } }); saveNoteMem();
       delete S.donEdit[A.convId]; log('Nhân viên bấm ✓ dùng thông tin đọc từ ảnh: ' + ['ten', 'sdt', 'dc', 'ma'].filter((k) => ii[k]).map((k) => ii[k]).join(' / '), 'ok', { conv: A.convId });
-      sg.imgInfo = ii.cut ? { cut: ii.cut } : null; render(); maybeAutoNote(A.convId, sg);
+      sg.imgInfo = ii.cut || ii.cu || ii.dxViec ? { cut: ii.cut, cu: ii.cu, dxViec: ii.dxViec, dxThu: ii.dxThu } : null; render(); maybeAutoNote(A.convId, sg);
     } else { sg.imgInfo = null; log('Nhân viên bỏ thông tin đọc từ ảnh', '', false); render(); }
+  }
+  function useDoiDx() {
+    const A = S.active; const sg = curSg(); const ii = sg && sg.imgInfo; if (!A || !ii || !ii.dxViec) return;
+    if (/\?\s*li/i.test(ii.dxViec)) { S.err = 'Đề xuất chưa có size mới (?li) – hỏi cổ tay khách hoặc sửa ở thẻ Đơn'; }
+    sg.don = Object.assign({}, sg.don || {}, { viec: ii.dxViec, thu: ii.dxThu || (sg.don || {}).thu || '' }); delete S.donEdit[A.convId];
+    log(`Nhân viên bấm ✓ dùng đề xuất đổi: ${ii.dxViec}${ii.dxThu ? ' · ' + ii.dxThu : ''} (đơn cũ: ${ii.cu || '?'})`, 'ok', { conv: A.convId });
+    ii.dxViec = ii.dxThu = ''; S.tab = 'don'; render(); maybeAutoNote(A.convId, sg);
   }
 
   const donLearned = new Set();
@@ -850,22 +926,32 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       log(ok ? `Đã gửi phương án ${i + 1} (${Math.round((Date.now() - t0) / 1000)}s)` : `Bấm gửi phương án ${i + 1} nhưng chưa thấy tin trong hội thoại – kiểm tra giúp`, ok ? 'ok' : 'err', { conv: A.convId, text });
       const botOrig = (sg.orig || [])[i] || text; const sua = similarity(text, botOrig) < 0.85;
       hookSend({ action: 'log', rows: [[new Date().toISOString(), cfg.userName, 'gui', A.page.short + ' ' + A.convId, JSON.stringify({ chon: i + 1, bot: sg.orig || sg.opts.map((o) => o.text), gui: text, sua, nhom: sg.nhom || '' })]] });
-      if (sua && text.length >= 8) addLesson({ type: 'mẫu câu', br: A.page.short, nhom: sg.nhom, q: sg.q, bot: botOrig, a: text, why: 'nhân viên sửa gợi ý trước khi gửi', conv: A.convId });
+      if (sua && !isTrivial(text)) addLesson({ type: 'mẫu câu', br: A.page.short, nhom: sg.nhom, q: sg.q, bot: botOrig, a: text, why: 'nhân viên sửa gợi ý trước khi gửi', conv: A.convId });
     } catch (e) { S.err = 'Gửi lỗi: ' + e.message; log('Gửi lỗi: ' + e.message, 'err'); }
     finally { S.sending = false; render(); }
   }
+  // 1.3.1: nhớ các bản bot đã soạn trong 3 giờ → so tin nhân viên với ĐÚNG bản soạn trước lúc gửi (trước đây so nhầm bản mới hơn)
+  const DRAFTS = {};
+  function rememberDraft(conv, sg) { if (!sg) return; const L = DRAFTS[conv] || (DRAFTS[conv] = []); const texts = (sg.orig || []).concat(sg.opts.map((o) => o.text)); L.push({ at: sg.at, texts }); while (L.length && (L.length > 8 || Date.now() - L[0].at > 3 * 3600e3)) L.shift(); }
+  const draftTexts = (conv, sg) => { const t = (DRAFTS[conv] || []).flatMap((d) => d.texts); if (sg) t.push(...(sg.orig || []), ...sg.opts.map((o) => o.text)); return [...new Set(t.filter(Boolean))]; };
+  // bài học rác (tin hệ thống, câu xã giao) → bỏ; bài học chạm giá/chính sách → hàng chờ duyệt, KHÔNG học thẳng
+  const JUNK_Q = /zalo_system_message|^\s*(\[[^\]]*\]\s*)+$/i;
+  const cleanQ = (q) => String(q || '').replace(/\[?zalo_system_message\]?,?\s*/gi, '').replace(/Khách gửi:\s*(,\s*)*$/i, '').trim();
+  const isTrivial = (t) => { const n = norm(t).replace(/[.!?,~]+/g, ' ').trim(); return n.length < 12 || CLOSE_WORDS.test(n) || /^(dạ\s*)?(vâng|ok|oke|dạ|cảm ơn|cám ơn)( (bạn|anh|chị|mình|shop))*( nhé| nha| ạ)*$/i.test(n); };
+  const PRICE_POLICY_RX = /\d+\s*k\b|\d{1,3}(\.\d{3})+\s*đ?|\d+\s*tr\d*|giá|phí|ship|miễn phí|đổi trả|bảo hành|hoàn tiền|chính sách|giảm|khuyến mãi|voucher/i;
   function compareSent(A) {
     const sg = S.sg[A.convId]; if (!sg || sg.compared || sg.sent) return;
     const after = (A.msgs || []).filter((m) => !m.k && Date.parse(m.t + 'Z') > sg.at - 2000);
     const real = after.map((m) => m.text).filter(Boolean).join(' / '); if (!real) return;
     sg.compared = true; sg.staffReplied = true;
-    const used = sg.opts.some((o) => after.some((m) => similarity(m.text, o.text) >= 0.85));
+    const cand = draftTexts(A.convId, sg);
+    const used = cand.some((t) => after.some((m) => m.text && similarity(m.text, t) >= 0.85));
     const fill = (S.imgFill || {})[A.convId]; const imgSent = after.some((m) => m.att.some((x) => x.type === 'photo'));
-    const khop = after.filter((m) => m.text).map((m) => { const sc = sg.opts.map((o) => similarity(m.text, o.text)); const b = Math.max(...sc, fill ? similarity(m.text, fill.text) : 0); const i = sc.indexOf(b); return { tin: m.text.slice(0, 200), giong: Math.round(b * 100) + '%', nguon: b >= 0.85 ? (i >= 0 ? 'bot phương án ' + (i + 1) : 'bot câu kèm ảnh') : b >= 0.5 ? 'nhân viên sửa câu bot' : 'nhân viên tự gõ' }; });
+    const khop = after.filter((m) => m.text).map((m) => { const sc = sg.opts.map((o) => similarity(m.text, o.text)); const sh = Math.max(0, ...cand.map((t) => similarity(m.text, t))); const b = Math.max(...sc, sh, fill ? similarity(m.text, fill.text) : 0); const i = sc.indexOf(b); return { tin: m.text.slice(0, 200), giong: Math.round(b * 100) + '%', nguon: b >= 0.85 ? (i >= 0 ? 'bot phương án ' + (i + 1) : sh >= 0.85 ? 'bot (bản soạn trước)' : 'bot câu kèm ảnh/video') : b >= 0.5 ? 'nhân viên sửa câu bot' : 'nhân viên tự gõ' }; });
     hookSend({ action: 'log', rows: [[new Date().toISOString(), cfg.userName, used ? 'gui' : 'so-sanh', A.page.short + ' ' + A.convId, JSON.stringify({ bot: sg.orig || sg.opts.map((o) => o.text), nhan_vien: real, khop, anh: imgSent ? (fill ? fill.kind : 'nhân viên tự gửi ảnh') : '', cau_kem_anh: fill ? fill.text : '', nhom: sg.nhom || '', sua: false, tu_go: !used })]] });
     const realTxt = after.filter((m) => m.text && !isOrderBlock(m.text)).map((m) => m.text).join(' / ');
     const usedFill = !!fill && after.some((m) => m.text && similarity(m.text, fill.text) >= 0.85);
-    if (!used && !usedFill && realTxt.length >= 8 && sg.q) addLesson({ type: 'mẫu câu', br: A.page.short, nhom: sg.nhom, q: sg.q, bot: (sg.orig || [])[0] || (sg.opts[0] || {}).text || '', a: realTxt.slice(0, 600), why: 'nhân viên tự trả lời khác gợi ý', conv: A.convId });
+    if (!used && !usedFill && !isTrivial(realTxt) && sg.q) addLesson({ type: 'mẫu câu', br: A.page.short, nhom: sg.nhom, q: sg.q, bot: (sg.orig || [])[0] || (sg.opts[0] || {}).text || '', a: realTxt.slice(0, 600), why: 'nhân viên tự trả lời khác gợi ý', conv: A.convId });
   }
 
   // ===================== KHÁCH CHỜ · TRƯỚC / TIẾP =====================
@@ -1419,6 +1505,45 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   // ảnh lớn → thu nhỏ còn cạnh dài 1600px, JPEG ~85%, để dán nhanh và lưu nhẹ
   async function shrinkImg(f) { const bmp = await createImageBitmap(f); const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)); if (sc === 1 && f.size < 600 * 1024) return f; const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); return await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85)); }
   const previewCount = () => document.querySelectorAll('.reply-box-container .preview-item, .preview-item--photo').length;
+  // 1.3.1: 2 nút video hướng dẫn – mở "Video và tài liệu" của Pancake, chọn đúng video, điền câu kèm; nhân viên tự bấm gửi
+  const VIDS = {
+    '108': { label: 'Video thay dây 108', rx: /hướng dẫn thay dây 108/i, kw: 'thay dây 108', cap: (x) => `Dạ Shop gửi ${x} video hướng dẫn thay dây vòng 108 hạt, ${x} xem rồi làm theo giúp Shop nha ạ` },
+    tron: { label: 'Video xâu vòng tròn', rx: /hướng dẫn xâu vòng tròn/i, kw: 'xâu vòng tròn', cap: (x) => `Dạ Shop gửi ${x} video hướng dẫn xâu lại vòng tròn đơn, ${x} xem rồi làm theo giúp Shop nha ạ` },
+  };
+  function vidHint(A) {
+    if (!A || !A.page) return {}; const t = pendingOf(A.msgs || []).map((m) => m.text || '').join(' ');
+    if (!/tháo|thay dây|đứt|xâu|xỏ|bung|lỏng|giãn|dây chun|thắt nút|nút thắt|rớt hạt|rơi hạt/i.test(t)) return {};
+    const is108 = /108|chuỗi|quấn/i.test(t), isTron = /tròn|vòng đơn|tròn đơn|lu thống|trụ trúc/i.test(t);
+    return { '108': is108 || !isTron, tron: isTron || !is108 };
+  }
+  const vidPreview = () => document.querySelectorAll('.reply-box-container .preview-item, .preview-item--photo, .preview-item--video, .reply-box-container [class*="preview-item"]').length;
+  const vidItem = (rx) => [...document.querySelectorAll('div.file-item')].find((e) => rx.test(e.textContent || ''));
+  async function attachVideo(kind) {
+    const A = S.active; const v = VIDS[kind]; if (!A || !A.page || !v || S.sending) return;
+    const nick = domNick(); if (nick && A.name && similarity(nick, A.name) < 0.6) { S.err = `Khung chat đang là "${nick}", không phải "${A.name}" – không đưa video vào`; render(); return; }
+    const ta = chatBox(); if (!ta) { S.err = 'Không tìm thấy ô chat'; render(); return; }
+    const cur = (ta.value || '').trim(); if (cur && !isBotText(cur)) { S.err = 'Ô chat đang có chữ bạn gõ – gửi hoặc xoá chữ đó trước rồi bấm lại'; render(); return; }
+    const sg = S.sg[A.convId]; const x = norm((sg && sg.pron) || (profileView(A).xung_ho || 'bạn')) || 'bạn'; const text = v.cap(x);
+    S.sending = true; S.imgStage = '⏳ đang mở Video và tài liệu'; render(); const t0 = Date.now();
+    try {
+      const btn = document.querySelector('[aria-label="Video và tài liệu"]') || document.querySelector('[title="Video và tài liệu"]');
+      let it = vidItem(v.rx);
+      if (!it) { if (!btn) throw new Error('không thấy nút Video và tài liệu (📎) dưới ô chat'); btn.click(); for (let k = 0; k < 24 && !(it = vidItem(v.rx)); k++) await sleep(250); }
+      if (!it) { // danh sách dài → gõ tìm theo tên video
+        const q = [...document.querySelectorAll('.ant-popover input')].find((i) => i.offsetParent);
+        if (q) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(q, v.kw); q.dispatchEvent(new Event('input', { bubbles: true })); for (let k = 0; k < 24 && !(it = vidItem(v.rx)); k++) await sleep(250); }
+      }
+      if (!it) throw new Error(`không thấy video "${v.label}" trong Video và tài liệu – kiểm tra tên video`);
+      S.imgStage = '⏳ đang chọn video'; render();
+      const before = vidPreview(); it.click();
+      let ok = false; for (let k = 0; k < 24 && !ok; k++) { await sleep(250); ok = vidPreview() > before; }
+      try { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })); await sleep(200); if ([...document.querySelectorAll('.ant-popover')].some((p) => p.offsetParent && p.querySelector('div.file-item')) && btn) btn.click(); } catch (e) { }
+      const box = chatBox() || ta; setChat(box, text); S.imgFill = S.imgFill || {}; S.imgFill[A.convId] = { kind: 'video ' + kind, text, at: Date.now(), preview: ok }; flashChatBox(box);
+      S.imgStage = ok ? `✓ Đã đưa ${v.label} + câu kèm vào ô chat – xem lại rồi bấm Gửi` : `⚠ Đã chọn ${v.label} nhưng chưa thấy video trong ô chat – kiểm tra, cần thì bấm 📎 chọn tay`;
+      log(`${ok ? 'Đã đưa' : 'Chọn nhưng chưa thấy'} ${v.label} vào ô chat (${((Date.now() - t0) / 1000).toFixed(1)}s)`, ok ? 'ok' : 'warn', { conv: A.convId, text });
+    } catch (e) { S.imgStage = '⚠ ' + e.message; log('Video lỗi: ' + e.message, 'err', { conv: A.convId }); }
+    finally { S.sending = false; render(); setTimeout(() => { if (S.imgStage && !/^⏳/.test(S.imgStage)) { S.imgStage = ''; render(); } }, 9000); }
+  }
   async function sendImage(kind) {
     const A = S.active; const im = IMG[kind]; if (!A || !A.page || !im || S.sending) return;
     if (!hasImg(A.page.short, kind)) { S.err = `Zalo ${A.page.short} chưa có ${im.label} riêng – bấm ✏️ bên cạnh để chọn ảnh`; render(); return; }
@@ -1809,6 +1934,9 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       else if (act === 'forcedraft') { if (S.active) { S.force[S.active.convId] = true; resuggest(); } }
       else if (act === 'proactive') resuggest();
       else if (act === 'relearn') { loadLessons(true).then(() => { renderCfgInfo(); }); }
+      else if (act === 'adno') fillDecline(S.active, true);
+      else if (act === 'vid') attachVideo(val);
+      else if (act === 'dxok') useDoiDx();
       else if (act === 'imgok') useImgInfo(true);
       else if (act === 'imgno') useImgInfo(false);
       else if (act === 'sendimg') sendImage(val);
@@ -1920,7 +2048,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     if (busy) els.zst.className = 'zst ai', els.zst.innerHTML = `<span class="dt"></span>${S.stage === 'nghe thoại' ? 'ĐANG NGHE TIN THOẠI' : 'AI ĐANG SOẠN 3 PHƯƠNG ÁN'}${S.aiModel && S.aiModel !== cfg.model ? ' (dự phòng)' : ''}<span class="sec">${secs}s</span>`;
     else if (!S.active) els.zst.className = 'zst', els.zst.innerHTML = 'Mở một khách Zalo bên trái (hoặc bấm "Khách chờ tiếp") để bắt đầu';
     else if (!S.active.page) els.zst.className = 'zst', els.zst.innerHTML = 'Hội thoại này không phải Zalo SMH/THHX';
-    else if (notCust[S.active.convId] && !S.force[S.active.convId]) els.zst.className = 'zst', els.zst.innerHTML = `🚫 KHÔNG PHẢI KHÁCH MUA HÀNG<span class="h">${esc(notCust[S.active.convId])} · bot không soạn, không tính khách chờ</span>`;
+    else if (notCust[S.active.convId] && !S.force[S.active.convId]) els.zst.className = 'zst', els.zst.innerHTML = isAdConv(S.active.convId) ? `🚫 CHÀO MỜI DỊCH VỤ / QUẢNG CÁO<span class="h">câu từ chối: "${esc(DECLINE_AD)}" · bấm nút bên dưới để điền vào ô chat</span>` : `🚫 KHÔNG PHẢI KHÁCH MUA HÀNG<span class="h">${esc(notCust[S.active.convId])} · bot không soạn, không tính khách chờ</span>`;
     else if (!sg && S.active.closed) els.zst.className = 'zst sent', els.zst.innerHTML = `✓ KHÁCH ĐÃ KẾT THÚC<span class="h">khách nhắn cảm ơn / ok / sticker – không cần trả lời</span>`;
     else if (sg && sg.staffReplied && !sg.sent) els.zst.className = 'zst sent', els.zst.innerHTML = `✓ NHÂN VIÊN ĐÃ TỰ TRẢ LỜI<span class="h">khách nhắn tiếp bot sẽ soạn tiếp · ↻ để soạn lại</span>`;
     else if (sg && sg.sent) els.zst.className = 'zst sent', els.zst.innerHTML = `✓ ĐÃ GỬI phương án ${sg.sent}<span class="h">chờ khách nhắn tiếp</span>`;
@@ -1932,10 +2060,10 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     if (A && A.page && !busy) {
       const nc = notCust[A.convId] && !S.force[A.convId];
       const ended = !sg && (A.closed || (A.msgs && A.msgs.length && !A.msgs[A.msgs.length - 1].k));
-      if (nc) z.push('<button class="p" data-act="forcedraft">Vẫn soạn</button><button data-act="iscust">✓ Là khách mua</button>');
+      if (nc) z.push((isAdConv(A.convId) ? '<button class="p" data-act="adno" title="Điền vào ô chat: ' + esc(DECLINE_AD) + '">✍ Câu từ chối</button>' : '') + '<button class="p" data-act="forcedraft">Vẫn soạn</button><button data-act="iscust">✓ Là khách mua</button>');
       else { if (ended) z.push('<button class="p" data-act="proactive">✍ Soạn câu nhắn chủ động</button>'); z.push('<button data-act="notcust" title="Nhân viên nội bộ, nhà cung cấp, quảng cáo… – bot sẽ nhớ cho mọi máy">🚫 Không phải khách</button>'); }
     }
-    if (A && A.page && !busy) { const h = imgHint(A, sg); const ib = (k, lab) => `<button class="${h[k] ? 'p ib' : 'ib'}" data-act="sendimg" data-val="${k}" ${S.sending ? 'disabled' : ''} title="Đưa ${IMG[k].label} + câu kèm vào ô chat để bạn xem lại rồi gửi">${h[k] ? '⭐ ' : ''}📎 ${lab}</button>`; const pen = (k) => `<button class="pen" data-act="editimg" data-val="${k}" title="Đổi ảnh / sửa câu kèm cho Zalo ${A.page.short}">✏️</button>`; if (sg && sg.addr) z.push(`<button class="ib p" data-act="addrmsg" title="${esc(sg.addr.status === 'ok' ? 'Khách gửi địa chỉ cũ: ' + sg.addr.old + ' → mới: ' + sg.addr.neu : 'Xã cũ đã tách, cần hỏi khách xã/phường mới')}">📍 ${sg.addr.status === 'ok' ? 'Xác nhận địa chỉ mới' : 'Hỏi xã/phường mới'}</button>`); z.push(`<span class="ibw">${hasImg(A.page.short, 'dotay') ? ib('dotay', 'Ảnh đo tay') : `<button class="ib off" data-act="editimg" data-val="dotay" title="Zalo ${A.page.short} chưa có ảnh đo tay – bấm để chọn ảnh">📎 Ảnh đo tay</button>`}${pen('dotay')}</span><span class="ibw">${ib('qr', 'Mã QR chuyển khoản')}${pen('qr')}</span>`); if (S.imgStage) z.push(`<span class="mini">${esc(S.imgStage)}</span>`); }
+    if (A && A.page && !busy) { const h = imgHint(A, sg); const ib = (k, lab) => `<button class="${h[k] ? 'p ib' : 'ib'}" data-act="sendimg" data-val="${k}" ${S.sending ? 'disabled' : ''} title="Đưa ${IMG[k].label} + câu kèm vào ô chat để bạn xem lại rồi gửi">${h[k] ? '⭐ ' : ''}📎 ${lab}</button>`; const pen = (k) => `<button class="pen" data-act="editimg" data-val="${k}" title="Đổi ảnh / sửa câu kèm cho Zalo ${A.page.short}">✏️</button>`; if (sg && sg.addr) z.push(`<button class="ib p" data-act="addrmsg" title="${esc(sg.addr.status === 'ok' ? 'Khách gửi địa chỉ cũ: ' + sg.addr.old + ' → mới: ' + sg.addr.neu : 'Xã cũ đã tách, cần hỏi khách xã/phường mới')}">📍 ${sg.addr.status === 'ok' ? 'Xác nhận địa chỉ mới' : 'Hỏi xã/phường mới'}</button>`); z.push(`<span class="ibw">${hasImg(A.page.short, 'dotay') ? ib('dotay', 'Ảnh đo tay') : `<button class="ib off" data-act="editimg" data-val="dotay" title="Zalo ${A.page.short} chưa có ảnh đo tay – bấm để chọn ảnh">📎 Ảnh đo tay</button>`}${pen('dotay')}</span><span class="ibw">${ib('qr', 'Mã QR chuyển khoản')}${pen('qr')}</span>`); const vh = vidHint(A); if (A.page.short === 'SMH' || A.page.short === 'THHX') z.push(Object.keys(VIDS).map((k) => `<button class="${vh[k] ? 'p ib' : 'ib'}" data-act="vid" data-val="${k}" ${S.sending ? 'disabled' : ''} title="Mở Video và tài liệu, chọn video + điền câu kèm vào ô chat – bạn xem lại rồi tự bấm Gửi">${vh[k] ? '⭐ ' : ''}🎬 ${VIDS[k].label}</button>`).join('')); if (S.imgStage) z.push(`<span class="mini">${esc(S.imgStage)}</span>`); }
     const zh = z.join(''); if (els.zact.innerHTML !== zh) els.zact.innerHTML = zh;
   }
   function renderLines(busy, sg) {
@@ -1990,7 +2118,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     els.donnotes.innerHTML = ns.length ? `Ghi chú đã có (${ns.length})${cur ? ' · bot sẽ sửa ghi chú đơn hiện có, không tạo thêm' : ''}: ${ns.slice(-3).map((n) => esc(n.msg.split('\n')[0].slice(0, 40))).join(' · ')}` : 'Chưa có ghi chú ở ô Thông tin · đủ tên/SĐT/địa chỉ/sản phẩm bot mới ghi';
     els.autonote.textContent = 'Tự ghi ô Thông tin: ' + (cfg.autoNote ? 'BẬT' : 'tắt');
     if (els.larkst) { const lk = (PROF[A.convId] || {}).lark; els.larkst.innerHTML = !lk ? '' : lk.stale ? `<span style="color:#dc2626;font-weight:700">⚠ Đơn đã gửi Lark lúc ${esc(fmtAt(lk.at))} – thông tin vừa đổi, bấm Gửi Lark lại</span>` : `<span class="okk">✓ Đã gửi Lark lúc ${esc(fmtAt(lk.at))}${lk.who ? ' (' + esc(lk.who) + ')' : ''}${lk.n > 1 ? ' · ' + lk.n + ' lần' : ''}</span>`; }
-    if (els.imgsug) { const ii = sg && sg.imgInfo; els.imgsug.innerHTML = !ii ? '' : `<div class="is-h">📷 Đọc từ ảnh khách gửi – kiểm tra rồi bấm ✓</div>${[['ten', 'Tên'], ['sdt', 'SĐT'], ['dc', 'Địa chỉ'], ['ma', 'Mã vận đơn']].filter(([k]) => ii[k]).map(([k, l]) => `<div><span>${l}:</span> <b>${esc(ii[k])}</b></div>`).join('')}${ii.cut ? `<div class="is-cut">Địa chỉ trong ảnh bị cắt: "${esc(ii.cut.slice(0, 80))}" → đã soạn câu nhờ khách gửi đủ địa chỉ</div>` : ''}${ii.ten || ii.sdt || ii.dc || ii.ma ? '<div class="row" style="margin-top:5px"><button class="b p" data-act="imgok">✓ Dùng thông tin này</button><button class="b" data-act="imgno">✕ Bỏ</button></div>' : ''}`; }
+    if (els.imgsug) { const ii = sg && sg.imgInfo; els.imgsug.innerHTML = !ii || !(ii.ten || ii.sdt || ii.dc || ii.ma || ii.cut || ii.cu || ii.dxViec) ? '' : `<div class="is-h">📷 Đọc từ ảnh khách gửi – kiểm tra rồi bấm ✓</div>${[['ten', 'Tên'], ['sdt', 'SĐT'], ['dc', 'Địa chỉ'], ['ma', 'Mã vận đơn']].filter(([k]) => ii[k]).map(([k, l]) => `<div><span>${l}:</span> <b>${esc(ii[k])}</b></div>`).join('')}${ii.cut ? `<div class="is-cut">Địa chỉ trong ảnh bị cắt: "${esc(ii.cut.slice(0, 80))}" → đã soạn câu nhờ khách gửi đủ địa chỉ</div>` : ''}${ii.ten || ii.sdt || ii.dc || ii.ma ? '<div class="row" style="margin-top:5px"><button class="b p" data-act="imgok">✓ Dùng thông tin này</button><button class="b" data-act="imgno">✕ Bỏ</button></div>' : ''}${ii.cu ? `<div style="margin-top:5px"><span>Đơn cũ:</span> <b>${esc(ii.cu)}</b></div>` : ''}${ii.dxViec ? `<div><span>Đề xuất đổi:</span> <b>${esc(ii.dxViec)}${ii.dxThu ? ' · ' + esc(ii.dxThu) : ''}</b></div><div class="row" style="margin-top:5px"><button class="b p" data-act="dxok">✓ Dùng đề xuất</button></div>` : ''}`; }
   }
   function addrRow(sg) {
     const a = sg && sg.addr; if (!a) return '';
@@ -2016,5 +2144,5 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   if (cfg.scrape) setTimeout(scrapeLoop, rnd(15000, 30000));
   log(`${TITLE} đã chạy`, 'ok', false);
   // Cửa sổ kiểm thử nội bộ (không ảnh hưởng người dùng)
-  window.TDGP = { S, cfg, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg, openLarkBox, setHen, henDue, dueOf, openHen, checkHenDone, renderHead, render };
+  window.TDGP = { S, cfg, staffBlockNote, attachVideo, fillDecline, giaWeb, vidHint, useDoiDx, compareSent, rememberDraft, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg, openLarkBox, setHen, henDue, dueOf, openHen, checkHenDone, renderHead, render };
 })();
