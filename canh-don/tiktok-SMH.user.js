@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn SMH ⚫
 // @namespace    sonmochuong
-// @version      6.8
+// @version      1.0
 // @description  Canh đơn TikTok Sơn Mộc Hương → Lark: đơn hoả tốc (nhóm Hoả tốc) + đơn thường sắp quá hạn bàn giao (nhóm Quá hạn) + báo lỗi (nhóm Hệ thống), điểm danh Healthchecks
 // @match        https://seller-vn.tiktok.com/*
 // @grant        GM_xmlhttpRequest
@@ -419,7 +419,7 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' ⚫';   // bản 6.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '6.8';
+  const PHIEN_BAN = '1.0';
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#0a8;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 6.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2744,7 +2744,7 @@
     BAT: true,
     TOI_DA_NGAY: 20,
     NHIP_PHUT: 10,            // hỏi sàn tìm đơn mới mỗi bấy nhiêu phút (± 30%)
-    HAN_GUI_GIAY: 150,              // 1 lần gửi quá bấy nhiêu giây coi như hỏng
+    HAN_GUI_GIAY: 240,              // 1 lần gửi quá bấy nhiêu giây coi như hỏng
     MAC_DINH: 'Dạ bạn đã đặt vòng 108 hạt size 8li (size lớn) ạ. Cho Shop hỏi bạn có kích thước cổ tay chưa ạ? '
       + 'Nếu chưa nhờ bạn quấn tờ 100k quanh cổ tay, nếu hở 4–6cm hợp 8li; hở 2–4cm nên chọn 7li; hở 0–2cm nên chọn 6li ạ. '
       + 'Nếu bạn cần đổi size khác nhờ bạn nhắn sớm giúp Shop nhé',
@@ -2991,6 +2991,59 @@
     return { ma: o.id, khop: mon.length > 0, mon: mon.join(', ') };
   }
   function nsChuTrang() { return (document.body ? document.body.innerText : '').replace(/\s+/g, ' '); }
+
+  // bản 1.0: chỉ đọc chữ trong CUỘC CHAT đang mở (cột phía trên ô nhập), bỏ danh sách khách bên cạnh.
+  // (bản cũ đọc cả trang -> thấy câu nhắc đã gửi cho khách KHÁC trong danh sách -> tưởng đã gửi, bỏ sót đơn)
+  function nsChuCuocChat(ta) {
+    if (!ta || !ta.isConnected) return '';
+    const r = ta.getBoundingClientRect();
+    if (!r.width) return '';
+    const trai = r.left - 60, phai = r.right + 60, day = r.top + 4;
+    const out = [], rg = document.createRange();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      if (!n.nodeValue || !n.nodeValue.trim()) continue;
+      const p = n.parentElement;
+      if (!p || p.closest('textarea,script,style')) continue;
+      rg.selectNodeContents(n);
+      const b = rg.getBoundingClientRect();
+      if (!b.width && !b.height) continue;
+      if (b.left >= trai && b.right <= phai && b.bottom <= day) out.push(n.nodeValue);
+    }
+    return out.join(' ').replace(/\s+/g, ' ');
+  }
+  const NS_LOI_GUI = /gửi (không )?thất bại|gửi không thành công|không gửi được|gửi lại/i;
+  // Kiểm trùng / kiểm lại trong cuộc chat. Trả về null = cần gửi (lần 1 hoặc gửi lại lần 2)
+  function nsXetTrung(ta, sn, job, xong) {
+    const cot = nsChuCuocChat(ta), i = cot.indexOf(sn);
+    const loiGui = i !== -1 && NS_LOI_GUI.test(cot.slice(i, i + 400));
+    if (job.buoc === 'kiem' && !job.thu) {
+      if (i !== -1 && !loiGui) { log('nhắc size: KIỂM LẠI sau khi tải lại trang — tin có trong cuộc chat của khách'); return xong(true, 'đã kiểm lại: tin có trong cuộc chat của khách'); }
+      if ((job.lanGui || 1) >= 2) return xong(false, i !== -1 ? 'tin hiện lỗi gửi trong cuộc chat (đã gửi lại 1 lần)' : 'đã gửi nhưng tải lại trang không thấy tin trong cuộc chat của khách (đã gửi lại 1 lần)');
+      log('nhắc size: kiểm lại ' + (i !== -1 ? 'thấy tin báo lỗi gửi' : 'KHÔNG thấy tin trong cuộc chat') + ' — gửi lại lần 2');
+      job.lanGui = 2;
+      return null;
+    }
+    if (i !== -1) {
+      log('nhắc size: thấy câu nhắc trong cuộc chat của khách: "…' + cot.slice(Math.max(0, i - 40), i + 50) + '…"');
+      return xong(true, 'câu này đã có sẵn trong cuộc chat của khách, không gửi lại');
+    }
+    return null;
+  }
+  // Sau khi bấm gửi: chờ tin hiện trong cuộc chat, rồi tải lại trang để kiểm lại (tin thật sự nằm trên máy chủ)
+  async function nsSauGui(ta, sn, job, xong) {
+    let thay = false;
+    try { await nsCho(function () { return nsChuCuocChat(ta).indexOf(sn) !== -1; }, 20000, 'tin hiện'); thay = true; } catch (e) {}
+    log('nhắc size: ' + (thay ? 'tin đã hiện trong cuộc chat' : 'ô nhập đã trống nhưng 20 giây chưa thấy tin hiện trong cuộc chat'));
+    if (job.thu) return xong(true, thay ? '' : 'ô nhập đã trống, chưa thấy tin hiện');
+    const j = nsGet(NS_K.job, {}) || {}; j.buoc = 'kiem'; j.t = Date.now(); j.lanGui = job.lanGui || 1; nsSet(NS_K.job, j);
+    log('nhắc size: 10 giây nữa tải lại trang để kiểm lại tin đã nằm trong cuộc chat của khách');
+    try { nkLuu(); } catch (e) {}
+    await nsNghi(10000);
+    location.reload();
+    return { ok: true, loi: 'đang kiểm lại' };
+  }
   function nsThongBao(chu, mau) {
     let t = document.getElementById('__ns_tb');
     if (!t) { t = document.createElement('div'); t.id = '__ns_tb'; t.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2147483647;color:#fff;padding:10px 16px;border-radius:8px;font:700 14px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.4)'; document.body.appendChild(t); }
@@ -3047,21 +3100,21 @@
       const ta = await nsCho(function () { return [...document.querySelectorAll('textarea')].find(function (t) { return t.getBoundingClientRect().width > 0 && !t.disabled; }); }, 40000, 'ô nhập tin nhắn');
       await nsNghi(6000);   // chờ tải tin cũ để kiểm trùng (bản 6.7.1: lâu hơn)
       const sn = nsSnip(job.tin);
-      if (nsChuTrang().indexOf(sn) !== -1) return xong(true, 'câu này đã có sẵn trong khung chat, không gửi lại');
+      const trung = nsXetTrung(ta, sn, job, xong);   // bản 1.0: chỉ xét trong cuộc chat của khách
+      if (trung !== null) return;
       nsDatChu(ta, job.tin);
       await nsNghi(700);
       const nut = await nsCho(function () { return [...document.querySelectorAll('button')].find(function (b) { return b.textContent.trim() === 'Gửi' && !b.disabled && b.getBoundingClientRect().width > 0; }); }, 8000, 'nút "Gửi"');
       nut.click();
       // bản 6.7.1: ô nhập trống lại = đã gửi; chờ thêm tới 20 giây để thấy tin hiện
       await nsCho(function () { return ta.value.trim() === ''; }, 12000, 'ô nhập trống sau khi bấm Gửi');
-      try { await nsCho(function () { return nsChuTrang().indexOf(sn) !== -1; }, 20000, 'tin hiện'); xong(true, ''); }
-      catch (e) { log('nhắc size: ô nhập đã trống (đã gửi) nhưng 20 giây chưa thấy tin hiện'); xong(true, 'ô nhập đã trống, chưa thấy tin hiện'); }
+      await nsSauGui(ta, sn, job, xong);   // bản 1.0: kiểm lại sau khi gửi
     } catch (e) { xong(false, e.message); }
   }
   function nsLaTabCon() {
     const job = nsGet(NS_K.job, {}) || {};
     if (nsIdTrangDon() && (location.hash === '#nhacsize' || (job.buoc === 'mo' && !job.thu && job.id === nsIdTrangDon() && Date.now() - (job.t || 0) < 120000))) return true;
-    return location.pathname.indexOf('/chat') === 0 && job.buoc === 'chat' && Date.now() - (job.t || 0) < 120000;
+    return location.pathname.indexOf('/chat') === 0 && (job.buoc === 'chat' || job.buoc === 'kiem') && Date.now() - (job.t || 0) < 120000;
   }
   function nsChayTabCon() {
     if (location.pathname.indexOf('/chat') === 0) setTimeout(nsConChat, 3000);
