@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn THHX 🟠
 // @namespace    sonmochuong
-// @version      9.8
+// @version      1.0
 // @description  Canh đơn Shopee Trầm Hương Hà Xá → Lark: đơn hoả tốc (nhóm Hoả tốc) + đơn thường sắp quá hạn bàn giao + đơn chưa in nhãn (nhóm Quá hạn) + báo lỗi (nhóm Hệ thống), điểm danh Healthchecks
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -346,7 +346,7 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' 🟠';   // bản 9.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '9.8';
+  const PHIEN_BAN = '1.0';
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#f60;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 9.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -758,7 +758,8 @@
     // --- đơn mới ---
     const d = tachTinDon(s);
     if (d) return the('orange', '🔥 ' + TEN_NGAN + ' · ' + d.n + ' đơn', '',
-      d.gio + ' ' + d.ngay + ' · ' + d.ma + (d.vc ? ' · ' + d.vc : '') + ' · hoả tốc', boMd(d.hang));
+      (function () { const tm = /(?:^|\s*·\s*)thanh toán (\d\d:\d\d)$/.exec(d.vc || ''); const vc = tm ? d.vc.slice(0, tm.index) : d.vc;
+        return (tm ? 'đặt ' : '') + d.gio + ' ' + d.ngay + (tm ? ' · thanh toán ' + tm[1] : '') + ' · ' + d.ma + (vc ? ' · ' + vc : '') + ' · hoả tốc'; })(), boMd(d.hang));
     // --- không nhận ra mẫu: vẫn gửi thành thẻ chung ---
     const dong = s.split('\n');
     return the('turquoise', dong[0].slice(0, 90), boMd(dong.slice(1).join('\n')), '');
@@ -1243,6 +1244,16 @@
   // GẤP chỉ tắt khi HẠN rơi vào Chủ nhật (sàn không tính trễ ngày đó), KHÔNG
   // phải khi đơn phát sinh vào Chủ nhật — đơn sinh tối CN có hạn 09:30 T2 thì
   // VẪN phải cảnh báo.
+
+  // Bản 1.0: khách đặt sớm nhưng THANH TOÁN TRỄ (vd đặt 09:34, thanh toán 16:56) -> hạn tính từ giờ thanh toán.
+  // Chỉ dùng giờ thanh toán khi trễ hơn giờ đặt quá 5 phút.
+  function gocHan(c) { const t = Number(c && c.tao) || 0, p = Number(c && c.tt) || 0; return p > t + 300 ? p : t; }
+  function chuThanhToan(c) {
+    const g = gocHan(c);
+    if (!c || !g || g === (Number(c.tao) || 0)) return '';
+    const d = new Date(g * 1000);
+    return 'thanh toán ' + hai(d.getHours()) + ':' + hai(d.getMinutes());
+  }
   function tinhHan(tsGiay) {
     const n = Number(tsGiay);
     if (!n || isNaN(n)) return 0;
@@ -1407,7 +1418,7 @@
       ra.push({ ten: ten, sl: it.amount || 1, gia: isNaN(g) ? null : g });
     }
     // dvvc: tên ĐVVC sàn gán cho đơn (cùng trường bảng In Đơn dùng để chia nút in)
-    return { hang: ra, ma: String(d.order_sn || '').trim(), tao: d.create_time,
+    return { hang: ra, ma: String(d.order_sn || '').trim(), tao: d.create_time, tt: Number(d.shipping_confirm_time) || 0,   // tt = giờ thanh toán xong (đã kiểm thật 09/12: đơn 261209E1Q90Q45)
       dvvc: String(d.fulfillment_carrier_name || '').trim() };
   }
 
@@ -1508,7 +1519,7 @@
       if (!ct) continue;       // đọc hỏng: vòng sau thử lại
       ghiDaThay(state, k, true);
       if (Number(ct.tao) * 1000 < truoc - 90000) continue; // đơn cũ, không phải đơn vừa có
-      guiLark(ghiPhut(tinDaXuLy(moTaHang(ct.hang), ct.ma || k, ct.dvvc), ct.tao));
+      guiLark(ghiPhut(tinDaXuLy(moTaHang(ct.hang), ct.ma || k, ct.dvvc), gocHan(ct)));
     }
     if (gop.length) { log('đầu ngày: ' + gop.length + ' đơn hoả tốc đã xử lý ngoài giờ canh -> gửi 1 tin gộp'); guiLark('✅ Trước ' + nhanTruocGio() + ' đã xử lý ' + gop.length + ' đơn hoả tốc\n' + gop.join('\n')); }
     else if (dauNgay) log('đầu ngày: không có đơn hoả tốc nào xử lý ngoài giờ canh');
@@ -1562,13 +1573,14 @@
     return phan.join(' - ');
   }
 
-  function tinMotDon(hang, ma, tsGiay, dvvc) {
+  function tinMotDon(hang, ma, tsGiay, dvvc, ct) {
+    const vc = [dvvc, chuThanhToan(ct)].filter(Boolean).join(' · ');   // bản 1.0: kèm giờ thanh toán khi khác giờ đặt
     return CAU_HINH.MAU_TIN
       .replace('{n}', 1)
       .replace('{ten}', TEN)
       .replace('{hang}', hang || CAU_HINH.CHUA_DOC_DUOC_HANG)
       .replace('{moc}', mocDon(tsGiay, ma))
-      .replace('{dvvc}', dvvc ? ' (' + dvvc + ')' : '');
+      .replace('{dvvc}', vc ? ' (' + vc + ')' : '');
   }
 
   // Nguồn để dựng tin "ĐÃ HUỶ": GIỮ ĐÚNG mẫu 3 dòng đã chốt cho tin huỷ
@@ -1852,7 +1864,7 @@
         if (h.daBao) {
           if (daHuy === true) guiLark(tinDaHuy(h.tinHuy || h.tinDon));
         } else if (daHuy === false) {
-          guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma || k, ''), h.tao));
+          guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma || k, ''), h.goc || h.tao));
         }
       }
 
@@ -1879,11 +1891,11 @@
         const ct = await layChiTietCoThuLai(d.order_id);
         if (ct) {
           state.hoSo[k] = {
-            ma: ct.ma || k, oid: String(d.order_id || ''), tao: ct.tao, han: tinhHan(ct.tao), daGap: false,
+            ma: ct.ma || k, oid: String(d.order_id || ''), tao: ct.tao, goc: gocHan(ct), han: tinhHan(gocHan(ct)), daGap: false,
             thieuChiTiet: false, daBao: false,
-            choDenLuc: (Number(ct.tao) || Math.floor(Date.now() / 1000)) * 1000
+            choDenLuc: (Number(gocHan(ct)) || Math.floor(Date.now() / 1000)) * 1000
               + CAU_HINH.PHUT_GIU_TRUOC_KHI_BAO * 60000,
-            tinDon: tinMotDon(moTaHang(ct.hang), ct.ma, ct.tao, ct.dvvc),
+            tinDon: tinMotDon(moTaHang(ct.hang), ct.ma, ct.tao, ct.dvvc, ct),
             tinHuy: tinGocHuy(moTaHang(ct.hang), ct.ma, ct.tao, ct.dvvc),
             tinXuLy: tinDaXuLy(moTaHang(ct.hang), ct.ma || k, ct.dvvc),
           };
@@ -1917,12 +1929,13 @@
         if (!ct) continue;
         h.ma = ct.ma || h.ma;
         h.tao = ct.tao;
-        h.han = tinhHan(ct.tao);
+        h.goc = gocHan(ct);
+        h.han = tinhHan(gocHan(ct));
         h.thieuChiTiet = false;
-        h.tinDon = tinMotDon(moTaHang(ct.hang), ct.ma || h.ma, ct.tao, ct.dvvc);
+        h.tinDon = tinMotDon(moTaHang(ct.hang), ct.ma || h.ma, ct.tao, ct.dvvc, ct);
         h.tinHuy = tinGocHuy(moTaHang(ct.hang), ct.ma || h.ma, ct.tao, ct.dvvc);
         h.tinXuLy = tinDaXuLy(moTaHang(ct.hang), ct.ma || h.ma, ct.dvvc);
-        if (ct.tao) h.choDenLuc = Number(ct.tao) * 1000 + CAU_HINH.PHUT_GIU_TRUOC_KHI_BAO * 60000;
+        if (ct.tao) h.choDenLuc = Number(gocHan(ct)) * 1000 + CAU_HINH.PHUT_GIU_TRUOC_KHI_BAO * 60000;
         boSung += 1;
       }
 

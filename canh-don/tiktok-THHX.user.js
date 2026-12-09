@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn THHX ⚫
 // @namespace    sonmochuong
-// @version      6.8
+// @version      1.0
 // @description  Canh đơn TikTok Trầm Hương Hà Xá → Lark: đơn hoả tốc (nhóm Hoả tốc) + đơn thường sắp quá hạn bàn giao (nhóm Quá hạn) + báo lỗi (nhóm Hệ thống), điểm danh Healthchecks
 // @match        https://seller-vn.tiktok.com/*
 // @grant        GM_xmlhttpRequest
@@ -411,7 +411,7 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' ⚫';   // bản 6.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '6.8';
+  const PHIEN_BAN = '1.0';
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#0a8;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 6.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -829,7 +829,8 @@
     // --- đơn mới ---
     const d = tachTinDon(s);
     if (d) return the('orange', '🔥 ' + TEN_NGAN + ' · ' + d.n + ' đơn', '',
-      d.gio + ' ' + d.ngay + ' · ' + d.ma + (d.vc ? ' · ' + d.vc : '') + ' · hoả tốc', boMd(d.hang));
+      (function () { const tm = /(?:^|\s*·\s*)thanh toán (\d\d:\d\d)$/.exec(d.vc || ''); const vc = tm ? d.vc.slice(0, tm.index) : d.vc;
+        return (tm ? 'đặt ' : '') + d.gio + ' ' + d.ngay + (tm ? ' · thanh toán ' + tm[1] : '') + ' · ' + d.ma + (vc ? ' · ' + vc : '') + ' · hoả tốc'; })(), boMd(d.hang));
     // --- không nhận ra mẫu: vẫn gửi thành thẻ chung ---
     const dong = s.split('\n');
     return the('turquoise', dong[0].slice(0, 90), boMd(dong.slice(1).join('\n')), '');
@@ -1316,6 +1317,16 @@
   //   phát sinh 18:00 -> trước 08:00 : hạn = 09:30 sáng hôm sau
   // GẤP chỉ tắt khi HẠN rơi vào Chủ nhật, KHÔNG phải khi đơn phát sinh vào
   // Chủ nhật — đơn sinh tối CN có hạn 09:30 T2 thì VẪN phải cảnh báo.
+
+  // Bản 1.0: khách đặt sớm nhưng THANH TOÁN TRỄ (vd đặt 09:34, thanh toán 16:56) -> hạn tính từ giờ thanh toán.
+  // Chỉ dùng giờ thanh toán khi trễ hơn giờ đặt quá 5 phút.
+  function gocHan(c) { const t = Number(c && c.tao) || 0, p = Number(c && c.tt) || 0; return p > t + 300 ? p : t; }
+  function chuThanhToan(c) {
+    const g = gocHan(c);
+    if (!c || !g || g === (Number(c.tao) || 0)) return '';
+    const d = new Date(g * 1000);
+    return 'thanh toán ' + hai(d.getHours()) + ':' + hai(d.getMinutes());
+  }
   function tinhHan(tsGiay) {
     const n = Number(tsGiay);
     if (!n || isNaN(n)) return 0;
@@ -1699,6 +1710,25 @@
     return dung.map(function (h) { return h.ten + ' x' + h.sl; }).join(CAU_HINH.NGAN_CACH_HANG);
   }
 
+
+  // Bản 1.0: giờ khách thanh toán xong. TikTok: lấy trường giờ thanh toán của đơn nếu có;
+  // không có thì: đơn MỚI hiện ra trong lúc script đang canh liên tục mà đã tạo hơn 15 phút -> coi giờ hiện ra là giờ thanh toán.
+  let lanVongOk = 0;
+  const daGhiTruongTT = {};
+  function gioThanhToan(don, tao) {
+    const tm = don.trade_order_module || {}, t = Number(tao) || 0;
+    for (const k of Object.keys(tm)) {
+      if (!/pa(y|id)/i.test(k) || !/time/i.test(k)) continue;
+      const v = Number(tm[k]);
+      if (v > 1e9 && v < 4e9) { if (!daGhiTruongTT[k]) { daGhiTruongTT[k] = 1; log('giờ thanh toán TikTok lấy từ trường', k); } return v > t ? v : t; }
+    }
+    const nay = Math.floor(Date.now() / 1000);
+    if (t && lanVongOk && Date.now() - lanVongOk < 5 * 60000 && nay - t > 15 * 60) {
+      log('đơn mới hiện ra trễ ' + Math.round((nay - t) / 60) + ' phút sau giờ đặt (khách thanh toán trễ) — tính hạn từ lúc hiện ra');
+      return nay;
+    }
+    return t;
+  }
   function gioTaoDon(don) { return (don.trade_order_module || {}).create_time; }
 
   // Tên ĐVVC: delivery_module[].shipment_provider_info.name (đã kiểm thật trên
@@ -1727,13 +1757,14 @@
     return phan.join(' - ');
   }
 
-  function tinMotDon(hang, ma, tsGiay, dvvc) {
+  function tinMotDon(hang, ma, tsGiay, dvvc, ct) {
+    const vc = [dvvc, chuThanhToan(ct)].filter(Boolean).join(' · ');   // bản 1.0: kèm giờ thanh toán khi khác giờ đặt
     return CAU_HINH.MAU_TIN
       .replace('{n}', 1)
       .replace('{ten}', TEN)
       .replace('{hang}', hang || CAU_HINH.CHUA_DOC_DUOC_HANG)
       .replace('{moc}', mocDon(tsGiay, ma))
-      .replace('{dvvc}', dvvc ? ' (' + dvvc + ')' : '');
+      .replace('{dvvc}', vc ? ' (' + vc + ')' : '');
   }
 
   // Nguồn để dựng tin "ĐÃ HUỶ": GIỮ ĐÚNG mẫu 3 dòng đã chốt cho tin huỷ
@@ -2058,7 +2089,7 @@
           for (const h of bienMat) {
             const huy = !!daHuyBo[h.ma];
             if (h.daBao) { if (huy) guiLark(tinDaHuy(h.tinHuy || h.tinDon)); }
-            else if (!huy) guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.tao));
+            else if (!huy) guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
           }
         }
       }
@@ -2083,11 +2114,12 @@
       for (const d of donMoi) {
         const k = String(d.main_order_id || '');
         const ts = gioTaoDon(d);
+        const ct = { tao: ts, tt: gioThanhToan(d, ts) };   // bản 1.0
         state.hoSo[k] = {
-          ma: k, tao: ts, han: tinhHan(ts), daGap: false, daBao: false,
-          choDenLuc: (Number(ts) || Math.floor(Date.now() / 1000)) * 1000
+          ma: k, tao: ts, goc: gocHan(ct), han: tinhHan(gocHan(ct)), daGap: false, daBao: false,
+          choDenLuc: (Number(gocHan(ct)) || Math.floor(Date.now() / 1000)) * 1000
             + CAU_HINH.PHUT_GIU_TRUOC_KHI_BAO * 60000,
-          tinDon: tinMotDon(moTaHang(d), k, ts, tenDvvc(d)),
+          tinDon: tinMotDon(moTaHang(d), k, ts, tenDvvc(d), ct),
           tinHuy: tinGocHuy(moTaHang(d), k, ts, tenDvvc(d)),
           tinXuLy: tinDaXuLy(moTaHang(d), k, tenDvvc(d)),
         };
@@ -2101,6 +2133,7 @@
         }
       }
 
+      lanVongOk = Date.now();   // bản 1.0: vòng đọc trọn vẹn
       // 4) Đơn đã treo đủ giờ và vẫn còn trong danh sách -> báo vào nhóm.
       for (const k of Object.keys(state.hoSo)) {
         const h = state.hoSo[k];
