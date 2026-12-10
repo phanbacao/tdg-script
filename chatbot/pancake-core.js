@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.3.2
+// @version      1.3.3
 // @whatsnew    Gửi Lark: chọn người cần tag (mặc định Mỹ Ty), xem trước hiện đúng dòng tag
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.3.2';
+  const VERSION = '1.3.3';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -663,6 +663,35 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   }
   // 1.3.2: KHÁCH BÁO ĐÃ CHUYỂN KHOẢN → đọc nhóm Lark "Tiền vào" (qua Apps Script), tìm khoản ĐÚNG số tiền trong ±10 phút.
   // Chưa thấy → câu chờ + tự kiểm tra lại mỗi ~1,5 phút tới khi quá 12 phút; thấy → ✓, đổi lại câu xác nhận, ô Thông tin "Thu cod: 0đ".
+
+  // 1.3.3: MÃ VẬN ĐƠN SPX – Apps Script đọc chuỗi nhóm Lark "Tạo đơn TDG" + trang quản lý SPX (máy CAO PC), bot chỉ hiện trong khung bot.
+  const SPXD = {};
+  function spxPhones(A) { const d = donOf(A) || {}; const i = A.info || {}; return [...new Set([A.sysPhone, i.sdt, d.sdt, ...phonesIn((A.notes || []).map((n) => n.msg).join('\n'))].filter(Boolean).map((p) => String(p).replace(/\D/g, '').slice(-9)).filter((p) => p.length === 9))]; }
+  async function spxLoad(A, force) {
+    if (!cfg.hook || !A || !A.page) return; const ps = spxPhones(A); const ma = (A.info || {}).ma || (donOf(A) || {}).ma || '';
+    if (!ps.length && !ma) return; const c = SPXD[A.convId];
+    if (c && (c.busy || (!force && Date.now() - c.at < 5 * 60e3))) return;
+    SPXD[A.convId] = Object.assign(c || { don: [] }, { busy: true, at: Date.now() });
+    try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'spxdon', sdt: ps.join(','), ma }) }); const j = await r.json(); if (j && j.ok) { SPXD[A.convId].don = j.don || []; SPXD[A.convId].err = ''; } else SPXD[A.convId].err = (j && j.error) || 'lỗi'; }
+    catch (e) { SPXD[A.convId].err = e.message; }
+    finally { SPXD[A.convId].busy = false; if (S.active && S.active.convId === A.convId) render(); }
+  }
+  function spxTxt(A) {
+    const c = SPXD[A && A.convId]; if (!c || !c.don || !c.don.length) return '';
+    return c.don.slice(0, 4).map((x) => `- ${x.chieu === 'thu hồi' ? 'Đơn THU HỒI (khách gửi hàng về Shop)' : x.chieu === 'grab' ? 'Đơn gửi Grab' : 'Đơn GỬI ĐI'} tạo ${new Date(x.ngay).toLocaleDateString('vi-VN')}${x.tn ? ' · mã vận đơn ' + x.tn + ' · tra cứu: https://spx.vn/track?' + x.tn : ''} · trạng thái: ${x.st}`).join('\n');
+  }
+  function spxLine(A) {
+    const c = SPXD[A && A.convId]; if (!c || !c.don || !c.don.length) return '';
+    return c.don.slice(0, 3).map((x) => x.tn
+      ? `<a class="ckline ${x.loi ? 'err' : x.chieu === 'thu hồi' ? 'cho' : 'ok'} spx" href="https://spx.vn/track?${esc(x.tn)}" target="_blank" title="Mở trang tra cứu SPX">${x.loi ? '🚨' : x.chieu === 'thu hồi' ? '↩' : '🚚'} ${x.chieu === 'thu hồi' ? 'Thu hồi' : 'Gửi đi'}: ${esc(x.tn)} · ${esc(x.st)}${x.stLuc ? ' ' + fmtT(x.stLuc) + ' ' + new Date(x.stLuc).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : ''}</a>`
+      : `<div class="ckline cho spx">🛵 Đơn gửi Grab ${new Date(x.ngay).toLocaleDateString('vi-VN')}</div>`).join('') + (c.don.some((x) => x.loi) ? '<button class="p gonly2" data-act="spxloi" title="Bot soạn câu báo khách đơn giao chưa thành công">✍ Soạn câu báo giao lỗi</button>' : '');
+  }
+  let spxLoiAt = 0, spxLoiDs = [];
+  async function spxLoiList() {
+    if (!cfg.hook) return []; if (Date.now() - spxLoiAt < 5 * 60e3) return spxLoiDs; spxLoiAt = Date.now();
+    try { const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'spxloi=1')).json(); spxLoiDs = (j && j.ok && j.loi) || []; } catch (e) { }
+    return spxLoiDs;
+  }
   const CK = {};
   function moneyIn(t) {
     const s = String(t || ''); const out = []; const re = /([+-]\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})\s*(đ|₫|vnd|vnđ|dong)?/gi; let m;
@@ -743,6 +772,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       imgNotes.length ? `ẢNH KHÁCH GỬI (đính kèm bên dưới theo thứ tự): ${imgNotes.join('; ')}. Hãy xem kỹ: ảnh đo cổ tay (tờ tiền quấn tay) → đọc số đo/tư vấn size; ảnh đơn hàng → đọc mã đơn, sản phẩm; ảnh sản phẩm lỗi → mô tả lỗi.` : '',
       profileText(A) ? `HỒ SƠ KHÁCH (đã biết – KHÔNG hỏi lại; dùng để tư vấn đúng người):\n${profileText(A)}` : '',
       ak.asked.length ? `SHOP ĐÃ HỎI (TUYỆT ĐỐI không hỏi lại):\n${ak.asked.map((q) => '- ' + q).join('\n')}${ak.known.length ? '\nKHÁCH ĐÃ TRẢ LỜI:\n' + ak.known.map((q) => '- ' + q).join('\n') : ''}` : '',
+      spxTxt(A) ? `ĐƠN VẬN CHUYỂN CỦA KHÁCH (SPX – mới nhất trước; khách hỏi đơn tới đâu/bao giờ nhận/xin mã → báo trạng thái + mã vận đơn + link tra cứu; đơn giao không thành công → báo khách và hỏi thời gian/địa chỉ nhận lại; KHÔNG bịa ngày nhận):\n${spxTxt(A)}` : '',
       extra || '',
       `HỘI THOẠI (cũ → mới):\n${transcript}`,
       pend.length ? `TIN KHÁCH ĐANG CHỜ TRẢ LỜI (${pend.length} tin): ${pend.map((m) => m.text || '[' + m.att.map((a) => a.type).join(',') + ']').join(' | ')}` : 'KHÁCH CHƯA NHẮN GÌ MỚI (tin cuối là của Shop hoặc khách chỉ cảm ơn/ok). Soạn câu Shop chủ động nhắn: ngắn, chỉ nhắc đúng việc đang dở dựa trên câu Shop vừa nói (vd Shop đã xin thông tin/mã đơn mà khách chưa gửi → nhắc nhẹ). CẤM nói "đã gửi hàng", "đã lên đơn", "đã chuẩn bị xong", "đang giao", hẹn ngày giờ… nếu Shop chưa nói ĐÚNG như vậy trong hội thoại. Hội thoại đã xong xuôi thì soạn câu cảm ơn/chúc ngắn, không hứa gì.',
@@ -1050,6 +1080,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
           list.push({ convId: c.id, pid, short: PAGES[pid].short, name: (c.from || {}).name || '', since, min: Math.max(0, Math.round((Date.now() - since) / 60000)), snippet: c.snippet || '' });
         }
       }
+      try { for (const x of await spxLoiList()) { if (!x.conv || list.some((l) => l.convId === x.conv)) continue; const m = String(x.conv).match(/^pzl_u_(\d+)_/); const pid = m && Object.keys(PAGES).find((k) => k.endsWith(m[1])); if (pid) list.push({ convId: x.conv, pid, short: PAGES[pid].short, name: x.ten || '', since: Date.now() - 11 * 3600e3, min: 0, snippet: '🚨 SPX: ' + x.st, spx: true }); } } catch (e) { }
       list.sort((a, b) => a.since - b.since);
       S.waiting = list; renderHead(); renderNav(); renderDet();
     } catch (e) { log('Không lấy được danh sách khách chờ: ' + e.message, 'warn', false); }
@@ -1773,6 +1804,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
 #tdg #tdg-zact .ckline{flex-basis:100%;padding:6px 8px;border-radius:8px;font-size:12px;font-weight:600;line-height:1.35}
 #tdg #tdg-zact .ckline.ok{background:#e7f6ec;color:#17733a;border:1px solid #9fd8b3}
 #tdg #tdg-zact .ckline.cho{background:#fff6e0;color:#8a5a00;border:1px solid #f1d38a}
+#tdg #tdg-zact a.ckline{display:block;text-decoration:none;cursor:pointer}#tdg #tdg-zact a.ckline:hover{filter:brightness(.97);text-decoration:underline}#tdg.gon #tdg-zact .gonly2{display:inline-flex !important}
 #tdg #tdg-zact .ckline.err{background:#fdecec;color:#a32020;border:1px solid #f2b0b0}
 #tdg .upd{margin-left:6px;padding:2px 8px;border-radius:10px;background:#16a34a;color:#fff;font-size:11px;font-weight:700;text-decoration:none;cursor:pointer}
 #tdg #tdg-zact{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
@@ -2024,6 +2056,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       else if (act === 'iscust') markNotCust(false);
       else if (act === 'forcedraft') { if (S.active) { S.force[S.active.convId] = true; resuggest(); } }
       else if (act === 'proactive') resuggest();
+      else if (act === 'spxloi') { const A = S.active; const sg = A && S.sg[A.convId]; if (sg) sg.lastMsgId = null; suggest(true, 'YÊU CẦU ĐẶC BIỆT: SPX báo đơn của khách GIAO CHƯA THÀNH CÔNG (xem ĐƠN VẬN CHUYỂN CỦA KHÁCH). Soạn câu Shop chủ động báo khách lịch sự, nói lý do SPX báo, hỏi khách thời gian/địa chỉ nhận lại, kèm mã vận đơn + link tra cứu.'); }
       else if (act === 'relearn') { loadLessons(true).then(() => { renderCfgInfo(); }); }
       else if (act === 'adno') fillDecline(S.active, true);
       else if (act === 'godon') { if (S.active) { S.tab = 'don'; S.tabManual[S.active.convId] = true; render(); } }
@@ -2157,7 +2190,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       else { if (ended) z.push('<button class="p" data-act="proactive">✍ Soạn câu nhắn chủ động</button>'); z.push('<button data-act="notcust" title="Nhân viên nội bộ, nhà cung cấp, quảng cáo… – bot sẽ nhớ cho mọi máy">🚫 Không phải khách</button>'); }
     }
     if (A && A.page && !busy) { const h = imgHint(A, sg); const ib = (k, lab) => `<button class="${h[k] ? 'p ib' : 'ib'}" data-act="sendimg" data-val="${k}" ${S.sending ? 'disabled' : ''} title="Đưa ${IMG[k].label} + câu kèm vào ô chat để bạn xem lại rồi gửi">${h[k] ? '⭐ ' : ''}📎 ${lab}</button>`; const pen = (k) => `<button class="pen" data-act="editimg" data-val="${k}" title="Đổi ảnh / sửa câu kèm cho Zalo ${A.page.short}">✏️</button>`; if (sg && sg.addr) z.push(`<button class="ib p" data-act="addrmsg" title="${esc(sg.addr.status === 'ok' ? 'Khách gửi địa chỉ cũ: ' + sg.addr.old + ' → mới: ' + sg.addr.neu : 'Xã cũ đã tách, cần hỏi khách xã/phường mới')}">📍 ${sg.addr.status === 'ok' ? 'Xác nhận địa chỉ mới' : 'Hỏi xã/phường mới'}</button>`); z.push(`<span class="ibw">${hasImg(A.page.short, 'dotay') ? ib('dotay', 'Ảnh đo tay') : `<button class="ib off" data-act="editimg" data-val="dotay" title="Zalo ${A.page.short} chưa có ảnh đo tay – bấm để chọn ảnh">📎 Ảnh đo tay</button>`}${pen('dotay')}</span><span class="ibw">${ib('qr', 'Mã QR chuyển khoản')}${pen('qr')}</span>`); const vh = vidHint(A); if (A.page.short === 'SMH' || A.page.short === 'THHX') z.push(Object.keys(VIDS).map((k) => `<button class="${vh[k] ? 'p ib' : 'ib'}" data-act="vid" data-val="${k}" ${S.sending ? 'disabled' : ''} title="Mở Video và tài liệu, chọn video + điền câu kèm vào ô chat – bạn xem lại rồi tự bấm Gửi">${vh[k] ? '⭐ ' : ''}🎬 ${VIDS[k].label}</button>`).join('')); if (S.imgStage) z.push(`<span class="mini">${esc(S.imgStage)}</span>`); }
-    if (A && A.page && !busy) { const ck = ckLine(A); if (ck) z.unshift(ck); }
+    if (A && A.page && !busy) { const ck = ckLine(A); if (ck) z.unshift(ck); const sp = spxLine(A); if (sp) z.unshift(sp); spxLoad(A); }
     if (A && A.page && !busy && sg) { if (sg.imgInfo && (sg.imgInfo.ten || sg.imgInfo.sdt || sg.imgInfo.dc || sg.imgInfo.ma || sg.imgInfo.cu || sg.imgInfo.dxViec)) z.push('<button class="p ib gonly" data-act="godon" title="Mở thẻ Đơn để kiểm tra thông tin đọc từ ảnh">📷 Thông tin từ ảnh – kiểm tra</button>'); if (donComplete(sg.don)) z.push('<button class="p ib gonly" data-act="golark" title="Mở hộp Gửi Lark (xem trước rồi mới gửi)">📦 Đủ thông tin – Gửi Lark</button>'); }
     const zh = z.join(''); if (els.zact.innerHTML !== zh) els.zact.innerHTML = zh;
   }
