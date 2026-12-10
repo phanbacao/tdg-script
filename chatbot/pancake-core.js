@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.3.3
+// @version      1.3.4
 // @whatsnew    Gửi Lark: chọn người cần tag (mặc định Mỹ Ty), xem trước hiện đúng dòng tag
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.3.3';
+  const VERSION = '1.3.4';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -664,33 +664,201 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   // 1.3.2: KHÁCH BÁO ĐÃ CHUYỂN KHOẢN → đọc nhóm Lark "Tiền vào" (qua Apps Script), tìm khoản ĐÚNG số tiền trong ±10 phút.
   // Chưa thấy → câu chờ + tự kiểm tra lại mỗi ~1,5 phút tới khi quá 12 phút; thấy → ✓, đổi lại câu xác nhận, ô Thông tin "Thu cod: 0đ".
 
-  // 1.3.3: MÃ VẬN ĐƠN SPX – Apps Script đọc chuỗi nhóm Lark "Tạo đơn TDG" + trang quản lý SPX (máy CAO PC), bot chỉ hiện trong khung bot.
+  // 1.3.3–1.3.4: MÃ VẬN ĐƠN SPX + MÃ KHÁCH + ĐƠN CẦN XỬ LÝ – Apps Script đọc chuỗi nhóm Lark "Tạo đơn TDG" + trang quản lý SPX (máy CAO PC); bot chỉ báo trên khung bot.
   const SPXD = {};
+  const SHOP_KHO_PHONE = '0903658237'; // SĐT kho Shop trên tem SPX
+  const trackUrl = (tn) => 'https://spx.vn/track?' + tn;
+  const XL_TEN = { hoan: '↩ Đang hoàn về Shop', giaolai: '⚠ Giao không thành công', thuhoiloi: '🔴 Thu hồi: SPX chưa lấy được hàng' };
+  const XL_CAU = { giaolai: 'Dạ có ai liên hệ bạn giao hàng chưa', thuhoiloi: 'Dạ có ai liên hệ bạn để lấy hàng chưa ạ' };
+  async function hookJson(obj) { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) }); return r.json(); }
   function spxPhones(A) { const d = donOf(A) || {}; const i = A.info || {}; return [...new Set([A.sysPhone, i.sdt, d.sdt, ...phonesIn((A.notes || []).map((n) => n.msg).join('\n'))].filter(Boolean).map((p) => String(p).replace(/\D/g, '').slice(-9)).filter((p) => p.length === 9))]; }
   async function spxLoad(A, force) {
     if (!cfg.hook || !A || !A.page) return; const ps = spxPhones(A); const ma = (A.info || {}).ma || (donOf(A) || {}).ma || '';
-    if (!ps.length && !ma) return; const c = SPXD[A.convId];
+    const c = SPXD[A.convId];
     if (c && (c.busy || (!force && Date.now() - c.at < 5 * 60e3))) return;
-    SPXD[A.convId] = Object.assign(c || { don: [] }, { busy: true, at: Date.now() });
-    try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'spxdon', sdt: ps.join(','), ma }) }); const j = await r.json(); if (j && j.ok) { SPXD[A.convId].don = j.don || []; SPXD[A.convId].err = ''; } else SPXD[A.convId].err = (j && j.error) || 'lỗi'; }
+    SPXD[A.convId] = Object.assign(c || { don: [], ma: [] }, { busy: true, at: Date.now() });
+    try { const j = await hookJson({ action: 'spxdon', sdt: ps.join(','), ma, conv: A.convId }); if (j && j.ok) { SPXD[A.convId].don = j.don || []; SPXD[A.convId].ma = j.ma || []; SPXD[A.convId].err = ''; } else SPXD[A.convId].err = (j && j.error) || 'lỗi'; }
     catch (e) { SPXD[A.convId].err = e.message; }
     finally { SPXD[A.convId].busy = false; if (S.active && S.active.convId === A.convId) render(); }
+    mkAnh(A).catch((e) => log('Đọc mã trong ảnh lỗi: ' + e.message, 'warn', false));
   }
   function spxTxt(A) {
     const c = SPXD[A && A.convId]; if (!c || !c.don || !c.don.length) return '';
-    return c.don.slice(0, 4).map((x) => `- ${x.chieu === 'thu hồi' ? 'Đơn THU HỒI (khách gửi hàng về Shop)' : x.chieu === 'grab' ? 'Đơn gửi Grab' : 'Đơn GỬI ĐI'} tạo ${new Date(x.ngay).toLocaleDateString('vi-VN')}${x.tn ? ' · mã vận đơn ' + x.tn + ' · tra cứu: https://spx.vn/track?' + x.tn : ''} · trạng thái: ${x.st}`).join('\n');
+    return c.don.slice(0, 4).map((x) => `- ${x.chieu === 'thu hồi' ? 'Đơn THU HỒI (khách gửi hàng về Shop)' : x.chieu === 'grab' ? 'Đơn gửi Grab' : 'Đơn GỬI ĐI'} tạo ${new Date(x.ngay).toLocaleDateString('vi-VN')}${x.tn ? ' · mã vận đơn ' + x.tn + ' · tra cứu: ' + trackUrl(x.tn) : ''} · trạng thái: ${x.st}`).join('\n');
   }
+  function xlOf(convId) { return (S.xl.list || []).filter((x) => x.conv === convId && !S.xl.xong[x.tn]); }
+  function xlCau(x) { return XL_CAU[x.loai] ? XL_CAU[x.loai] + '\n' + trackUrl(x.tn) : ''; }
   function spxLine(A) {
-    const c = SPXD[A && A.convId]; if (!c || !c.don || !c.don.length) return '';
-    return c.don.slice(0, 3).map((x) => x.tn
-      ? `<a class="ckline ${x.loi ? 'err' : x.chieu === 'thu hồi' ? 'cho' : 'ok'} spx" href="https://spx.vn/track?${esc(x.tn)}" target="_blank" title="Mở trang tra cứu SPX">${x.loi ? '🚨' : x.chieu === 'thu hồi' ? '↩' : '🚚'} ${x.chieu === 'thu hồi' ? 'Thu hồi' : 'Gửi đi'}: ${esc(x.tn)} · ${esc(x.st)}${x.stLuc ? ' ' + fmtT(x.stLuc) + ' ' + new Date(x.stLuc).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : ''}</a>`
-      : `<div class="ckline cho spx">🛵 Đơn gửi Grab ${new Date(x.ngay).toLocaleDateString('vi-VN')}</div>`).join('') + (c.don.some((x) => x.loi) ? '<button class="p gonly2" data-act="spxloi" title="Bot soạn câu báo khách đơn giao chưa thành công">✍ Soạn câu báo giao lỗi</button>' : '');
+    const c = SPXD[A && A.convId]; const xs = xlOf(A && A.convId);
+    const xlTn = new Set(xs.map((x) => x.tn));
+    const don = (c && c.don ? c.don : []).filter((x) => !xlTn.has(x.tn)).slice(0, 3).map((x) => x.tn
+      ? `<a class="ckline ${x.chieu === 'thu hồi' ? 'cho' : 'ok'} spx" href="${trackUrl(esc(x.tn))}" target="_blank" title="Mở trang tra cứu SPX">${x.chieu === 'thu hồi' ? '↩ Thu hồi' : '🚚 Gửi đi'}: ${esc(x.tn)} · ${esc(x.st)}${x.stLuc ? ' ' + fmtT(x.stLuc) + ' ' + new Date(x.stLuc).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : ''}</a>`
+      : `<div class="ckline cho spx">🛵 Đơn gửi Grab ${new Date(x.ngay).toLocaleDateString('vi-VN')}</div>`).join('');
+    const loi = xs.map((x) => `<div class="ckline err spx xlx"><b>${XL_TEN[x.loai] || '⚠ Đơn cần xử lý'}</b> · <a href="${trackUrl(esc(x.tn))}" target="_blank" title="Bấm kiểm tra trên trang SPX trước khi nhắn khách">${esc(x.tn)} ↗</a>${x.lyDo ? '<br>' + esc(x.lyDo) : ''}${XL_CAU[x.loai] ? `<br><button class="p gonly2" data-act="xlfill" data-val="${esc(x.tn)}" title="Đưa câu vào ô chat để bạn xem lại rồi gửi">✍ Điền câu nhắn khách</button>` : ''}<button class="gonly2" data-act="xlxong" data-val="${esc(x.tn)}" title="Đã xử lý xong – ẩn đơn này">✓ Đã xử lý</button></div>`).join('');
+    return loi + don;
   }
-  let spxLoiAt = 0, spxLoiDs = [];
-  async function spxLoiList() {
-    if (!cfg.hook) return []; if (Date.now() - spxLoiAt < 5 * 60e3) return spxLoiDs; spxLoiAt = Date.now();
-    try { const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'spxloi=1')).json(); spxLoiDs = (j && j.ok && j.loi) || []; } catch (e) { }
-    return spxLoiDs;
+  // ---------- ĐƠN CẦN XỬ LÝ (ô 🚚 trên thanh đầu) ----------
+  const XL_KEY = 'tdgp_xl_v1';
+  S.xl = { list: [], at: 0, open: false, xong: {}, tim: {} };
+  try { const o = JSON.parse(localStorage.getItem(XL_KEY) || '{}'); S.xl.xong = o.xong || {}; S.xl.tim = o.tim || {}; } catch (e) { }
+  const xlSave = () => { try { localStorage.setItem(XL_KEY, JSON.stringify({ xong: S.xl.xong, tim: S.xl.tim })); } catch (e) { } };
+  async function xlLoad(force) {
+    if (!cfg.hook || (!force && Date.now() - S.xl.at < rnd(120, 180) * 1000)) return; S.xl.at = Date.now();
+    try {
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'spxloi=1&t=' + Date.now())).json();
+      if (!j || !j.ok) throw new Error((j && j.error) || 'Apps Script lỗi');
+      S.xl.list = j.loi || []; S.xl.err = '';
+      S.xl.list.forEach((x) => { const t = S.xl.tim[x.tn]; if (!x.conv && t && t.conv) x.conv = t.conv; }); // khách đã tìm thấy trên Pancake (Apps Script có thể chưa kịp lưu)
+      const con = new Set(S.xl.list.map((x) => x.tn)); Object.keys(S.xl.xong).forEach((k) => { if (!con.has(k)) delete S.xl.xong[k]; });
+      renderHead(); renderXl(); if (S.active) renderZone();
+      for (const x of S.xl.list) { if (!x.conv && !S.xl.xong[x.tn]) await xlTim(x); }
+    } catch (e) { S.xl.err = e.message; log('Không lấy được danh sách đơn cần xử lý: ' + e.message, 'warn', false); }
+  }
+  // Tìm khách trên Pancake bằng ô tìm kiếm: mã vận đơn → mã đơn sàn → SĐT; ra đúng 1 hội thoại mới nhận, nhiều hội thoại thì bỏ (không dùng tên)
+  async function xlTim(x) {
+    const t0 = S.xl.tim[x.tn]; if (t0 && Date.now() - t0.at < 30 * 60e3) return; S.xl.tim[x.tn] = { at: Date.now() }; xlSave();
+    const qs = [x.tn, x.masan, x.sdt ? '0' + String(x.sdt).replace(/\D/g, '').slice(-9) : ''].filter(Boolean);
+    for (const q of qs) {
+      const found = new Set();
+      for (const pid of Object.keys(PAGES)) {
+        try { const j = await api(`/api/v1/pages/${pid}/conversations/search?q=${encodeURIComponent(q)}`); ((j && (j.conversations || j.data)) || []).forEach((c) => { if (c && c.id && !String(c.id).includes('_g_')) found.add(c.id); }); }
+        catch (e) { log('Tìm khách trên Pancake lỗi (' + q.slice(0, 5) + '…): ' + e.message, 'warn', false); }
+        await sleep(rnd(300, 700));
+      }
+      if (found.size === 1) { const conv = [...found][0]; x.conv = conv; S.xl.tim[x.tn] = { at: Date.now(), conv }; xlSave(); hookJson({ action: 'spxconv', tn: x.tn, conv }).catch(() => { }); log(`Đơn ${x.tn}: tìm thấy khách trên Pancake (theo ${q === x.tn ? 'mã vận đơn' : q === x.masan ? 'mã đơn sàn' : 'SĐT'})`, '', false); renderXl(); return; }
+      if (found.size > 1) { S.xl.tim[x.tn] = { at: Date.now(), nhieu: found.size }; xlSave(); log(`Đơn ${x.tn}: ${found.size} hội thoại trùng → không gắn khách`, 'warn', false); return; }
+    }
+  }
+  function xlCon() { return (S.xl.list || []).filter((x) => !S.xl.xong[x.tn]); }
+  function renderXl() {
+    if (!panel || !els.xlbox) return; const ds = xlCon();
+    if (!S.xl.open || !ds.length) { els.xlbox.style.display = 'none'; return; }
+    els.xlbox.style.display = '';
+    const html = `<div class="xlh"><b>🚚 Đơn cần xử lý (${ds.length})</b><a data-act="xlclose">✕</a></div>` + ds.map((x) => `<div class="xli ${x.loai}"><div><b>${XL_TEN[x.loai] || '⚠'}</b> · <a href="${trackUrl(esc(x.tn))}" target="_blank" title="Mở trang tra cứu SPX">${esc(x.tn)} ↗</a></div>${x.lyDo ? `<div class="xlr">${esc(x.lyDo)}</div>` : ''}<div class="xlb">${x.conv ? `<button class="p" data-act="xlopen" data-val="${esc(x.tn)}">Mở khách</button>` : ''}<button data-act="xlxong" data-val="${esc(x.tn)}">✓ Đã xử lý</button></div></div>`).join('');
+    if (els.xlbox.dataset.h !== html) { els.xlbox.dataset.h = html; els.xlbox.innerHTML = html; }
+  }
+  async function xlOpen(tn) {
+    const x = (S.xl.list || []).find((y) => y.tn === tn); if (!x || !x.conv) return;
+    S.xl.open = false; renderXl();
+    const ok = await openConv(x.conv, '');
+    if (!ok) { const m = String(x.conv).match(/^pzl_u_(\d+)_/); if (m) { window.open(`https://pancake.vn/pzl_${m[1]}?c_id=${x.conv}`, '_blank'); S.err = ''; render(); } }
+  }
+  function xlFill(tn) {
+    const x = (S.xl.list || []).find((y) => y.tn === tn); const ta = chatBox(); if (!x || !ta) return;
+    setChat(ta, xlCau(x)); flashChatBox(ta); log('Đã điền câu nhắn khách về đơn ' + tn + ' – kiểm tra rồi bấm Gửi', 'ok', false);
+  }
+  function xlXong(tn) {
+    S.xl.xong[tn] = Date.now(); xlSave(); hookJson({ action: 'spxxong', tn }).catch(() => { }); renderHead(); renderXl(); if (S.active) renderZone();
+  }
+  // Câu nhắn khách soạn sẵn ở phương án 1 khi mở đúng khách có đơn giao lỗi / thu hồi lỗi
+  function xlInject(A, sg) {
+    if (!A || !sg || !sg.opts) return; const x = xlOf(A.convId).find((y) => XL_CAU[y.loai]); if (!x) return;
+    sg.xlDone = sg.xlDone || {}; if (sg.xlDone[x.tn]) return; sg.xlDone[x.tn] = 1;
+    const t = xlCau(x); if (sg.opts.some((o) => o.text === t)) return;
+    sg.opts = [{ text: t, kieu: 'Báo SPX', sent: false }].concat(sg.opts).slice(0, 3); sg.orig = sg.opts.map((o) => o.text);
+  }
+
+  // ---------- MÃ KHÁCH: đọc ngầm chữ trong mọi hội thoại (không bấm vào khách, không làm "đã xem") ----------
+  const MK_KEY = 'tdgp_mk_v1'; const MK_DAYS = 183;
+  let MK = {}; try { MK = JSON.parse(localStorage.getItem(MK_KEY) || '{}'); } catch (e) { MK = {}; }
+  MK.conv = MK.conv || {}; MK.init = MK.init || {}; MK.n = MK.n || 0;
+  const mkSave = () => { try { localStorage.setItem(MK_KEY, JSON.stringify(MK)); } catch (e) { } };
+  const MK_Q = []; const MK_INQ = new Set(); let mkBuf = [], mkBufAt = Date.now(), mkBusy = false;
+  S.mk = { stage: '' };
+  function mkCodes(text) {
+    const t = String(text || ''); const T = t.toUpperCase(); const out = [];
+    phonesIn(t).filter((p) => p !== SHOP_KHO_PHONE).forEach((p) => out.push({ loai: 'sdt', ma: p }));
+    (T.replace(/SPXVN\s+/g, 'SPXVN').match(/SPXVN\d{11,12}[A-Z]?/g) || []).forEach((c) => out.push({ loai: 'spx', ma: c }));
+    (t.match(/(?<![\dA-Za-z])5\d{17}(?![\dA-Za-z])/g) || []).forEach((c) => out.push({ loai: 'tiktok', ma: c }));
+    (T.match(/(?<![0-9A-Z])2\d{5}[0-9A-Z]{8}(?![0-9A-Z])/g) || []).filter((c) => /[A-Z]/.test(c.slice(6))).forEach((c) => out.push({ loai: 'shopee', ma: c }));
+    const seen = new Set(); return out.filter((x) => { const k = x.loai + x.ma; if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+  function mkPush(conv, short, codes, nguon, luc) { codes.forEach((c) => mkBuf.push([conv, short, c.loai, c.ma, nguon, luc || ''])); }
+  async function mkFlush(force) {
+    if (!cfg.hook || !mkBuf.length) return; if (!force && mkBuf.length < 60 && Date.now() - mkBufAt < 60000) return;
+    const rows = mkBuf.splice(0, 400); mkBufAt = Date.now();
+    try { const j = await hookJson({ action: 'makhach', rows }); if (!j || !j.ok) throw new Error((j && j.error) || 'Apps Script lỗi'); }
+    catch (e) { mkBuf = rows.concat(mkBuf); log('Lưu mã khách lỗi, sẽ thử lại: ' + e.message, 'warn', false); }
+  }
+  function mkQueue(c, pid) {
+    if (!c || !c.id || String(c.id).includes('_g_') || MK_INQ.has(c.id)) return;
+    const upd = String(c.updated_at || ''); if (MK.conv[c.id] === upd) return;
+    const t = Date.parse(upd + 'Z'); if (t && t < Date.now() - MK_DAYS * 864e5) return;
+    const ph = (c.recent_phone_numbers || []).map((x) => x && x.phone_number).filter(Boolean).join(' ');
+    if (ph) mkPush(c.id, PAGES[pid].short, mkCodes(ph), 'Pancake nhận SĐT', '');
+    MK_INQ.add(c.id); MK_Q.push({ id: c.id, pid, upd, cust: (c.customers && c.customers[0] && c.customers[0].id) || '', moi: !(c.id in MK.conv) });
+  }
+  // Lượt đầu: duyệt danh sách hội thoại 6 tháng của từng Zalo (mỗi lần 1 trang); sau đó chỉ trang đầu để bắt tin mới
+  async function mkList() {
+    for (const pid of Object.keys(PAGES)) {
+      const st = MK.init[pid] = MK.init[pid] || { cc: 0, xong: false, cu: 0 };
+      if (!st.xong) {
+        const j = await api(`/api/v1/conversations?pages[${pid}]=0&mode=OR&cursor_mode=true${st.cc ? '&current_count=' + st.cc : ''}`);
+        const cs = (j && j.conversations) || [];
+        cs.forEach((c) => mkQueue(c, pid)); st.cc += cs.length;
+        const old = cs.length && cs.every((c) => Date.parse(String(c.updated_at) + 'Z') < Date.now() - MK_DAYS * 864e5);
+        st.cu = old ? st.cu + 1 : 0;
+        if (!cs.length || st.cu >= 2 || st.cc > 6000) { st.xong = true; log(`Mã khách: đã duyệt xong danh sách Zalo ${PAGES[pid].short} (${st.cc} hội thoại)`, 'ok', false); }
+        mkSave(); return;
+      }
+    }
+    const j = await api(`/api/v1/conversations?${Object.keys(PAGES).map((p) => `pages[${p}]=0`).join('&')}&mode=OR&cursor_mode=true`);
+    ((j && j.conversations) || []).forEach((c) => { const pid = Object.keys(PAGES).find((p) => p.endsWith(String(c.page_id).replace(/^pzl_/, ''))); if (pid) mkQueue(c, pid); });
+  }
+  async function mkDoc(q) {
+    const short = PAGES[q.pid].short; const pages = q.moi ? 6 : 1;
+    const d = await fetchMsgs(q.pid, q.id, q.cust || custOfConv(q.id), pages);
+    const cut = Date.now() - MK_DAYS * 864e5;
+    d.msgs.forEach((m) => { const t = Date.parse(m.t + 'Z'); if (m.text && (!t || t >= cut)) mkPush(q.id, short, mkCodes(m.text), m.k ? 'tin khách' : 'tin Shop', m.t); });
+    d.notes.forEach((n) => mkPush(q.id, short, mkCodes(n.msg), 'ô Thông tin', n.at));
+    (d.sysPhones || []).forEach((p) => mkPush(q.id, short, [{ loai: 'sdt', ma: p }], 'kết bạn Zalo', ''));
+    MK.conv[q.id] = q.upd; MK.n++;
+  }
+  async function mkTick() {
+    if (mkBusy || !cfg.hook) return; mkBusy = true;
+    try {
+      if (!MK_Q.length || Date.now() - (S.mk.listAt || 0) > rnd(40, 60) * 1000) { S.mk.listAt = Date.now(); await mkList(); }
+      const n = document.hidden ? 8 : 2; // tab ẩn thì trình duyệt chạy chậm lại → mỗi lượt đọc nhiều hội thoại hơn
+      for (let i = 0; i < n && MK_Q.length; i++) {
+        const q = MK_Q.shift(); MK_INQ.delete(q.id);
+        try { await mkDoc(q); } catch (e) { log('Đọc mã khách lỗi (' + q.id.slice(-6) + '): ' + e.message, 'warn', false); }
+        await sleep(rnd(400, 1200));
+      }
+      if (Math.random() < 0.2) mkSave();
+      const initXong = Object.keys(PAGES).every((p) => MK.init[p] && MK.init[p].xong);
+      S.mk.stage = initXong && !MK_Q.length ? '' : `🔑 đang đọc mã khách: ${MK.n} hội thoại${MK_Q.length ? ' · còn ' + MK_Q.length + ' chờ' : ''}`;
+      if (els.mk) els.mk.textContent = S.mk.stage;
+      await mkFlush(!MK_Q.length);
+    } catch (e) { log('Đọc mã khách lỗi: ' + e.message, 'warn', false); }
+    finally { mkBusy = false; }
+  }
+  // Ảnh có thể chứa mã (khi mở khách): đọc QR trước, không có mới nhờ Gemini; mỗi ảnh đọc 1 lần
+  const MKI_KEY = 'tdgp_mkimg_v1'; let MKI = {}; try { MKI = JSON.parse(localStorage.getItem(MKI_KEY) || '{}'); } catch (e) { MKI = {}; }
+  async function gemMa(url) {
+    if (!cfg.geminiKey) return '';
+    const p = await imagePart(url); if (!p) return '';
+    const model = cfg.model || 'gemini-flash-latest';
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Ảnh có thể là tem vận đơn, ảnh đơn hàng Shopee/TikTok hoặc ảnh chụp màn hình. Chép lại CHÍNH XÁC từng ký tự các mã có trong ảnh: mã vận đơn (bắt đầu SPXVN), mã đơn hàng Shopee (14 ký tự) hoặc TikTok (18 số), số điện thoại người nhận. Không thấy thì để mảng rỗng. Trả JSON {"ma":["..."]}.' }, p] }], generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json' } }) });
+    const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || 'HTTP ' + r.status);
+    const s = (((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map((x) => x.text || '').join('') : '';
+    try { return (JSON.parse(s).ma || []).join('\n'); } catch (e) { return s; }
+  }
+  async function mkAnh(A) {
+    if (!A || !A.page || !A.msgs || !cfg.hook) return;
+    const all = A.msgs.map((m) => m.text || '').join(' ');
+    const lienQuan = /đơn|đổi|bảo hành|mã|tem|bể|vỡ|nứt|lỗi|hoàn|trả hàng|thu hồi|vận đơn/i.test(all);
+    const cand = [];
+    A.msgs.forEach((m) => (m.att || []).forEach((a, i) => { if (a.type === 'photo' && a.url && (!m.k || lienQuan)) cand.push({ key: m.id + ':' + i, url: a.url, t: m.t, k: m.k }); }));
+    const moi = cand.filter((c) => !MKI[c.key]).slice(-4); if (!moi.length) return;
+    const rows = [];
+    for (const c of moi) {
+      let txt = await readQR(c.url); let nguon = 'mã QR trong ảnh';
+      if (!mkCodes(txt).length) { try { txt = await gemMa(c.url); nguon = 'chữ trong ảnh'; } catch (e) { log('Gemini đọc ảnh lỗi: ' + e.message, 'warn', false); continue; } }
+      MKI[c.key] = 1; mkCodes(txt).forEach((x) => rows.push([A.convId, A.page.short, x.loai, x.ma, (c.k ? 'ảnh khách' : 'ảnh Shop') + ' – ' + nguon, c.t]));
+    }
+    const ks = Object.keys(MKI); if (ks.length > 3000) ks.slice(0, ks.length - 3000).forEach((k) => delete MKI[k]);
+    try { localStorage.setItem(MKI_KEY, JSON.stringify(MKI)); } catch (e) { }
+    if (rows.length) { const j = await hookJson({ action: 'makhach', rows }).catch(() => null); if (j && j.ok) { log(`Đọc được ${rows.length} mã trong ảnh của khách`, 'ok', false); spxLoad(A, true); } }
   }
   const CK = {};
   function moneyIn(t) {
@@ -1080,7 +1248,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
           list.push({ convId: c.id, pid, short: PAGES[pid].short, name: (c.from || {}).name || '', since, min: Math.max(0, Math.round((Date.now() - since) / 60000)), snippet: c.snippet || '' });
         }
       }
-      try { for (const x of await spxLoiList()) { if (!x.conv || list.some((l) => l.convId === x.conv)) continue; const m = String(x.conv).match(/^pzl_u_(\d+)_/); const pid = m && Object.keys(PAGES).find((k) => k.endsWith(m[1])); if (pid) list.push({ convId: x.conv, pid, short: PAGES[pid].short, name: x.ten || '', since: Date.now() - 11 * 3600e3, min: 0, snippet: '🚨 SPX: ' + x.st, spx: true }); } } catch (e) { }
+      try { for (const x of xlCon()) { if (!x.conv) continue; const old = list.find((l) => l.convId === x.conv); if (old) { old.spx = x.loai; if (x.loai === 'thuhoiloi') old.since = 0; continue; } const m = String(x.conv).match(/^pzl_u_(\d+)_/); const pid = m && Object.keys(PAGES).find((k) => k.endsWith(m[1])); if (pid) list.push({ convId: x.conv, pid, short: PAGES[pid].short, name: x.ten || '', since: x.loai === 'thuhoiloi' ? 0 : Date.now() - 11 * 3600e3, min: 0, snippet: (XL_TEN[x.loai] || '🚨 SPX') + ': ' + x.tn, spx: x.loai }); } } catch (e) { }
       list.sort((a, b) => a.since - b.since);
       S.waiting = list; renderHead(); renderNav(); renderDet();
     } catch (e) { log('Không lấy được danh sách khách chờ: ' + e.message, 'warn', false); }
@@ -1804,6 +1972,13 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
 #tdg #tdg-zact .ckline{flex-basis:100%;padding:6px 8px;border-radius:8px;font-size:12px;font-weight:600;line-height:1.35}
 #tdg #tdg-zact .ckline.ok{background:#e7f6ec;color:#17733a;border:1px solid #9fd8b3}
 #tdg #tdg-zact .ckline.cho{background:#fff6e0;color:#8a5a00;border:1px solid #f1d38a}
+#tdg .wb.xl{background:#b91c1c}#tdg .hd .br{white-space:nowrap}#tdg .xlbox{margin:6px 8px 0;border:1px solid #f2b0b0;border-radius:10px;background:#fff7f7;max-height:46vh;overflow:auto;font-size:12.5px}
+#tdg .xlbox .xlh{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid #f2d0d0;position:sticky;top:0;background:#fff7f7}#tdg .xlbox .xlh a{cursor:pointer;font-weight:800;color:#a32020}
+#tdg .xlbox .xli{padding:6px 10px;border-bottom:1px dashed #f2d0d0;line-height:1.45}#tdg .xlbox .xli a{color:#1d4ed8}#tdg .xlbox .xlr{color:#7a2020}#tdg .xlbox .xlb{display:flex;gap:6px;margin-top:4px}
+#tdg .xlbox .xlb button,#tdg #tdg-zact .xlx button{font-size:12px;padding:3px 10px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer;margin:4px 6px 0 0}#tdg .xlbox .xlb button.p,#tdg #tdg-zact .xlx button.p{background:#b91c1c;color:#fff;border-color:#b91c1c}
+#tdg #tdg-zact .xlx a{color:#1d4ed8;font-weight:700}#tdg .ft3 .mk{font-size:10.5px;color:#7a6a3a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58%}
+@keyframes tdgXlNhay{0%,100%{background:#dc2626;color:#fff;box-shadow:0 0 0 0 rgba(220,38,38,.75);transform:scale(1)}50%{background:#facc15;color:#111;box-shadow:0 0 0 7px rgba(250,204,21,0);transform:scale(1.04)}}
+#tdg .nav .nx.xlnhay{animation:tdgXlNhay .7s ease-in-out infinite;border-color:#dc2626 !important}#tdg .nav .nx.xlnhay small{color:inherit !important;font-weight:800}
 #tdg #tdg-zact a.ckline{display:block;text-decoration:none;cursor:pointer}#tdg #tdg-zact a.ckline:hover{filter:brightness(.97);text-decoration:underline}#tdg.gon #tdg-zact .gonly2{display:inline-flex !important}
 #tdg #tdg-zact .ckline.err{background:#fdecec;color:#a32020;border:1px solid #f2b0b0}
 #tdg .upd{margin-left:6px;padding:2px 8px;border-radius:10px;background:#16a34a;color:#fff;font-size:11px;font-weight:700;text-decoration:none;cursor:pointer}
@@ -1925,7 +2100,8 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     panel = document.createElement('div'); panel.id = 'tdg'; if (cfg.minimized) panel.classList.add('min');
     const PW_MIN = 360, pwMax = () => Math.min(980, window.innerWidth - 28);
     panel.innerHTML = `<div class="rz" id="tdg-rz" title="Kéo để co giãn"></div>
-      <div class="hd"><span class="ver" title="${TITLE}">${VERSION}</span><b></b><span class="br" id="tdg-br" style="display:none"></span><span class="aib" id="tdg-aib">AI…</span><a class="upd" id="tdg-upd" style="display:none" target="_blank" title="Cài bản mới ngay"></a><span class="wb hen" id="tdg-hen" title=""></span><span class="wb" id="tdg-wb" title="Mở khách chờ tiếp theo (Alt+W)"></span><a class="adv" id="tdg-adv" title="Chuyển bản gọn / bản nâng cao (mỗi máy tự nhớ)"></a><button class="hsb" id="tdg-hsbtn" title="Xem hồ sơ khách: đã mua gì, size, việc đang dở…">👤 Hồ sơ khách ▾</button><button class="mn" id="tdg-min">▾ Thu gọn</button></div>
+      <div class="hd"><span class="ver" title="${TITLE}">${VERSION}</span><b></b><span class="br" id="tdg-br" style="display:none"></span><span class="aib" id="tdg-aib">AI…</span><a class="upd" id="tdg-upd" style="display:none" target="_blank" title="Cài bản mới ngay"></a><span class="wb hen" id="tdg-hen" title=""></span><span class="wb xl" id="tdg-xl" title="Đơn SPX cần xử lý – bấm để xem"></span><span class="wb" id="tdg-wb" title="Mở khách chờ tiếp theo (Alt+W)"></span><a class="adv" id="tdg-adv" title="Chuyển bản gọn / bản nâng cao (mỗi máy tự nhớ)"></a><button class="hsb" id="tdg-hsbtn" title="Xem hồ sơ khách: đã mua gì, size, việc đang dở…">👤 Hồ sơ khách ▾</button><button class="mn" id="tdg-min">▾ Thu gọn</button></div>
+      <div class="xlbox" id="tdg-xlbox" style="display:none"></div>
       <div class="hs" id="tdg-hs" style="display:none"></div>
       <div class="tabs"><div class="tab on" id="tdg-tab-goi">💬 Gợi ý</div><div class="tab" id="tdg-tab-don">📦 Đơn &amp; Bảo hành</div></div>
       <div class="bd">
@@ -1936,7 +2112,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
         <div id="tdg-pane-goi">
           <div class="zone idle" id="tdg-zone"><div class="zst" id="tdg-zst"></div><button class="redo" id="tdg-redo" title="Bot soạn lại 3 câu khác (Alt+R)">↻ Soạn lại 3 câu khác</button><div id="tdg-lines"></div><div id="tdg-zact"></div></div>
           <div id="tdg-flag"></div>
-          <div class="ft3"><a href="https://zgml41unmm8.sg.larksuite.com/wiki/BFHDwYjieiRnjqkTFzelUVnFgXg?sheet=a989f2" target="_blank" title="Mở trang chính sách Zalo trên Lark">Chính sách Zalo ↗</a><span class="sp"></span><button class="i gonly" data-act="notcust" title="Không phải khách mua (nhân viên nội bộ, nhà cung cấp, quảng cáo…)">🚫</button><button class="i gonly" id="tdg-cfgbtn3" title="Cấu hình (Alt+K)">⚙</button></div>
+          <div class="ft3"><a href="https://zgml41unmm8.sg.larksuite.com/wiki/BFHDwYjieiRnjqkTFzelUVnFgXg?sheet=a989f2" target="_blank" title="Mở trang chính sách Zalo trên Lark">Chính sách Zalo ↗</a><span class="mk" id="tdg-mk" title="Bot đọc ngầm chữ trong các hội thoại để lấy SĐT, mã đơn sàn, mã vận đơn của khách (không làm hội thoại thành đã xem)"></span><span class="sp"></span><button class="i gonly" data-act="notcust" title="Không phải khách mua (nhân viên nội bộ, nhà cung cấp, quảng cáo…)">🚫</button><button class="i gonly" id="tdg-cfgbtn3" title="Cấu hình (Alt+K)">⚙</button></div>
           <div id="tdg-fb"></div>
           <div class="ft"><button class="i" id="tdg-up" title="Bot soạn tốt">👍 Tốt</button><button class="i" id="tdg-down" title="Báo câu trả lời sai">👎 Sai</button><button class="i" id="tdg-outreach" title="Soạn tin Shop chủ động nhắn khách đánh giá xấu trên sàn">✉ Khách đánh giá xấu</button><span class="sp"></span><span class="hint">Alt+1/2/3 điền · Enter gửi · Alt+R · Alt+W/Q · Alt+K</span><button class="i" id="tdg-cfgbtn" title="Cấu hình (Alt+K)">⚙</button></div>
         </div>
@@ -1994,6 +2170,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     els.hsbtn.onclick = (e) => { e.stopPropagation(); cfg.hsOpen = !cfg.hsOpen; saveCfg(); renderHs(); if (cfg.hsOpen && S.active) maybeProfile(S.active); };
     els.wb.onclick = (e) => { e.stopPropagation(); nextWaiting(); };
     els.hen = $('tdg-hen'); els.hen.onclick = (e) => { e.stopPropagation(); openHen(); };
+    els.xl = $('tdg-xl'); els.xlbox = $('tdg-xlbox'); els.mk = $('tdg-mk'); els.xl.onclick = (e) => { e.stopPropagation(); S.xl.open = !S.xl.open; renderXl(); if (S.xl.open) xlLoad(true); };
     panel.querySelector('.hd').addEventListener('click', (e) => { if (panel.classList.contains('min') && e.target !== els.min && e.target !== els.wb) toggleMin(); });
     const rz = $('tdg-rz'); let rs = null;
     rz.addEventListener('mousedown', (e) => { rs = { x: e.clientX, w: panel.getBoundingClientRect().width }; rz.classList.add('on'); document.body.style.userSelect = 'none'; e.preventDefault(); });
@@ -2056,7 +2233,10 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       else if (act === 'iscust') markNotCust(false);
       else if (act === 'forcedraft') { if (S.active) { S.force[S.active.convId] = true; resuggest(); } }
       else if (act === 'proactive') resuggest();
-      else if (act === 'spxloi') { const A = S.active; const sg = A && S.sg[A.convId]; if (sg) sg.lastMsgId = null; suggest(true, 'YÊU CẦU ĐẶC BIỆT: SPX báo đơn của khách GIAO CHƯA THÀNH CÔNG (xem ĐƠN VẬN CHUYỂN CỦA KHÁCH). Soạn câu Shop chủ động báo khách lịch sự, nói lý do SPX báo, hỏi khách thời gian/địa chỉ nhận lại, kèm mã vận đơn + link tra cứu.'); }
+      else if (act === 'xlfill') xlFill(val);
+      else if (act === 'xlxong') xlXong(val);
+      else if (act === 'xlopen') xlOpen(val);
+      else if (act === 'xlclose') { S.xl.open = false; renderXl(); }
       else if (act === 'relearn') { loadLessons(true).then(() => { renderCfgInfo(); }); }
       else if (act === 'adno') fillDecline(S.active, true);
       else if (act === 'godon') { if (S.active) { S.tab = 'don'; S.tabManual[S.active.convId] = true; render(); } }
@@ -2091,21 +2271,23 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     els.hs.style.display = cfg.hsOpen && !panel.classList.contains('min') ? '' : 'none'; if (!cfg.hsOpen) return;
     const A = S.active; if (!A || !A.page) { els.hs.innerHTML = '<div class="hsx">Mở một khách Zalo để xem hồ sơ</div>'; return; }
     const v = profileView(A); const lp = v.lp; const pf = v.pf; const busy = S.hsBusy === A.convId;
-    const row = (lab, val, cls) => `<div class="hr"><span>${lab}</span><span class="${val ? (cls || '') : 'mu'}">${val ? esc(val) : 'chưa có'}</span></div>`;
+    const row = (lab, val, cls) => val ? `<div class="hr"><span>${lab}</span><span class="${cls || ''}">${esc(val)}</span></div>` : ''; // 1.3.4: mục trống thì không hiện
+    const mk = ((SPXD[A.convId] || {}).ma || []); const mkL = (l) => mk.filter((x) => x.loai === l).map((x) => x.ma);
+    const mkHtml = mk.length ? `<div class="hr"><span>🔑 Mã khách</span><span>${[mkL('sdt').map(esc).join(', '), mkL('shopee').concat(mkL('tiktok')).map((m) => 'đơn ' + esc(m)).join(', '), mkL('spx').map((m) => `<a href="${trackUrl(esc(m))}" target="_blank" title="Mở trang tra cứu SPX">${esc(m)}</a>`).join(', ')].filter(Boolean).join(' · ')}</span></div>` : '';
     const buy = lp.orders.filter((o) => !o.doi), fix = lp.orders.filter((o) => o.doi); const tong = buy.reduce((a, o) => a + (o.tien || 0), 0);
     const cross = (A.cross || []).map((x) => `<div class="hcross">🔁 Khách này cũng nhắn <b>Zalo ${esc(x.br)}</b> (${esc(x.name || '')}) – ${x.orders ? 'đã mua ' + x.orders + ' đơn' : 'đã hỏi, chưa thấy đơn'}${x.lastT ? ' · gần nhất ' + esc(dmy(x.lastT)) : ''} <a data-act="opencross" data-val="${esc(x.conv)}">mở</a></div>`).join('');
-    const sec = (t, body) => `<div class="hsec"><div class="ht">${t}</div>${body}</div>`;
+    let secN = 0; const sec = (t, body) => String(body || '').trim() ? `<div class="hsec"><div class="ht">${++secN}. ${t}</div>${body}</div>` : '';
     const html = [
       `<div class="hh"><b>👤 ${esc(A.name || '')}</b><span class="hu">${S.hsStage ? esc(S.hsStage) : busy ? '⏳ đang tóm tắt toàn bộ lịch sử…' : pf.at ? 'cập nhật ' + fmtT(pf.at) + ' ' + dmy(pf.at) : 'chưa tóm tắt'}</span><a data-act="hsrefresh" title="Tóm tắt lại toàn bộ lịch sử (1 lượt AI)">↻</a></div>`,
       cross,
       `<div class="hsrc">Đã đọc ${lp.nMsg} tin${lp.first ? ' từ ' + esc(dmy(lp.first)) : ''}${pf.fullN ? ' · hồ sơ AI làm từ ' + pf.fullN + ' tin' : ''}</div>`,
       (v.dan_rieng || lp.dan.length) ? `<div class="hdan"><b>📦 Khách dặn riêng</b>${v.dan_rieng ? `<div>${esc(v.dan_rieng)}</div>` : ''}${lp.dan.length ? `<details${v.dan_rieng ? '' : ' open'}><summary>Tin gốc (${lp.dan.length})</summary>${lp.dan.map((x) => `<div class="hq">${esc(x.d)} ${x.k ? 'Khách' : 'Shop'}: ${esc(x.text)}</div>`).join('')}</details>` : ''}</div>` : '',
-      sec('1. Nhận diện', row('Khách', lp.first ? `${lp.orders.length || lp.days > 1 ? 'Khách quen' : 'Khách mới'} – nhắn từ ${dmy(lp.first)} (${lp.days} ngày có nhắn)` : '') + row('Xưng hô', v.xung_ho) + row('Tên nhận hàng · SĐT', [lp.ten, lp.phones.join(', ')].filter(Boolean).join(' · ')) + row('Địa chỉ đã dùng', lp.addrs.slice(-2).join(' | ')) + (lp.codes.length ? row('Mã đơn sàn khách gửi', lp.codes.slice(-3).map((c) => c.ma + ' (' + c.d + ')').join(', ')) : '')),
-      sec(`2. Đã mua · ${buy.length} đơn${tong ? ' · khoảng ' + money(tong) : ''}`, buy.length ? buy.slice(-6).map((o) => `<div class="hr"><span>${esc(o.d)} · ${esc(o.kenh)}</span><span>${esc(o.viec.split('\n').join(' + ').slice(0, 120))}${o.qua ? ' · ' + esc(o.qua) : ''}${o.thu ? ' · ' + esc(o.thu.slice(0, 40)) : ''}</span></div>`).join('') : '<div class="mu">Chưa thấy đơn đã chốt trong chat/ghi chú</div>'),
-      sec('3. Số đo &amp; sở thích', row('Cổ tay', v.co_tay, 'ok') + row('Size đang đeo', v.size) + row('Mua cho ai', v.mua_cho_ai) + row('Mệnh / tuổi', v.menh) + row('Tầm giá', v.tam_gia) + row('Đang quan tâm', v.quan_tam)),
-      sec('4. Bảo hành · đổi trả', (fix.length ? fix.map((o) => `<div class="hr"><span>${esc(o.d)}</span><span>${esc(o.viec.split('\n')[0].slice(0, 110))}</span></div>`).join('') : '') + (v.bao_hanh ? `<div class="hpre">${esc(v.bao_hanh)}</div>` : (fix.length ? '' : '<div class="mu">Chưa có</div>'))),
-      sec('5. Việc đang dở', row('Shop đã hứa / khách đang chờ', v.viec_dang_do, 'no')),
-      sec('6. Dòng thời gian (cũ → mới)', v.tl.length ? `<div class="htl">${v.tl.slice(-12).map((x) => `<div class="hev">${esc(x)}</div>`).join('')}</div>` : `<div class="mu">${busy ? 'đang tóm tắt…' : 'chưa tóm tắt – bấm ↻'}</div>`),
+      sec('Nhận diện', row('Khách', lp.first ? `${lp.orders.length || lp.days > 1 ? 'Khách quen' : 'Khách mới'} – nhắn từ ${dmy(lp.first)} (${lp.days} ngày có nhắn)` : '') + row('Xưng hô', v.xung_ho) + row('Tên nhận hàng · SĐT', [lp.ten, lp.phones.join(', ')].filter(Boolean).join(' · ')) + row('Địa chỉ đã dùng', lp.addrs.slice(-2).join(' | ')) + mkHtml + (lp.codes.length && !mk.length ? row('Mã đơn sàn khách gửi', lp.codes.slice(-3).map((c) => c.ma + ' (' + c.d + ')').join(', ')) : '')),
+      sec(`Đã mua · ${buy.length} đơn${tong ? ' · khoảng ' + money(tong) : ''}`, buy.length ? buy.slice(-6).map((o) => `<div class="hr"><span>${esc(o.d)} · ${esc(o.kenh)}</span><span>${esc(o.viec.split('\n').join(' + ').slice(0, 120))}${o.qua ? ' · ' + esc(o.qua) : ''}${o.thu ? ' · ' + esc(o.thu.slice(0, 40)) : ''}</span></div>`).join('') : ''),
+      sec('Số đo &amp; sở thích', row('Cổ tay', v.co_tay, 'ok') + row('Size đang đeo', v.size) + row('Mua cho ai', v.mua_cho_ai) + row('Mệnh / tuổi', v.menh) + row('Tầm giá', v.tam_gia) + row('Đang quan tâm', v.quan_tam)),
+      sec('Bảo hành · đổi trả', (fix.length ? fix.map((o) => `<div class="hr"><span>${esc(o.d)}</span><span>${esc(o.viec.split('\n')[0].slice(0, 110))}</span></div>`).join('') : '') + (v.bao_hanh ? `<div class="hpre">${esc(v.bao_hanh)}</div>` : '')),
+      sec('Việc đang dở', row('Shop đã hứa / khách đang chờ', v.viec_dang_do, 'no')),
+      sec('Dòng thời gian (cũ → mới)', v.tl.length ? `<div class="htl">${v.tl.slice(-12).map((x) => `<div class="hev">${esc(x)}</div>`).join('')}</div>` : (busy ? '<div class="mu">đang tóm tắt…</div>' : '')),
       v.luu_y ? `<div class="hwarn">⚠ ${esc(v.luu_y)}</div>` : '',
     ].join('');
     if (els.hs.dataset.h !== html) { els.hs.dataset.h = html; els.hs.innerHTML = html; }
@@ -2117,6 +2299,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     const n = S.waiting.length; const late = S.waiting.some((w) => w.min >= cfg.waitMin);
     els.wb.className = 'wb' + (n ? ' on' : '') + (late ? ' red' : ''); els.wb.textContent = n ? `⏳ ${n} khách chờ` : '';
     if (els.hen) { const hd = henDue(); els.hen.className = 'wb hen' + (hd.length ? ' on' : ''); els.hen.textContent = hd.length ? `⏰ ${hd.length} khách hẹn chưa gửi` : ''; els.hen.title = hd.map((p) => `${p.name || ''}: ${p.hen.viec}${p.hen.luc ? ' (' + p.hen.luc + ')' : ''}`).join('\n') + (hd.length ? '\nBấm để mở khách đầu tiên và điền sẵn câu nhắc' : ''); }
+    if (els.xl) { const xn = xlCon().length; els.xl.className = 'wb xl' + (xn ? ' on' : ''); els.xl.textContent = xn ? `🚚 ${xn} đơn` : ''; els.xl.title = xn ? `${xn} đơn SPX cần xử lý – bấm để xem` : ''; }
     els.aib.className = 'aib' + (S.busy ? ' on' : '');
     const typing = Date.now() - S.typingAt < 30000;
     panel.className = (cfg.minimized ? 'min ' : '') + (cfg.adv ? '' : 'gon ') + (S.tab === 'don' ? 'ondon ' : '') + (cfg.blink && !typing ? (aiBusyHere() ? 's-ai' : late ? 's-late' : n ? 's-wait' : '') : (aiBusyHere() ? 's-ai still' : late ? 's-late still' : n ? 's-wait still' : ''));
@@ -2162,8 +2345,9 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   }
   function renderNav() {
     const cur = S.active && S.active.convId; const w = S.waiting.find((x) => x.convId !== cur);
-    els.next.className = 'nx' + (w ? '' : ' none');
-    els.next.innerHTML = w ? `<span>Khách chờ tiếp ▸</span><small>${esc(w.name)} · ${w.min}p · ${w.short}</small>` : `<span>✓ Không có khách chờ</span><small>${S.waiting.length ? '' : 'đang theo dõi 2 Zalo'}</small>`;
+    const thl = S.waiting.some((x) => x.spx === 'thuhoiloi' && x.convId !== cur);
+    els.next.className = 'nx' + (w ? '' : ' none') + (thl ? ' xlnhay' : '');
+    els.next.innerHTML = w ? `<span>Khách chờ tiếp ▸</span><small>${w.spx === 'thuhoiloi' ? '🔴 SPX chưa lấy được hàng · ' : w.spx ? '🚚 ' : ''}${esc(w.name)}${w.spx ? '' : ' · ' + w.min + 'p'} · ${w.short}</small>` : `<span>✓ Không có khách chờ</span><small>${S.waiting.length ? '' : 'đang theo dõi 2 Zalo'}</small>`;
     els.prev.disabled = !S.hist.length;
   }
   function renderTabs() { panel.classList.toggle('ondon', S.tab === 'don'); els.tabGoi.classList.toggle('on', S.tab === 'goi'); els.tabDon.classList.toggle('on', S.tab === 'don'); els.paneGoi.style.display = S.tab === 'goi' ? '' : 'none'; els.paneDon.style.display = S.tab === 'don' ? '' : 'none'; }
@@ -2181,6 +2365,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     else if (sg) els.zst.className = 'zst ok', els.zst.innerHTML = `✓ ĐÃ SOẠN lúc ${fmtT(sg.at)} · ${sg.sec}s<span class="h">Alt+1/2/3 đổi câu · Enter gửi</span>`;
     else if (S.err) els.zst.className = 'zst err', els.zst.textContent = '⚠ ' + S.err.slice(0, 120);
     else els.zst.className = 'zst', els.zst.textContent = (S.active.msgs && S.active.msgs.length && !S.active.msgs[S.active.msgs.length - 1].k) ? 'Shop đang là người nhắn cuối – khách nhắn tiếp bot sẽ soạn · ↻ để soạn ngay' : 'Chưa có câu gợi ý – bấm ↻ Soạn lại nếu cần';
+    if (S.active && sg && !busy) xlInject(S.active, sg);
     renderLines(busy, sg);
     const A = S.active; const z = [];
     if (A && A.page && !busy) {
@@ -2268,9 +2453,11 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   setInterval(() => { try { watchActive(); } catch (e) { } }, 1200);
   setInterval(() => { if (S.busy) renderZone(); renderHead(); }, 1000);
   setInterval(() => { refreshWaiting(); }, 15000); setTimeout(refreshWaiting, 3000);
+  setTimeout(() => xlLoad(true), rnd(6000, 10000)); setInterval(() => xlLoad(false), 30000);
+  setTimeout(() => { mkTick(); setInterval(mkTick, rnd(4, 7) * 1000); }, rnd(15000, 25000));
   setInterval(() => loadKB(false), 5 * 60000);
   if (cfg.scrape) setTimeout(scrapeLoop, rnd(15000, 30000));
   log(`${TITLE} đã chạy`, 'ok', false);
   // Cửa sổ kiểm thử nội bộ (không ảnh hưởng người dùng)
-  window.TDGP = { S, cfg, CK, ckStart, moneyIn, staffBlockNote, attachVideo, fillDecline, giaWeb, vidHint, useDoiDx, compareSent, rememberDraft, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg, openLarkBox, setHen, henDue, dueOf, openHen, checkHenDone, renderHead, render };
+  window.TDGP = { S, cfg, CK, SPXD, MK, mkTick, mkCodes, mkFlush, xlLoad, xlTim, renderXl, renderNav, renderHs, spxLoad, xlInject, ckStart, moneyIn, staffBlockNote, attachVideo, fillDecline, giaWeb, vidHint, useDoiDx, compareSent, rememberDraft, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg, openLarkBox, setHen, henDue, dueOf, openHen, checkHenDone, renderHead, render };
 })();

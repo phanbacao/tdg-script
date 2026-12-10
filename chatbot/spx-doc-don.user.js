@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SPX doc don
 // @namespace    tdg
-// @version      1.0
+// @version      1.0.1
 // @description  Đọc danh sách đơn trên trang quản lý SPX (spx.vn/spx-admin) 15–20 phút/lần, gửi về Apps Script của bot TDG-pancake để ghi mã vận đơn, phí ship, trạng thái.
 // @match        https://spx.vn/spx-admin/*
 // @run-at       document-idle
@@ -12,7 +12,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0';
+  var VER = '1.0.1';
   var TU = 1796058000; // 01/12/2026 00:00 giờ VN (giây)
   var KEY = 'tdg_spx_hook';
   function hook() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
@@ -38,7 +38,8 @@
   }
   function gon(it) {
     var o = it.order_info || {}, s = it.sender_info || {}, d = it.deliver_info || {}, f = it.fulfillment_info || {};
-    var hold = f.delivery_on_hold_reason || f.on_hold_reason || '';
+    var hold = f.delivery_on_hold_reason || f.on_hold_reason || ''; // 1.0.1: lấy thêm mọi lý do lấy hàng/giao hàng thất bại
+    Object.keys(f).forEach(function (k) { if (!hold && /hold_reason|fail_reason/i.test(k) && f[k] && f[k] !== '0') hold = f[k]; });
     return {
       tn: o.spx_tn, sn: o.order_sn, ctime: (o.ctime || 0) * 1000, mtime: (o.mtime || 0) * 1000,
       grp: o.tracking_code_group, grpName: o.tracking_code_group_name || '', sub: o.tracking_code_subgroup_name || '', code: o.tracking_code || '',
@@ -47,6 +48,24 @@
       sName: s.sender_name || '', sPhone: s.sender_phone || '', sAddr: [s.sender_detail_address, s.sender_district, s.sender_state].filter(Boolean).join(', '),
       dName: d.deliver_name || '', dPhone: d.deliver_phone || '', dAddr: [d.deliver_detail_address, d.deliver_district, d.deliver_state].filter(Boolean).join(', ')
     };
+  }
+  // 1.0.1: đơn đang có vấn đề (giao/lấy hàng không thành công, đang hoàn) → đọc trang chi tiết lấy đúng câu chữ SPX ghi
+  var LD_KEY = 'tdg_spx_lydo';
+  function ldMem() { try { return JSON.parse(localStorage.getItem(LD_KEY) || '{}'); } catch (e) { return {}; } }
+  function coVanDe(o) { var n = (o.grpName + ' ' + o.sub).toLowerCase(); if (o.grp === 3 || o.grp === 6 || /delivered|cancel/.test(n)) return false; return !!o.hold || /fail|return|rts|hold/.test(n); }
+  function lyDo(o) {
+    var mem = ldMem(); var key = o.sn + '|' + o.mtime;
+    if (mem[key]) { o.lyDo = mem[key].t; o.lyDoLuc = mem[key].at; return Promise.resolve(); }
+    return fetch('/shipment/order/logistic/order/get_order_info?order_sn=' + encodeURIComponent(o.sn) + '&language_code=vi', { credentials: 'include' }).then(function (r) { return r.json(); }).then(function (j) {
+      var rs = (((j || {}).data || {}).sls_tracking_info || {}).records || [];
+      rs = rs.slice().sort(function (a, b) { return (b.actual_time || 0) - (a.actual_time || 0); });
+      var hit = rs.filter(function (x) { var t = [x.reason_desc, x.seller_description, x.description].join(' '); if (/thành công/i.test(t) && !/không thành công/i.test(t)) return false; return /không thành công|thất bại|hoàn|từ chối|hẹn lại|không liên lạc|sai địa chỉ|lấy hàng/i.test(t); })[0] || rs[0];
+      if (!hit) return;
+      o.lyDo = String(hit.seller_description || hit.description || hit.reason_desc || '').trim(); o.lyDoLuc = (hit.actual_time || 0) * 1000;
+      if (hit.reason_desc && o.lyDo.toLowerCase().indexOf(String(hit.reason_desc).toLowerCase()) < 0) o.lyDo += ' (' + hit.reason_desc + ')';
+      mem[key] = { t: o.lyDo, at: o.lyDoLuc }; var ks = Object.keys(mem); if (ks.length > 300) ks.slice(0, ks.length - 300).forEach(function (k) { delete mem[k]; });
+      try { localStorage.setItem(LD_KEY, JSON.stringify(mem)); } catch (e) { }
+    }).catch(function () { });
   }
   var dangChay = false, loiLienTiep = 0;
   function chay() {
@@ -59,7 +78,7 @@
         if (ds.length === 50 && off < 1000) return doc(off + 50);
       });
     };
-    doc(0).then(function () { return gui({ orders: all }); }).then(function (r) {
+    doc(0).then(function () { var vd = all.filter(coVanDe); return vd.reduce(function (p, o) { return p.then(function () { return lyDo(o); }); }, Promise.resolve()); }).then(function () { return gui({ orders: all }); }).then(function (r) {
       loiLienTiep = 0; setBadge(all.length + ' đơn · gửi ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + (r && r.ok === false ? ' · Apps Script lỗi' : ''), r && r.ok === false);
     }).catch(function (e) {
       loiLienTiep++; setBadge('lỗi: ' + e.message, true);
