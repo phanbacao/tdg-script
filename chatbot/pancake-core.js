@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.3.4
+// @version      1.3.5
 // @whatsnew    Gửi Lark: chọn người cần tag (mặc định Mỹ Ty), xem trước hiện đúng dòng tag
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.3.4';
+  const VERSION = '1.3.5';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -668,7 +668,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   const SPXD = {};
   const SHOP_KHO_PHONE = '0903658237'; // SĐT kho Shop trên tem SPX
   const trackUrl = (tn) => 'https://spx.vn/track?' + tn;
-  const XL_TEN = { hoan: '↩ Đang hoàn về Shop', giaolai: '⚠ Giao không thành công', thuhoiloi: '🔴 Thu hồi: SPX chưa lấy được hàng' };
+  const XL_TEN = { hoan: '↩ Đang hoàn về Shop', giaolai: '⚠ Giao không thành công', thuhoiloi: '🔴 Thu hồi: SPX chưa lấy được hàng', ship: '📲 Chưa gửi được số shipper' };
   const XL_CAU = { giaolai: 'Dạ có ai liên hệ bạn giao hàng chưa', thuhoiloi: 'Dạ có ai liên hệ bạn để lấy hàng chưa ạ' };
   async function hookJson(obj) { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) }); return r.json(); }
   function spxPhones(A) { const d = donOf(A) || {}; const i = A.info || {}; return [...new Set([A.sysPhone, i.sdt, d.sdt, ...phonesIn((A.notes || []).map((n) => n.msg).join('\n'))].filter(Boolean).map((p) => String(p).replace(/\D/g, '').slice(-9)).filter((p) => p.length === 9))]; }
@@ -687,14 +687,14 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     return c.don.slice(0, 4).map((x) => `- ${x.chieu === 'thu hồi' ? 'Đơn THU HỒI (khách gửi hàng về Shop)' : x.chieu === 'grab' ? 'Đơn gửi Grab' : 'Đơn GỬI ĐI'} tạo ${new Date(x.ngay).toLocaleDateString('vi-VN')}${x.tn ? ' · mã vận đơn ' + x.tn + ' · tra cứu: ' + trackUrl(x.tn) : ''} · trạng thái: ${x.st}`).join('\n');
   }
   function xlOf(convId) { return (S.xl.list || []).filter((x) => x.conv === convId && !S.xl.xong[x.tn]); }
-  function xlCau(x) { return XL_CAU[x.loai] ? XL_CAU[x.loai] + '\n' + trackUrl(x.tn) : ''; }
+  function xlCau(x) { if (x.loai === 'ship') return soShip(x.ship) ? shipCau(soShip(x.ship)) : ''; return XL_CAU[x.loai] ? XL_CAU[x.loai] + '\n' + trackUrl(x.tn) : ''; }
   function spxLine(A) {
     const c = SPXD[A && A.convId]; const xs = xlOf(A && A.convId);
     const xlTn = new Set(xs.map((x) => x.tn));
     const don = (c && c.don ? c.don : []).filter((x) => !xlTn.has(x.tn)).slice(0, 3).map((x) => x.tn
       ? `<a class="ckline ${x.chieu === 'thu hồi' ? 'cho' : 'ok'} spx" href="${trackUrl(esc(x.tn))}" target="_blank" title="Mở trang tra cứu SPX">${x.chieu === 'thu hồi' ? '↩ Thu hồi' : '🚚 Gửi đi'}: ${esc(x.tn)} · ${esc(x.st)}${x.stLuc ? ' ' + fmtT(x.stLuc) + ' ' + new Date(x.stLuc).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : ''}</a>`
       : `<div class="ckline cho spx">🛵 Đơn gửi Grab ${new Date(x.ngay).toLocaleDateString('vi-VN')}</div>`).join('');
-    const loi = xs.map((x) => `<div class="ckline err spx xlx"><b>${XL_TEN[x.loai] || '⚠ Đơn cần xử lý'}</b> · <a href="${trackUrl(esc(x.tn))}" target="_blank" title="Bấm kiểm tra trên trang SPX trước khi nhắn khách">${esc(x.tn)} ↗</a>${x.lyDo ? '<br>' + esc(x.lyDo) : ''}${XL_CAU[x.loai] ? `<br><button class="p gonly2" data-act="xlfill" data-val="${esc(x.tn)}" title="Đưa câu vào ô chat để bạn xem lại rồi gửi">✍ Điền câu nhắn khách</button>` : ''}<button class="gonly2" data-act="xlxong" data-val="${esc(x.tn)}" title="Đã xử lý xong – ẩn đơn này">✓ Đã xử lý</button></div>`).join('');
+    const loi = xs.map((x) => `<div class="ckline err spx xlx"><b>${XL_TEN[x.loai] || '⚠ Đơn cần xử lý'}</b> · <a href="${trackUrl(esc(x.tn))}" target="_blank" title="Bấm kiểm tra trên trang SPX trước khi nhắn khách">${esc(x.tn)} ↗</a>${x.lyDo ? '<br>' + esc(x.lyDo) : ''}${xlCau(x) ? `<br><button class="p gonly2" data-act="xlfill" data-val="${esc(x.tn)}" title="Đưa câu vào ô chat để bạn xem lại rồi gửi">✍ Điền câu nhắn khách</button>` : ''}<button class="gonly2" data-act="xlxong" data-val="${esc(x.tn)}" title="Đã xử lý xong – ẩn đơn này">✓ Đã xử lý</button></div>`).join('');
     return loi + don;
   }
   // ---------- ĐƠN CẦN XỬ LÝ (ô 🚚 trên thanh đầu) ----------
@@ -752,9 +752,9 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   }
   // Câu nhắn khách soạn sẵn ở phương án 1 khi mở đúng khách có đơn giao lỗi / thu hồi lỗi
   function xlInject(A, sg) {
-    if (!A || !sg || !sg.opts) return; const x = xlOf(A.convId).find((y) => XL_CAU[y.loai]); if (!x) return;
+    if (!A || !sg || !sg.opts) return; const sc = S.shipCho[A.convId]; const x = sc ? { tn: sc.tn, ship: '', loai: 'ship', _t: sc.text } : xlOf(A.convId).find((y) => xlCau(y)); if (!x) return;
     sg.xlDone = sg.xlDone || {}; if (sg.xlDone[x.tn]) return; sg.xlDone[x.tn] = 1;
-    const t = xlCau(x); if (sg.opts.some((o) => o.text === t)) return;
+    const t = x._t || xlCau(x); if (!t || sg.opts.some((o) => o.text === t)) return;
     sg.opts = [{ text: t, kieu: 'Báo SPX', sent: false }].concat(sg.opts).slice(0, 3); sg.orig = sg.opts.map((o) => o.text);
   }
 
@@ -813,6 +813,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     d.notes.forEach((n) => mkPush(q.id, short, mkCodes(n.msg), 'ô Thông tin', n.at));
     (d.sysPhones || []).forEach((p) => mkPush(q.id, short, [{ loai: 'sdt', ma: p }], 'kết bạn Zalo', ''));
     MK.conv[q.id] = q.upd; MK.n++;
+    try { await bgNote(q, d); } catch (e) { log('Ghi ô Thông tin ngầm lỗi: ' + e.message, 'warn', false); }
   }
   async function mkTick() {
     if (mkBusy || !cfg.hook) return; mkBusy = true;
@@ -859,6 +860,81 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const ks = Object.keys(MKI); if (ks.length > 3000) ks.slice(0, ks.length - 3000).forEach((k) => delete MKI[k]);
     try { localStorage.setItem(MKI_KEY, JSON.stringify(MKI)); } catch (e) { }
     if (rows.length) { const j = await hookJson({ action: 'makhach', rows }).catch(() => null); if (j && j.ok) { log(`Đọc được ${rows.length} mã trong ảnh của khách`, 'ok', false); spxLoad(A, true); } }
+  }
+
+  // ---------- 1.3.5: GHI Ô THÔNG TIN NGẦM khi nhân viên gửi khung đơn trong chat (không cần mở khách) ----------
+  const BGN_KEY = 'tdgp_bgnote_v1'; let BGN = {}; try { BGN = JSON.parse(localStorage.getItem(BGN_KEY) || '{}'); } catch (e) { BGN = {}; }
+  const normBlock = (t) => norm(String(t || '').split('\n').filter((l) => !/^\s*(zalo|sđt|sdt)\s*(smh|thhx)\s*$/i.test(l)).join('\n')).replace(/[.,;:]+/g, '');
+  async function bgNote(q, d) {
+    if (!cfg.autoNote || !q.cust || notCust[q.id]) return;
+    const short = PAGES[q.pid].short; const cut = Date.now() - 2 * 864e5;
+    const blk = d.msgs.filter((m) => !m.k && m.text && isOrderBlock(m.text) && (Date.parse(m.t + 'Z') || 0) >= cut).pop(); if (!blk) return;
+    if (BGN[blk.id]) return; // khung đơn này đã xử lý
+    const mt = Date.parse(blk.t + 'Z') || 0;
+    const txt0 = String(blk.text).replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').trim();
+    const coTieuDe = /^(zalo|sđt|sdt)\s*(smh|thhx)\b|^\d{6}[A-Z0-9]{8}\b|^5\d{17}\b/i.test(txt0.split('\n')[0].trim());
+    const txt = coTieuDe ? txt0 : `ZALO ${short}\n${txt0}`;
+    const nb = normBlock(txt0);
+    const trung = (d.notes || []).some((n) => normBlock(n.msg).includes(nb) || nb.includes(normBlock(n.msg)) && normBlock(n.msg).length > 40);
+    const sauDo = (d.notes || []).some((n) => noteT(n) > mt + 60000 && isOrderBlock(n.msg));
+    BGN[blk.id] = Date.now(); const ks = Object.keys(BGN); if (ks.length > 1500) ks.sort((a, b) => BGN[a] - BGN[b]).slice(0, ks.length - 1500).forEach((k) => delete BGN[k]);
+    try { localStorage.setItem(BGN_KEY, JSON.stringify(BGN)); } catch (e) { }
+    if (trung || sauDo) return; // ô Thông tin đã có (nhân viên ghi trước) → không ghi trùng
+    const url = `/api/v1/pages/${q.pid}/customers/${encodeURIComponent(q.cust)}/notes`;
+    const body = { message: txt, conversation_id: q.id, images: '[]', links: '[]' };
+    let r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => null);
+    if (!r || !r.success) { const fd = new FormData(); Object.entries(body).forEach(([k, v]) => fd.append(k, v)); r = await fetch(url, { method: 'POST', credentials: 'include', body: fd }).then((x) => x.json()).catch(() => null); }
+    // kiểm tra lại đã có trong ô Thông tin
+    let ok = false; try { const d2 = await fetchMsgs(q.pid, q.id, q.cust, 1); ok = (d2.notes || []).some((n) => normBlock(n.msg) === normBlock(txt)); } catch (e) { }
+    const mem = noteMem[q.id] || (noteMem[q.id] = { order: '', at: 0 }); if (ok) { mem.staffBlock = blk.id; mem.src = 'staff'; mem.lastText = txt; mem.order = hash(norm(txt)); mem.at = Date.now(); saveNoteMem(); }
+    log(ok ? `Đã ghi ô Thông tin ngầm cho khách ${q.id.slice(-6)} (khung đơn nhân viên gửi lúc ${fmtT(mt)})` : `KHÔNG ghi được ô Thông tin ngầm cho khách ${q.id.slice(-6)} – mở khách để bot ghi lại`, ok ? 'ok' : 'warn', { conv: q.id, text: txt });
+  }
+
+  // ---------- 1.3.5: TỰ GỬI SỐ SHIPPER khi SPX báo "Đơn hàng chuẩn bị giao tới người mua" ----------
+  const SHIP_KEY = 'tdgp_ship_v1'; let SHIP = {}; try { SHIP = JSON.parse(localStorage.getItem(SHIP_KEY) || '{}'); } catch (e) { SHIP = {}; }
+  const shipSave = () => { try { const ks = Object.keys(SHIP); if (ks.length > 800) ks.sort((a, b) => SHIP[a] - SHIP[b]).slice(0, ks.length - 800).forEach((k) => delete SHIP[k]); localStorage.setItem(SHIP_KEY, JSON.stringify(SHIP)); } catch (e) { } };
+  S.shipCho = {}; // khách đang có tin chưa trả lời → câu số shipper nằm sẵn ở phương án 1
+  const soShip = (p) => { const d = String(p || '').replace(/\D/g, '').replace(/^84/, ''); const s = d.startsWith('0') ? d : '0' + d; return /^0\d{9}$/.test(s) ? s : ''; };
+  const shipCau = (p) => `Dạ đơn của mình có thể sắp được giao trong hôm nay (hoặc ngày mai) ạ.\nSố shipper đây ạ ${p}\nNhờ bạn chú ý đt giúp Shop nhé. Cảm ơn bạn`;
+  let shipBusy = false, shipAt = 0;
+  async function timKhach(x) { // dùng chung cách tìm của ô Đơn cần xử lý: mã vận đơn → mã đơn sàn → SĐT, đúng 1 hội thoại mới nhận
+    if (x.conv) return x.conv; const t = S.xl.tim[x.tn]; if (t && t.conv) return t.conv;
+    if (t && Date.now() - t.at < 30 * 60e3) return ''; await xlTim(x); return x.conv || ((S.xl.tim[x.tn] || {}).conv) || '';
+  }
+  async function shipTick() {
+    if (shipBusy || !cfg.hook) return; const h = new Date().getHours(); if (h < 7 || h >= 20) return;
+    if (Date.now() - shipAt < rnd(60, 100) * 1000) return; shipBusy = true; shipAt = Date.now();
+    try {
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'shipper=1&t=' + Date.now())).json();
+      if (!j || !j.ok) throw new Error((j && j.error) || 'Apps Script lỗi');
+      for (const x of j.ds || []) {
+        const p = soShip(x.ship); const key = x.tn + '|' + p;
+        if (!p) { if (!SHIP[x.tn + '|?']) { SHIP[x.tn + '|?'] = 1; shipSave(); hookJson({ action: 'shipkt', tn: x.tn, ship: x.ship, lyDo: 'số shipper SPX không đúng dạng (' + x.ship + ')' }).catch(() => { }); } continue; }
+        if (SHIP[key]) { if (SHIP[key] > 1) hookJson({ action: 'shipxong', tn: x.tn, ship: p }).catch(() => { }); continue; }
+        const conv = await timKhach(x);
+        if (!conv) { SHIP[key] = 1; shipSave(); hookJson({ action: 'shipkt', tn: x.tn, ship: p, lyDo: 'không tìm được đúng 1 khách trên Pancake' }).catch(() => { }); log(`Đơn ${x.tn}: chưa gửi số shipper – không tìm được đúng 1 khách trên Pancake (đã đưa vào ô 🚚)`, 'warn', false); continue; }
+        const m = String(conv).match(/^pzl_u_(\d+)_/); const pid = m && Object.keys(PAGES).find((k) => k.endsWith(m[1])); if (!pid) continue;
+        // khách đang có tin chưa ai trả lời → không tự gửi (gửi xong Pancake sẽ thành "đã xem" → dễ sót câu hỏi)
+        let d; try { const cs = await api(`/api/v1/pages/${pid}/conversations/search?q=${encodeURIComponent(x.tn)}`); const c0 = ((cs && (cs.conversations || cs.data)) || []).find((c) => c.id === conv); const cust = (c0 && c0.customers && c0.customers[0] && c0.customers[0].id) || x.cust || ''; d = await fetchMsgs(pid, conv, cust || custOfConv(conv), 1); d.cust = cust; } catch (e) { log('Đọc hội thoại để gửi số shipper lỗi: ' + e.message, 'warn', false); continue; }
+        const last = d.msgs[d.msgs.length - 1];
+        if (last && last.k === 1) { S.shipCho[conv] = { tn: x.tn, text: shipCau(p) }; log(`Đơn ${x.tn}: khách đang có tin chưa trả lời → không tự gửi số shipper, câu đã nằm sẵn ở phương án 1 khi mở khách`, '', false); continue; }
+        if (d.msgs.some((mm) => !mm.k && mm.text && mm.text.includes(p))) { SHIP[key] = 2; shipSave(); hookJson({ action: 'shipxong', tn: x.tn, ship: p }).catch(() => { }); continue; } // Shop đã gửi số này rồi
+        const text = shipCau(p); let ok = false, loi = '';
+        for (let lan = 1; lan <= 2 && !ok; lan++) {
+          try {
+            const r = await fetch(`/api/v1/pages/${pid}/conversations/${conv}/messages`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reply_inbox', message: text }) });
+            const rj = await r.json().catch(() => null); if (!r.ok || !rj || rj.success === false) throw new Error((rj && (rj.message || rj.e_code)) || 'HTTP ' + r.status);
+            await sleep(2500); const d2 = await fetchMsgs(pid, conv, d.cust || custOfConv(conv), 1); ok = d2.msgs.some((mm) => !mm.k && norm(mm.text) === norm(text));
+            if (!ok) loi = 'Pancake báo gửi nhưng không thấy tin trong hội thoại';
+          } catch (e) { loi = e.message; await sleep(3000); }
+        }
+        SHIP[key] = ok ? 2 : 1; shipSave(); delete S.shipCho[conv];
+        if (ok) { hookJson({ action: 'shipxong', tn: x.tn, ship: p }).catch(() => { }); log(`Đã tự gửi số shipper ${p} cho khách đơn ${x.tn}`, 'ok', { conv, text }); }
+        else { hookJson({ action: 'shiploi', tn: x.tn, ship: p, loi }).catch(() => { }); log(`Gửi số shipper đơn ${x.tn} LỖI: ${loi} – nhân viên gửi tay giúp`, 'err', { conv, text }); }
+        await sleep(rnd(1500, 3500));
+      }
+    } catch (e) { log('Kiểm tra số shipper lỗi: ' + e.message, 'warn', false); }
+    finally { shipBusy = false; }
   }
   const CK = {};
   function moneyIn(t) {
@@ -1019,7 +1095,6 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const L = [d.ma ? `${d.ma} ${page.short.toLowerCase()}${san ? ' ' + san : ''}` : `ZALO ${page.short}`, d.ten || '⚠ THIẾU TÊN', d.sdt || '⚠ THIẾU SĐT', d.dc || '⚠ THIẾU ĐỊA CHỈ', d.viec || '⚠ THIẾU SẢN PHẨM'];
     if (d.qua) L.push(/^(tặng|gửi tặng|kèm)/i.test(d.qua) ? d.qua : 'Tặng ' + d.qua);
     if (d.thu) L.push(d.thu);
-    const dong = A ? danOf(A) : ''; if (dong) L.push('Đóng gói: ' + dong);
     return L.join('\n');
   }
   function donOf(A) { const sg = S.sg[A.convId]; if (sg && sg.don) return sg.don; const i = A.info || {}; return { ten: i.ten || '', sdt: i.sdt || '', dc: i.dc || '', ma: i.ma || '', viec: i.viec || '', qua: i.qua || '', thu: i.thu || '' }; }
@@ -1091,6 +1166,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const mem = noteMem[convId] || (noteMem[convId] = { order: '', at: 0 });
     const cur = (mem.noteId && (A.notes || []).find((n) => String(n.id) === String(mem.noteId))) || orderNoteOf(A);
     if (!cur && !isChot(sg.don)) return;
+    if (cur && Date.now() - noteT(cur) > 864e5) return; // 1.3.5: không sửa lại ghi chú đã ghi hơn 1 ngày
     const newF = F_KEYS.reduce((o, k) => { o[k] = sg.don[k] || ''; return o; }, {});
     const botText = noteTextOf(sg.don, A);
     let txt;
@@ -2454,10 +2530,11 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   setInterval(() => { if (S.busy) renderZone(); renderHead(); }, 1000);
   setInterval(() => { refreshWaiting(); }, 15000); setTimeout(refreshWaiting, 3000);
   setTimeout(() => xlLoad(true), rnd(6000, 10000)); setInterval(() => xlLoad(false), 30000);
+  setTimeout(() => { shipTick(); setInterval(shipTick, 20000); }, rnd(20000, 30000));
   setTimeout(() => { mkTick(); setInterval(mkTick, rnd(4, 7) * 1000); }, rnd(15000, 25000));
   setInterval(() => loadKB(false), 5 * 60000);
   if (cfg.scrape) setTimeout(scrapeLoop, rnd(15000, 30000));
   log(`${TITLE} đã chạy`, 'ok', false);
   // Cửa sổ kiểm thử nội bộ (không ảnh hưởng người dùng)
-  window.TDGP = { S, cfg, CK, SPXD, MK, mkTick, mkCodes, mkFlush, xlLoad, xlTim, renderXl, renderNav, renderHs, spxLoad, xlInject, ckStart, moneyIn, staffBlockNote, attachVideo, fillDecline, giaWeb, vidHint, useDoiDx, compareSent, rememberDraft, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg, openLarkBox, setHen, henDue, dueOf, openHen, checkHenDone, renderHead, render };
+  window.TDGP = { S, cfg, CK, SPXD, MK, shipTick, bgNote, soShip, shipCau, mkTick, mkCodes, mkFlush, xlLoad, xlTim, renderXl, renderNav, renderHs, spxLoad, xlInject, ckStart, moneyIn, staffBlockNote, attachVideo, fillDecline, giaWeb, vidHint, useDoiDx, compareSent, rememberDraft, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg, openLarkBox, setHen, henDue, dueOf, openHen, checkHenDone, renderHead, render };
 })();

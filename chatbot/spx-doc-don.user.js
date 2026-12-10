@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SPX doc don
 // @namespace    tdg
-// @version      1.0.1
+// @version      1.0.2
 // @description  Đọc danh sách đơn trên trang quản lý SPX (spx.vn/spx-admin) 15–20 phút/lần, gửi về Apps Script của bot TDG-pancake để ghi mã vận đơn, phí ship, trạng thái.
 // @match        https://spx.vn/spx-admin/*
 // @run-at       document-idle
@@ -12,7 +12,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.1';
+  var VER = '1.0.2';
   var TU = 1796058000; // 01/12/2026 00:00 giờ VN (giây)
   var KEY = 'tdg_spx_hook';
   function hook() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
@@ -50,20 +50,27 @@
     };
   }
   // 1.0.1: đơn đang có vấn đề (giao/lấy hàng không thành công, đang hoàn) → đọc trang chi tiết lấy đúng câu chữ SPX ghi
-  var LD_KEY = 'tdg_spx_lydo';
+  var LD_KEY = 'tdg_spx_lydo2';
   function ldMem() { try { return JSON.parse(localStorage.getItem(LD_KEY) || '{}'); } catch (e) { return {}; } }
+  // 1.0.2: đơn gửi đi đang "chuẩn bị giao tới người mua" (F600) → đọc số tài xế để bot nhắn khách
+  function laShop(p) { return String(p || '').replace(/\D/g, '').slice(-9) === '903658237'; }
+  function dangDiGiao(o) { var n = (o.grpName + ' ' + o.sub).toLowerCase(); if (o.grp === 3 || o.grp === 6 || /delivered|cancel|return/.test(n)) return false; return laShop(o.sPhone) && (o.code === 'F600' || /out for delivery/.test(n)); }
   function coVanDe(o) { var n = (o.grpName + ' ' + o.sub).toLowerCase(); if (o.grp === 3 || o.grp === 6 || /delivered|cancel/.test(n)) return false; return !!o.hold || /fail|return|rts|hold/.test(n); }
   function lyDo(o) {
     var mem = ldMem(); var key = o.sn + '|' + o.mtime;
-    if (mem[key]) { o.lyDo = mem[key].t; o.lyDoLuc = mem[key].at; return Promise.resolve(); }
+    if (mem[key]) { o.lyDo = mem[key].t; o.lyDoLuc = mem[key].at; if (mem[key].ship) o.ship = mem[key].ship; return Promise.resolve(); }
     return fetch('/shipment/order/logistic/order/get_order_info?order_sn=' + encodeURIComponent(o.sn) + '&language_code=vi', { credentials: 'include' }).then(function (r) { return r.json(); }).then(function (j) {
-      var rs = (((j || {}).data || {}).sls_tracking_info || {}).records || [];
+      var dd = (j || {}).data || {}; var rs = (dd.sls_tracking_info || {}).records || [];
+      var dp = ''; (function tim(x) { if (!x || typeof x !== 'object' || dp) return; Object.keys(x).forEach(function (k) { if (dp) return; if (/driver_phone/i.test(k) && x[k]) dp = String(x[k]); else if (typeof x[k] === 'object') tim(x[k]); }); })(dd);
       rs = rs.slice().sort(function (a, b) { return (b.actual_time || 0) - (a.actual_time || 0); });
       var hit = rs.filter(function (x) { var t = [x.reason_desc, x.seller_description, x.description].join(' '); if (/thành công/i.test(t) && !/không thành công/i.test(t)) return false; return /không thành công|thất bại|hoàn|từ chối|hẹn lại|không liên lạc|sai địa chỉ|lấy hàng/i.test(t); })[0] || rs[0];
+      var moi = rs.slice().sort(function (a, b) { return (b.actual_time || 0) - (a.actual_time || 0); })[0] || {};
+      if (dangDiGiao(o) && dp && (moi.tracking_code === 'F600' || /out for delivery/i.test(moi.milestone_name || ''))) o.ship = dp;
+      if (!coVanDe(o)) { mem[key] = { t: '', at: 0, ship: o.ship || '' }; var ks0 = Object.keys(mem); if (ks0.length > 300) ks0.slice(0, ks0.length - 300).forEach(function (k) { delete mem[k]; }); try { localStorage.setItem(LD_KEY, JSON.stringify(mem)); } catch (e) { } return; }
       if (!hit) return;
       o.lyDo = String(hit.seller_description || hit.description || hit.reason_desc || '').trim(); o.lyDoLuc = (hit.actual_time || 0) * 1000;
       if (hit.reason_desc && o.lyDo.toLowerCase().indexOf(String(hit.reason_desc).toLowerCase()) < 0) o.lyDo += ' (' + hit.reason_desc + ')';
-      mem[key] = { t: o.lyDo, at: o.lyDoLuc }; var ks = Object.keys(mem); if (ks.length > 300) ks.slice(0, ks.length - 300).forEach(function (k) { delete mem[k]; });
+      mem[key] = { t: o.lyDo, at: o.lyDoLuc, ship: o.ship || '' }; var ks = Object.keys(mem); if (ks.length > 300) ks.slice(0, ks.length - 300).forEach(function (k) { delete mem[k]; });
       try { localStorage.setItem(LD_KEY, JSON.stringify(mem)); } catch (e) { }
     }).catch(function () { });
   }
@@ -78,7 +85,7 @@
         if (ds.length === 50 && off < 1000) return doc(off + 50);
       });
     };
-    doc(0).then(function () { var vd = all.filter(coVanDe); return vd.reduce(function (p, o) { return p.then(function () { return lyDo(o); }); }, Promise.resolve()); }).then(function () { return gui({ orders: all }); }).then(function (r) {
+    doc(0).then(function () { var vd = all.filter(function (o) { return coVanDe(o) || dangDiGiao(o); }); return vd.reduce(function (p, o) { return p.then(function () { return lyDo(o); }); }, Promise.resolve()); }).then(function () { return gui({ orders: all }); }).then(function (r) {
       loiLienTiep = 0; setBadge(all.length + ' đơn · gửi ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + (r && r.ok === false ? ' · Apps Script lỗi' : ''), r && r.ok === false);
     }).catch(function (e) {
       loiLienTiep++; setBadge('lỗi: ' + e.message, true);
@@ -87,5 +94,5 @@
     }).then(function () { dangChay = false; });
   }
   setTimeout(chay, 8000);
-  (function hen() { setTimeout(function () { chay(); hen(); }, rnd(15, 20)); })();
+  (function hen() { var h = new Date().getHours(); setTimeout(function () { chay(); hen(); }, h >= 7 && h < 12 ? rnd(5, 8) : rnd(15, 20)); })(); // 1.0.2: buổi sáng shipper đi giao → đọc dày hơn
 })();
