@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.3.5
+// @version      1.3.6
 // @whatsnew    Gửi Lark: chọn người cần tag (mặc định Mỹ Ty), xem trước hiện đúng dòng tag
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.3.5';
+  const VERSION = '1.3.6';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -1166,7 +1166,6 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const mem = noteMem[convId] || (noteMem[convId] = { order: '', at: 0 });
     const cur = (mem.noteId && (A.notes || []).find((n) => String(n.id) === String(mem.noteId))) || orderNoteOf(A);
     if (!cur && !isChot(sg.don)) return;
-    if (cur && Date.now() - noteT(cur) > 864e5) return; // 1.3.5: không sửa lại ghi chú đã ghi hơn 1 ngày
     const newF = F_KEYS.reduce((o, k) => { o[k] = sg.don[k] || ''; return o; }, {});
     const botText = noteTextOf(sg.don, A);
     let txt;
