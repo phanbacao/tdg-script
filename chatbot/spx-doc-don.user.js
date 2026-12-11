@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SPX doc don
 // @namespace    tdg
-// @version      1.0.3
+// @version      1.0.4
 // @description  Đọc danh sách đơn trên trang quản lý SPX (spx.vn/spx-admin) 15–20 phút/lần, gửi về Apps Script của bot TDG-pancake để ghi mã vận đơn, phí ship, trạng thái. 1.0.3: bị văng tài khoản thì tự đăng nhập lại bằng tài khoản lưu trong ⚙.
 // @match        https://spx.vn/spx-admin/*
 // @match        https://account.spx.vn/*
@@ -15,7 +15,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.3';
+  var VER = '1.0.4';
   var W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; // 1.0.3: gọi SPX bằng đúng trang (giữ đăng nhập)
   var LS = W.localStorage; var pfetch = function (u, o) { return W.fetch(u, o); };
   var TU = 1796058000; // 01/12/2026 00:00 giờ VN (giây)
@@ -83,8 +83,17 @@
     }).catch(function () { });
   }
   var dangChay = false, loiLienTiep = 0;
+  // 1.0.4: nhiều tab SPX cùng mở → chỉ tab mở sau cùng đọc đơn (tab khác đứng chờ, tab chính mất thì tab khác nhận thay)
+  var TAB = Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+  function laChinh() { var l = g('spxChinh', null); if (!l || l.id === TAB || Date.now() - l.at > 3 * 60e3) { s('spxChinh', { id: TAB, at: Date.now() }); return true; } return false; }
+  s('spxChinh', { id: TAB, at: Date.now() });
+  setInterval(function () { var l = g('spxChinh', null); if (l && l.id === TAB) s('spxChinh', { id: TAB, at: Date.now() }); }, 60e3);
+  // 1.0.4: tự canh trong tab – quá 40 phút chưa gửi được lần nào thì tự tải lại trang
+  var guiOk = Date.now();
+  setInterval(function () { if (laChinh() && Date.now() - guiOk > 40 * 60e3) { nhat('Quá 40 phút chưa gửi được dữ liệu → tự tải lại trang'); location.reload(); } }, 5 * 60e3);
   function chay() {
-    if (dangChay) return; dangChay = true; setBadge('đang đọc đơn…');
+    if (dangChay) return;
+    if (!laChinh()) { setBadge('tab phụ – tab SPX khác đang đọc đơn'); return; } dangChay = true; setBadge('đang đọc đơn…');
     var all = [];
     var doc = function (off) {
       return trang(off).then(function (j) {
@@ -94,7 +103,7 @@
       });
     };
     doc(0).then(function () { var vd = all.filter(function (o) { return coVanDe(o) || dangDiGiao(o); }); return vd.reduce(function (p, o) { return p.then(function () { return lyDo(o); }); }, Promise.resolve()); }).then(function () { return gui({ orders: all }); }).then(function (r) {
-      loiLienTiep = 0; setBadge(all.length + ' đơn · gửi ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + (r && r.ok === false ? ' · Apps Script lỗi' : ''), r && r.ok === false);
+      loiLienTiep = 0; guiOk = Date.now(); setBadge(all.length + ' đơn · gửi ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + (r && r.ok === false ? ' · Apps Script lỗi' : ''), r && r.ok === false);
     }).catch(function (e) {
       loiLienTiep++; setBadge('lỗi: ' + e.message, true);
       gui({ loi: String(e.message || e) }).catch(function () { });
