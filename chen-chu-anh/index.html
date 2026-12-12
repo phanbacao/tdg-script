@@ -40,7 +40,15 @@ input[type=text]:focus{outline:3px solid color-mix(in srgb,var(--gold) 60%,trans
 .drop b{font-size:18px}.drop span{color:var(--mute);font-size:14px}
 @media(max-width:600px){.form{grid-template-columns:1fr}}
 </style>
-<h1>Chèn chữ lên ảnh vòng trầm hương</h1>
+<style>
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.theme{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;padding:3px;background:var(--card);flex:none}
+.theme button{min-height:38px;padding:0 12px;font-size:14px;border:0;border-radius:9px;color:var(--mute)}
+.theme button[aria-pressed=true]{background:var(--wood);color:var(--card)}
+.theme button[aria-pressed=true]:hover{background:var(--wood)}
+@media(max-width:600px){.theme{order:-1;margin-left:auto}.theme button{min-height:44px;padding:0 10px}}
+</style>
+<div class="top"><h1>Chèn chữ lên ảnh vòng trầm hương</h1><div class="theme" role="group" aria-label="Giao diện sáng tối"><button data-t="light" aria-pressed="false">☀ Sáng</button><button data-t="dark" aria-pressed="false">☾ Tối</button><button data-t="auto" aria-pressed="true">Theo máy</button></div></div>
 <p class="lead">Thả ảnh vào, gõ 2 dòng chữ, rồi bấm tải về. Chữ và dải mờ tối ở đáy ảnh làm giống mẫu Sơn Mộc Hương. Ảnh chỉ xử lý trên máy bạn, không gửi đi đâu.</p>
 <h2 class="step">Bước 1 · Gõ chữ</h2>
 <div class="form">
@@ -99,10 +107,17 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .empty{color:var(--mute);text-align:center;padding:26px;border:1px solid var(--line);border-radius:12px}
 .note{font-size:14px;color:var(--mute);margin-top:14px}
 .hint{margin:-6px 0 14px;font-size:13px;color:var(--mute)}
-.lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;padding:16px;z-index:9;cursor:zoom-out}
-.lb.on{display:flex}.lb img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 8px 40px rgba(0,0,0,.5)}
-.lb button{position:absolute;top:12px;right:12px;background:#fff;color:#2a1d12;border-color:#fff}
-.lb #lbd{top:auto;right:auto;bottom:16px;left:50%;transform:translateX(-50%);background:var(--gold);border-color:var(--gold)}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;flex-direction:column;align-items:stretch;padding:12px;gap:12px;z-index:9;cursor:zoom-out}
+.lb.on{display:flex}
+.lb .lbt,.lb .lbb{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:default;flex:none}
+.lb .lbb{justify-content:center}
+.lb #lbn{color:#fff;font-weight:600;font-size:15px}
+.lb .lbi{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.lb img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 8px 40px rgba(0,0,0,.5);cursor:default}
+.lb button{background:#fff;color:#2a1d12;border-color:#fff}
+.lb button:not(:disabled):hover{background:#f2e8da}
+.lb #lbd{background:var(--gold);border-color:var(--gold)}
+.lb .nav{width:52px;padding:0;font-size:22px}
 .ver{font-size:12px;color:var(--mute);margin-top:28px;text-align:center}
 </style>
 <h2 class="step">Bước 3 · Kiểm tra rồi tải về</h2>
@@ -114,8 +129,14 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 <p class="hint">Lần đầu bấm "Tải tất cả ảnh", Chrome có thể hỏi tải xuống nhiều tệp, hãy bấm <b>Cho phép</b>, nếu không chỉ tải được ảnh đầu tiên.</p>
 <div class="grid" id="grid"><div class="empty">Ảnh đã chèn chữ sẽ hiện ở đây để bạn xem trước.</div></div>
 <p class="note" id="note">Đổi chữ ở 2 ô trên thì mọi ảnh tự cập nhật theo (trừ ảnh đã sửa chữ riêng). Bấm vào ảnh để xem to. Chữ bạn gõ được nhớ lại cho lần sau trên máy này.</p>
-<p class="ver">Phiên bản 1.0.3</p>
-<div class="lb" id="lb"><img id="lbimg" alt="Ảnh xem to"><button id="lbx">Đóng ✕</button><button id="lbd" class="main">Tải ảnh này</button></div>
+<p class="ver">Phiên bản 1.0.4</p>
+<div class="lb" id="lb" role="dialog" aria-label="Xem ảnh to"><div class="lbt"><span id="lbn"></span><button id="lbx">Đóng ✕</button></div><div class="lbi"><img id="lbimg" alt="Ảnh xem to"></div><div class="lbb"><button class="nav" id="lbp" aria-label="Ảnh trước">‹</button><button id="lbd" class="main">Tải ảnh này</button><button class="nav" id="lbf" aria-label="Ảnh sau">›</button></div></div>
+<style>
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:#2a1d12;color:#f2e8da;border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:12px;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.3);transition:transform .25s;max-width:calc(100% - 24px)}
+.toast.on{transform:translate(-50%,0)}
+.toast button{background:var(--gold);color:#2a1d12;border-color:var(--gold)}
+</style>
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">Hoàn tác</button></div>
 </div>
 
 <script>
@@ -230,7 +251,7 @@ grid.addEventListener('click',e=>{
   if(b.dataset.e!==undefined){const i=+b.dataset.e;items[i].open=!items[i].open;syncItem(i);if(items[i].open)$('ed'+i).querySelector('input').focus()}
   if(b.dataset.z!==undefined){const i=+b.dataset.z;items[i].off=0;syncItem(i);renderOne(i)}
   if(b.dataset.r!==undefined){const i=+b.dataset.r;items[i].t1=items[i].t2=null;syncItem(i);renderOne(i)}
-  if(b.dataset.x!==undefined){job++;const it=items.splice(+b.dataset.x,1)[0];if(it&&it.url)URL.revokeObjectURL(it.url);paint();setStatus();if(items.some(x=>!x.blob))renderAll()}
+  if(b.dataset.x!==undefined){job++;const i=+b.dataset.x;const it=items.splice(i,1)[0];offerUndo('Đã bỏ 1 ảnh.',()=>{items.splice(Math.min(i,items.length),0,it)});paint();setStatus();if(items.some(x=>!x.blob))renderAll()}
 });
 btnAll.addEventListener('click',async()=>{
   btnAll.disabled=true;const used={};const list=items.slice();
@@ -248,11 +269,23 @@ grid.addEventListener('input',e=>{
   if(el.dataset.k!==undefined){const i=+el.dataset.k,it=items[i];if(el.dataset.a==='1')it.t1=el.value;else it.t2=el.value;
     if(it.t1==null)it.t1=t1.value;if(it.t2==null)it.t2=t2.value;$('tg'+i).hidden=false;renderOne(i,300)}
 });
+const toast=$('toast');let undoFn=null,undoT;
+function offerUndo(msg,fn){undoFn=fn;$('tmsg').textContent=msg;toast.classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>{toast.classList.remove('on');undoFn=null},6000)}
+$('tundo').addEventListener('click',()=>{if(!undoFn)return;undoFn();undoFn=null;toast.classList.remove('on');clearTimeout(undoT);paint();setStatus();if(items.some(x=>!x.blob))renderAll(true)});
+const root=document.documentElement,tbs=document.querySelectorAll('.theme button');
+function setTheme(t){if(t==='auto')root.removeAttribute('data-theme');else root.dataset.theme=t;tbs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)));try{localStorage.setItem('chenchu-theme',t)}catch(e){}}
+tbs.forEach(b=>b.addEventListener('click',()=>setTheme(b.dataset.t)));
+try{setTheme(localStorage.getItem('chenchu-theme')||'auto')}catch(e){}
 const lb=$('lb'),lbimg=$('lbimg');
 const closeLb=()=>{lb.classList.remove('on');lbimg.removeAttribute('src')};
-let lbI=-1;grid.addEventListener('click',e=>{const im=e.target.closest('.item img');if(im&&im.src){lbI=+im.id.slice(2);lbimg.src=im.src;lb.classList.add('on')}});
+let lbI=-1;
+function showLb(i){if(!items.length){closeLb();return}lbI=(i+items.length)%items.length;const it=items[lbI];if(it.url)lbimg.src=it.url;$('lbn').textContent=`${lbI+1}/${items.length}`;const one=items.length<2;$('lbp').disabled=one;$('lbf').disabled=one;lb.classList.add('on')}
+grid.addEventListener('click',e=>{const im=e.target.closest('.item img');if(im&&im.src)showLb(+im.id.slice(2))});
+['lbp','lbf'].forEach((id,k)=>$(id).addEventListener('click',e=>{e.stopPropagation();showLb(lbI+(k?1:-1))}));
+lb.querySelectorAll('.lbt,.lbb,img').forEach(el=>el.addEventListener('click',e=>{if(e.target.id!=='lbx')e.stopPropagation()}));
+let tx=null;lb.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});lb.addEventListener('touchend',e=>{if(tx==null)return;const d=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(d)>50&&items.length>1)showLb(lbI+(d<0?1:-1))});
 $('lbd').addEventListener('click',e=>{e.stopPropagation();const it=items[lbI];if(it&&it.blob)save(outName(it.name),it.blob)});
-lb.addEventListener('click',closeLb);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLb()});
+lb.addEventListener('click',closeLb);document.addEventListener('keydown',e=>{if(!lb.classList.contains('on'))return;if(e.key==='Escape')closeLb();if(e.key==='ArrowRight')showLb(lbI+1);if(e.key==='ArrowLeft')showLb(lbI-1)});
 document.addEventListener('paste',e=>{
   if(e.target===t1||e.target===t2)return;
   const cd=e.clipboardData;if(!cd)return;let fs=[...(cd.files||[])];
@@ -265,7 +298,7 @@ try{const s=JSON.parse(localStorage.getItem('chenchu')||'null');if(s){if(typeof 
 const keep=()=>{try{localStorage.setItem('chenchu',JSON.stringify({t1:t1.value,t2:t2.value,sq:sq.checked,lg:lg.checked}))}catch(e){}};
 [t1,t2].forEach(el=>el.addEventListener('input',keep));
 [sq,lg].forEach(el=>el.addEventListener('change',()=>{keep();if(items.length){status.textContent='Đang làm lại ảnh…';renderAll()}}));
-let armT;btnClear.addEventListener('click',()=>{if(!btnClear.dataset.arm){btnClear.dataset.arm=1;btnClear.textContent='Bấm lần nữa để xoá';clearTimeout(armT);armT=setTimeout(()=>{delete btnClear.dataset.arm;btnClear.textContent='Xoá hết ảnh'},3000);return}delete btnClear.dataset.arm;btnClear.textContent='Xoá hết ảnh';job++;items.forEach(it=>it.url&&URL.revokeObjectURL(it.url));items=[];paint();setStatus()});
+let armT;btnClear.addEventListener('click',()=>{if(!btnClear.dataset.arm){btnClear.dataset.arm=1;btnClear.textContent='Bấm lần nữa để xoá';clearTimeout(armT);armT=setTimeout(()=>{delete btnClear.dataset.arm;btnClear.textContent='Xoá hết ảnh'},3000);return}delete btnClear.dataset.arm;btnClear.textContent='Xoá hết ảnh';job++;const old=items;items=[];offerUndo(`Đã xoá ${old.length} ảnh.`,()=>{items=old.concat(items)});paint();setStatus()});
 file.addEventListener('change',()=>{addFiles(file.files);file.value=''});
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('on')}));
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('on')}));
