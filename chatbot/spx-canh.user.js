@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SPX canh
 // @namespace    tdg
-// @version      1.1
+// @version      1.1.1
 // @description  Chạy trên tab Pancake / Duoke (luôn mở). 1.1: tự đọc danh sách đơn SPX bằng tài khoản đang đăng nhập trên Chrome rồi gửi về Apps Script (không cần tab SPX thức). Đọc SPX bị lỗi / bị văng tài khoản → tự mở tab SPX để tự đăng nhập lại, báo nhóm Cao hệ thống.
 // @match        https://pancake.vn/*
 // @match        https://ai.duoke.com/*
@@ -20,7 +20,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.1';
+  var VER = '1.1.1';
   var SPX = 'https://spx.vn';
   var SPX_URL = SPX + '/spx-admin/order/trackings';
   var TU = 1796058000; // 01/12/2026 00:00 giờ VN (giây)
@@ -175,6 +175,7 @@
     if (Date.now() - st.tu > 10 * 60e3) bao('🔄 SPX có sự cố từ ' + hhmm(st.tu) + (st.loi ? ' (' + st.loi + ')' : '') + (st.lan ? ' → bộ canh đã tự mở lại tab SPX ' + (st.lan > 1 ? st.lan + ' lần' : 'lúc ' + hhmm(st.moLuc)) : '') + ', dữ liệu SPX đã gửi lại lúc ' + hhmm(luc));
     s('st', {});
   }
+  s('chinh', { id: TAB, at: Date.now() }); // 1.1.1: tab mở sau cùng nhận việc canh (tab chạy bản cũ tự thôi giữ việc)
   setInterval(function () { var l = g('chinh', null); if (l && l.id === TAB) s('chinh', { id: TAB, at: Date.now() }); }, 60e3);
   (function hen() { setTimeout(function () { kiemTra(); hen(); }, (3 + Math.random() * 2) * 60e3); })(); // 3–5 phút/lần, giờ ngẫu nhiên
   setTimeout(kiemTra, 20000 + Math.random() * 20000);
