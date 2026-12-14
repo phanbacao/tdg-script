@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.3.6
-// @whatsnew    Gửi Lark: chọn người cần tag (mặc định Mỹ Ty), xem trước hiện đúng dòng tag
+// @version      1.3.8
+// @whatsnew    Tin đã xoá: hiện nội dung cũ chữ xám nghiêng ngay trong khung tin, kèm nhãn nhỏ "Đã xoá"
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -89,12 +89,18 @@
       document.querySelectorAll('.revoked-text').forEach((el) => {
         const box = el.closest('[id^="message_"]'); if (!box || box.querySelector('.tdg-del')) return;
         const d = DELMSG[box.id.slice(8)]; if (!d) return;
-        const wrap = el.closest('.whatsapp-revoked') || el.parentElement;
-        const att = (d.att || []).map((a) => a.type === 'photo' || a.type === 'image' ? `<a href="${esc(a.url)}" target="_blank"><img src="${esc(a.url)}" style="max-width:150px;max-height:150px;border-radius:6px;filter:grayscale(1);opacity:.55;display:block;margin-top:3px"></a>` : a.url ? `<a href="${esc(a.url)}" target="_blank" style="color:#8a8a8a">▶ ${a.type === 'audio' ? 'tin thoại' : a.type === 'video' ? 'video' : esc(a.type)} đã xoá</a>` : `<span>[${esc(a.type)}]</span>`).join('');
+        // 1.3.8: thay chữ "Tin nhắn này đã bị xóa" bằng nội dung cũ (xám, nghiêng, không gạch ngang) + nhãn nhỏ "Đã xoá"
+        const ST = 'font-style:italic;color:#9a9a9a';
+        const FLAG = '<span style="display:inline-block;font-size:9px;line-height:13px;padding:0 4px;margin-right:4px;border-radius:6px;background:#eceff1;color:#8a8f94;font-style:normal;vertical-align:1px">Đã xoá</span>';
+        const att = (d.att || []).map((a) => a.type === 'photo' || a.type === 'image'
+          ? `<a href="${esc(a.url)}" target="_blank" style="position:relative;display:inline-block;margin-top:3px"><img src="${esc(a.url)}" style="max-width:150px;max-height:150px;border-radius:6px;filter:grayscale(1);opacity:.55;display:block"></a>`
+          : a.url ? `<a href="${esc(a.url)}" target="_blank" style="${ST};display:block">▶ ${a.type === 'audio' ? 'tin thoại' : a.type === 'video' ? 'video' : esc(a.type)}</a>` : `<span style="${ST}">[${esc(a.type)}]</span>`).join('');
+        if (!d.text && !att) return;
         const div = document.createElement('div'); div.className = 'tdg-del';
-        div.style.cssText = 'color:#9a9a9a;font-size:13px;line-height:1.4;margin-top:3px;white-space:pre-wrap';
-        div.innerHTML = `<div style="font-size:9.5px;opacity:.8">${d.k === 1 ? 'Khách đã xoá' : 'Shop đã thu hồi'}</div>${d.text ? esc(d.text) : ''}${att}`;
-        wrap.appendChild(div);
+        div.style.cssText = 'font-size:13px;line-height:1.4;white-space:pre-wrap';
+        div.innerHTML = `${FLAG}${d.text ? `<span style="${ST}">${esc(d.text)}</span>` : ''}${att ? (d.text ? '' : '<br>') + att : ''}`;
+        el.style.display = 'none';
+        el.parentNode.insertBefore(div, el.nextSibling);
       });
     } catch (e) { }
   }
