@@ -25,6 +25,5 @@ Cập nhật lần cuối: 06/12/2026
 | Công cụ | Link |
 |---|---|
 | Chèn chữ lên ảnh vòng trầm | https://phanbacao.github.io/tdg-script/chen-chu-anh/ |
-| Vòng quay câu hỏi SMH | https://phanbacao.github.io/tdg-script/vong-quay/ |
 
 Không có mã bí mật nào trong kho này.
