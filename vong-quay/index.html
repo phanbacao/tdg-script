@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vòng quay câu hỏi SMH</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0f1a14; --card:#17251d; --text:#f3efe4; --muted:#a9b3a6; --gold:#e3b75a;
+    --c1:#e07a3f; /* Giảm chi phí */
+    --c2:#3fae6b; /* Tăng doanh thu */
+    --c3:#3f86d6; /* Vận hành tối ưu */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Be Vietnam Pro',system-ui,sans-serif;background:radial-gradient(circle at 50% 0%,#1f3328 0%,var(--bg) 60%);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:28px 16px 40px}
+  h1{font-size:clamp(22px,4vw,34px);font-weight:800;letter-spacing:.5px;text-align:center}
+  h1 span{color:var(--gold)}
+  .sub{color:var(--muted);margin-top:6px;text-align:center;font-size:15px}
+  .filters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:20px 0 8px}
+  .chip{border:1.5px solid #ffffff2a;background:transparent;color:var(--text);padding:8px 14px;border-radius:999px;font:600 14px 'Be Vietnam Pro';cursor:pointer;transition:.2s}
+  .chip.on{background:var(--text);color:#111;border-color:var(--text)}
+  .chip[data-k="0"].on{background:var(--c1);border-color:var(--c1);color:#fff}
+  .chip[data-k="1"].on{background:var(--c2);border-color:var(--c2);color:#fff}
+  .chip[data-k="2"].on{background:var(--c3);border-color:var(--c3);color:#fff}
+  .chip:disabled{opacity:.5;cursor:not-allowed}
+  .stage{position:relative;width:min(440px,88vw,calc(100vw - 340px));min-width:260px;aspect-ratio:1;margin:18px 0}
+  .pointer{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid var(--gold);filter:drop-shadow(0 3px 4px #0008);z-index:3}
+  #wheel{width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 8px #e3b75a33,0 0 0 10px var(--gold),0 20px 50px #000a;transition:transform 10s cubic-bezier(.12,.6,.1,1)}
+  .hub{position:absolute;inset:0;margin:auto;width:34%;height:34%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2a4234,#0f1a14);border:4px solid var(--gold);display:flex;align-items:center;justify-content:center;flex-direction:column;cursor:pointer;z-index:2;box-shadow:0 6px 20px #000a;user-select:none;transition:transform .15s}
+  .hub:hover{transform:scale(1.04)}
+  .hub.busy{cursor:default;transform:none}
+  .hub .big{font-size:clamp(28px,7vw,44px);font-weight:800;color:var(--gold);line-height:1}
+  .hub .small{font-size:12px;color:var(--muted);margin-top:4px;font-weight:600}
+  .hub.count .big{font-size:clamp(40px,11vw,68px)}
+  .hub.pulse .big{animation:pulse 1s ease-out}
+  @keyframes pulse{0%{transform:scale(1.35);opacity:.4}100%{transform:scale(1);opacity:1}}
+  .btn{margin-top:4px;background:var(--gold);color:#1b1206;border:none;padding:14px 34px;border-radius:14px;font:800 17px 'Be Vietnam Pro';cursor:pointer;box-shadow:0 6px 0 #9c7a32;transition:.1s}
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 #9c7a32}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .meta{color:var(--muted);font-size:14px;margin-top:14px;text-align:center}
+  .meta button{background:none;border:none;color:var(--gold);font:600 14px 'Be Vietnam Pro';cursor:pointer;text-decoration:underline;margin-left:6px}
+  /* Câu hỏi */
+  .overlay{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+  .overlay.show{display:flex}
+  .qcard{background:var(--card);border-radius:22px;max-width:640px;width:100%;padding:34px 30px 28px;text-align:center;border-top:8px solid var(--cat);box-shadow:0 30px 80px #000;animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+  .tag{display:inline-block;background:var(--cat);color:#fff;font-weight:800;font-size:14px;letter-spacing:1px;padding:7px 16px;border-radius:999px}
+  .qnum{color:var(--muted);font-size:14px;margin-top:14px;font-weight:600}
+  .qtext{font-size:clamp(22px,4.2vw,32px);font-weight:800;line-height:1.4;margin:12px 0 26px}
+  .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .ghost{background:transparent;border:1.5px solid #ffffff40;color:var(--text);padding:12px 22px;border-radius:12px;font:600 15px 'Be Vietnam Pro';cursor:pointer}
+  .names-box{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 50% 40%,#1f3328f7,#0f1a14fa);box-shadow:0 0 0 10px var(--gold),0 20px 50px #000a;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:13%;text-align:center;transition:opacity .3s}
+  .stage.picked .names-box{opacity:0;pointer-events:none}
+  .stage.picked + .btn + #swapBtn{display:inline-block}
+  #swapBtn{display:none}
+  @media(max-width:500px){.names-box{padding:9%}.names-box .name{padding:6px 11px;font-size:13px}.names-box .names{gap:6px}}
+  .names-label{font-size:14px;color:var(--muted);font-weight:600;margin-bottom:8px}
+  .names{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:620px}
+  .name{border:1.5px solid #e3b75a66;background:#e3b75a12;color:var(--text);padding:9px 18px;border-radius:12px;font:700 15px 'Be Vietnam Pro';cursor:pointer;transition:.2s}
+  .name:hover{border-color:var(--gold)}
+  .name.on{background:var(--gold);color:#1b1206;border-color:var(--gold);box-shadow:0 0 0 3px #e3b75a40}
+  .name:disabled{opacity:.5;cursor:not-allowed}
+  .main{display:flex;gap:24px;align-items:flex-start;justify-content:center;flex-wrap:nowrap;width:100%;max-width:1100px}
+  @media(max-width:700px){.main{flex-wrap:wrap}}
+  .left{display:flex;flex-direction:column;align-items:center}
+  .sidecol{width:min(270px,90vw);flex-shrink:0;display:flex;flex-direction:column;gap:6px;max-height:min(560px,calc(100vh - 60px));overflow-y:auto;padding:4px;margin-top:18px;position:sticky;top:10px}
+  .sidecol:empty{display:none}
+  .log{width:100%;max-width:1000px;margin-top:30px;background:#ffffff08;border:1px solid #ffffff18;border-radius:16px;padding:18px 20px}
+  .loghead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:17px}
+  .ghost.sm{padding:7px 14px;font-size:13px;border-radius:10px;margin-left:6px}
+  #logList{margin:12px 0 0 22px;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.5}
+  #logList li span.t{color:var(--muted);font-size:13px}
+  #logList li b{color:var(--gold)}
+  .logempty{color:var(--muted);font-size:14px;margin-top:10px}
+  .side{width:100%;flex-shrink:0;position:relative;background:var(--card);border-radius:18px;padding:7px 26px 7px 10px;border-left:4px solid var(--cat,#e3b75a);box-shadow:0 4px 12px #0006;border-radius:10px;animation:slide .35s ease-out}
+  @keyframes slide{0%{transform:translateX(20px);opacity:0}100%{transform:none;opacity:1}}
+  .side .x{position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:50%;border:none;background:#ffffff14;color:var(--text);font-size:10px;cursor:pointer;line-height:18px;padding:0}
+  .side .x:hover{background:#ffffff2a}
+  .side .who{font-size:12px;font-weight:800;color:var(--gold);display:inline}
+  .side .tag{font-size:8.5px;padding:2px 7px;margin:0 0 0 6px;letter-spacing:.5px;vertical-align:1px}
+  .side .sq{font-size:12.5px;font-weight:600;line-height:1.4;margin-top:3px}
+  .side:first-child{box-shadow:0 0 0 1.5px var(--gold),0 4px 12px #0006}
+  .qwho{font-size:clamp(20px,3.5vw,26px);font-weight:800;color:var(--gold);margin-bottom:12px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:18px;font-size:13px;color:var(--muted)}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style>
+</head>
+<body>
+  <h1>VÒNG QUAY <span>CÂU HỎI</span></h1>
+  <p class="sub">Bấm quay – đếm ngược 10 giây – trả lời câu hỏi hiện ra</p>
+
+  <div class="filters" id="filters">
+    <button class="chip on" data-k="all">Tất cả</button>
+    <button class="chip" data-k="0">Giảm chi phí</button>
+    <button class="chip" data-k="1">Tăng doanh thu</button>
+    <button class="chip" data-k="2">Vận hành tối ưu</button>
+  </div>
+
+  <div class="main">
+  <div class="left">
+  <div class="stage">
+    <div class="pointer"></div>
+    <svg id="wheel" viewBox="-200 -200 400 400"></svg>
+    <div class="hub" id="hub"><div class="big" id="hubBig">QUAY</div><div class="small" id="hubSmall">bấm để bắt đầu</div></div>
+    <div class="names-box">
+      <div class="names-label">👤 Ai quay lượt này?</div>
+      <div class="names" id="names"></div>
+    </div>
+  </div>
+
+  <button class="btn" id="spinBtn">🎯 QUAY NGAY</button>
+  <button class="ghost sm" id="swapBtn" style="margin-top:12px">👤 Đổi người</button>
+  <div class="meta" id="meta"></div>
+  </div>
+
+  <div class="sidecol" id="sideList"></div>
+  </div>
+
+  <div class="log">
+    <div class="loghead">
+      <b>📝 Nhật ký lượt quay</b>
+      <span>
+        <button class="ghost sm" id="copyLog">Sao chép</button>
+        <button class="ghost sm" id="clearLog">Xoá nhật ký</button>
+      </span>
+    </div>
+    <ol id="logList"></ol>
+    <div class="logempty" id="logEmpty">Chưa có lượt quay nào.</div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--c1)"></i>Giảm chi phí</span>
+    <span><i style="background:var(--c2)"></i>Tăng doanh thu</span>
+    <span><i style="background:var(--c3)"></i>Vận hành tối ưu</span>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="qcard" id="qcard">
+      <div class="qwho" id="qWho"></div>
+      <span class="tag" id="qTag"></span>
+      <div class="qnum" id="qNum"></div>
+      <div class="qtext" id="qText"></div>
+      <div class="row">
+        <button class="btn" id="againBtn">👤 Lượt tiếp theo</button>
+        <button class="ghost" id="closeBtn">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const CATS = [
+  {name:"GIẢM CHI PHÍ", color:"#e07a3f", qs:[
+    "Tuần qua, có việc gì mình phải làm đi làm lại không?",
+    "Có thứ gì mình đang sử dụng nhiều hơn mức cần thiết không?",
+    "Có lỗi nhỏ nào đang khiến công ty tốn thêm tiền hoặc thời gian không?",
+    "Có việc gì mình có thể làm đơn giản hơn mà vẫn tốt như cũ không?",
+    "Nếu muốn giúp SMH tiết kiệm 100.000đ mỗi tuần, mình sẽ bắt đầu từ đâu?",
+    "Có khoản chi nào mình nghĩ nên xem lại cách sử dụng không?",
+    "Nếu đây là tiền của chính mình, em có muốn thay đổi cách làm hiện tại không?"
+  ]},
+  {name:"TĂNG DOANH THU", color:"#3fae6b", qs:[
+    "Có điều gì mình có thể làm để khách hàng hài lòng hơn không?",
+    "Có cơ hội bán hàng nào mình nghĩ SMH đang bỏ lỡ không?",
+    "Khách hàng có thường thắc mắc hoặc chưa hài lòng về điều gì không?",
+    "Mình có thể làm gì để khách hàng tin tưởng SMH hơn?",
+    "Nếu muốn có thêm một khách hàng mới, mình có thể đóng góp điều gì?",
+    "Có việc gì mình làm tốt hơn sẽ giúp đồng đội bán hàng dễ hơn không?",
+    "Nếu em là khách hàng, điều gì sẽ khiến em muốn mua hàng của SMH hơn?"
+  ]},
+  {name:"VẬN HÀNH TỐI ƯU", color:"#3f86d6", qs:[
+    "Tuần qua, việc gì khiến em cảm thấy mất thời gian nhất?",
+    "Có bước nào mình đang làm mà chưa thật sự cần thiết không?",
+    "Có việc gì thường xuyên khiến mình phải chờ đợi hoặc hỏi lại không?",
+    "Có việc gì mình có thể làm nhanh hơn mà vẫn đảm bảo chất lượng không?",
+    "Có điều gì nếu thay đổi sẽ giúp đồng đội làm việc dễ dàng hơn không?",
+    "Nếu được thay đổi một điều trong cách làm việc hiện tại, em muốn thay đổi điều gì nhất?",
+    "Nếu ngày mai được làm lại công việc này từ đầu, em có làm giống hệt hôm nay không?"
+  ]}
+];
+
+// 21 ô xen kẽ 3 nhóm
+const SEGS = [];
+for(let i=0;i<7;i++) for(let c=0;c<3;c++) SEGS.push({c, q:i});
+const N = SEGS.length, STEP = 360/N, SPIN_SEC = 10;
+
+const wheel = document.getElementById('wheel');
+const hub = document.getElementById('hub'), hubBig = document.getElementById('hubBig'), hubSmall = document.getElementById('hubSmall');
+const spinBtn = document.getElementById('spinBtn'), meta = document.getElementById('meta');
+const overlay = document.getElementById('overlay');
+
+// Vẽ vòng quay
+(function draw(){
+  const R=200, ns="http://www.w3.org/2000/svg"; let html="";
+  const shade = ["", "", ""];
+  SEGS.forEach((s,i)=>{
+    const a0=(i*STEP-90)*Math.PI/180, a1=((i+1)*STEP-90)*Math.PI/180;
+    const x0=R*Math.cos(a0), y0=R*Math.sin(a0), x1=R*Math.cos(a1), y1=R*Math.sin(a1);
+    const col = CATS[s.c].color;
+    html += `<path d="M0 0 L${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1} Z" fill="${col}" opacity="${s.q%2? .82 : 1}" stroke="#0f1a14" stroke-width="2"/>`;
+    const mid=(i+.5)*STEP;
+    html += `<text transform="rotate(${mid}) translate(0,-150)" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-family="Be Vietnam Pro" font-weight="800" font-size="20">${s.q+1}</text>`;
+  });
+  wheel.innerHTML = html;
+})();
+
+const NAMES = ["Như","Ty","Cao","Cả","Dương","Tự","Giao","Thư"];
+let filter = "all", used = new Set(), rotation = 0, busy = false, timer = null, audioCtx = null;
+let player = null, last = null;
+
+const namesEl = document.getElementById('names');
+namesEl.innerHTML = NAMES.map(n=>`<button class="name" data-n="${n}">${n}</button>`).join('');
+namesEl.onclick = e=>{
+  const b=e.target.closest('.name'); if(!b||busy) return;
+  player = b.dataset.n; renderNames();
+};
+function renderNames(){
+  namesEl.querySelectorAll('.name').forEach(b=>b.classList.toggle('on', b.dataset.n===player));
+  document.querySelector('.stage').classList.toggle('picked', !!player);
+  document.getElementById('swapBtn').disabled = busy;
+  spinBtn.textContent = player ? `🎯 ${player.toUpperCase()} QUAY NGAY` : "👤 CHỌN TÊN TRƯỚC";
+  if(!busy){ hubSmall.textContent = player ? `${player} · bấm để quay` : "chọn tên trước"; }
+}
+function nudgeNames(){
+  namesEl.animate([{transform:'translateX(0)'},{transform:'translateX(-8px)'},{transform:'translateX(8px)'},{transform:'translateX(0)'}],{duration:300});
+  namesEl.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function closeQ(){
+  if(!overlay.classList.contains('show')) return;
+  overlay.classList.remove('show');
+  if(!last) return;
+  const card=document.createElement('div');
+  card.className='side';
+  card.style.setProperty('--cat', last.color);
+  card.innerHTML=`<button class="x" title="Tắt">✕</button><div class="who"></div><span class="tag"></span><div class="sq"></div>`;
+  card.querySelector('.who').textContent=last.who;
+  card.querySelector('.tag').textContent=last.cat;
+  card.querySelector('.tag').style.background=last.color;
+  card.querySelector('.sq').textContent=last.q;
+  card.querySelector('.x').onclick=()=>card.remove();
+  const list=document.getElementById('sideList');
+  list.prepend(card); list.scrollTop=0;
+  last=null;
+}
+
+// Nhật ký lượt quay (lưu trên máy này, tải lại trang vẫn còn)
+let LOG=[];
+try{ LOG=JSON.parse(localStorage.getItem('vq_log')||'[]'); }catch(e){ LOG=[]; }
+function saveLog(){ try{ localStorage.setItem('vq_log', JSON.stringify(LOG)); }catch(e){} }
+function renderLog(){
+  const ol=document.getElementById('logList');
+  ol.innerHTML='';
+  LOG.forEach(r=>{
+    const li=document.createElement('li');
+    li.innerHTML=`<span class="t"></span> <b></b> – <i></i>: <span class="q"></span>`;
+    li.querySelector('.t').textContent=r.time;
+    li.querySelector('b').textContent=r.who;
+    li.querySelector('i').textContent=r.cat;
+    li.querySelector('.q').textContent=r.q;
+    ol.appendChild(li);
+  });
+  document.getElementById('logEmpty').style.display=LOG.length?'none':'block';
+}
+function logText(){ return LOG.map((r,i)=>`${i+1}. ${r.who} (${r.cat}): ${r.q}`).join('\n'); }
+
+function pool(){
+  return SEGS.map((s,i)=>i).filter(i => (filter==="all" || SEGS[i].c==+filter) && !used.has(i));
+}
+function poolTotal(){ return SEGS.filter(s => filter==="all" || s.c==+filter).length; }
+function updateMeta(){
+  const left = pool().length, total = poolTotal();
+  meta.innerHTML = `Còn <b>${left}/${total}</b> câu chưa hỏi${used.size ? '<button id="resetBtn">Làm mới</button>' : ''}`;
+  const r = document.getElementById('resetBtn'); if(r) r.onclick = ()=>{ if(!busy){ used.clear(); updateMeta(); } };
+}
+
+function beep(freq, dur){
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.frequency.value=freq; o.type="sine"; o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(.15,audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
+    o.start(); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+
+function setBusy(b){
+  busy=b; spinBtn.disabled=b; hub.classList.toggle('busy',b);
+  document.querySelectorAll('.chip,.name,#swapBtn').forEach(c=>c.disabled=b);
+}
+
+function spin(){
+  if(busy) return;
+  closeQ();
+  if(!player){ nudgeNames(); return; }
+  let p = pool();
+  if(!p.length){ used.forEach(i=>{ if(filter==="all"||SEGS[i].c==+filter) used.delete(i); }); p = pool(); }
+  const pick = p[Math.floor(Math.random()*p.length)];
+  setBusy(true);
+
+  // Tính góc dừng: tâm ô được chọn nằm dưới kim (đỉnh)
+  const jitter = (Math.random()-.5)*STEP*0.6;
+  const center = (pick+.5)*STEP + jitter;
+  const cur = ((rotation%360)+360)%360;
+  let delta = (360 - center) - cur; delta = ((delta%360)+360)%360;
+  rotation += 360*8 + delta;
+  wheel.style.transform = `rotate(${rotation}deg)`;
+
+  let n = SPIN_SEC;
+  hub.classList.add('count');
+  const tick = ()=>{
+    hubBig.textContent = n; hubSmall.textContent = "giây";
+    hub.classList.remove('pulse'); void hub.offsetWidth; hub.classList.add('pulse');
+    beep(n<=3 ? 880 : 520, .15);
+  };
+  tick();
+  timer = setInterval(()=>{
+    n--;
+    if(n>0){ tick(); return; }
+    clearInterval(timer);
+    hub.classList.remove('count','pulse');
+    hubBig.textContent="QUAY";
+    beep(1046,.35);
+    show(pick);
+  },1000);
+}
+
+function show(i){
+  used.add(i);
+  const s=SEGS[i], cat=CATS[s.c];
+  const card=document.getElementById('qcard');
+  card.style.setProperty('--cat',cat.color);
+  card.style.animation='none'; void card.offsetWidth; card.style.animation='';
+  document.getElementById('qTag').textContent=cat.name;
+  document.getElementById('qNum').textContent=`Câu ${s.q+1}`;
+  document.getElementById('qText').textContent=cat.qs[s.q];
+  document.getElementById('qWho').textContent=`👤 ${player}`;
+  last = {who:player, cat:cat.name, color:cat.color, q:cat.qs[s.q]};
+  const d=new Date();
+  LOG.push({time:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`, who:player, cat:cat.name, q:cat.qs[s.q]});
+  saveLog(); renderLog();
+  player = null;                 // lượt sau phải chọn tên lại
+  overlay.classList.add('show');
+  setBusy(false); updateMeta(); renderNames();
+}
+
+spinBtn.onclick = spin;
+document.getElementById('swapBtn').onclick = ()=>{ if(busy) return; player=null; renderNames(); };
+hub.onclick = spin;
+document.getElementById('againBtn').onclick = ()=>{ closeQ(); nudgeNames(); };
+document.getElementById('closeBtn').onclick = closeQ;
+overlay.onclick = e=>{ if(e.target===overlay) closeQ(); };
+document.getElementById('copyLog').onclick = async e=>{
+  const b=e.currentTarget;
+  try{ await navigator.clipboard.writeText(logText()); b.textContent='Đã sao chép ✓'; }
+  catch(err){ b.textContent='Không sao chép được'; }
+  setTimeout(()=>b.textContent='Sao chép',1800);
+};
+let clearArm=false;
+document.getElementById('clearLog').onclick = e=>{
+  const b=e.currentTarget;
+  if(!clearArm){ clearArm=true; b.textContent='Bấm lần nữa để xoá'; setTimeout(()=>{clearArm=false;b.textContent='Xoá nhật ký';},2500); return; }
+  LOG=[]; saveLog(); renderLog(); clearArm=false; b.textContent='Xoá nhật ký';
+};
+renderLog();
+document.getElementById('filters').onclick = e=>{
+  const b=e.target.closest('.chip'); if(!b||busy) return;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));
+  b.classList.add('on'); filter=b.dataset.k; updateMeta();
+};
+updateMeta(); renderNames();
+</script>
+</body>
+</html>

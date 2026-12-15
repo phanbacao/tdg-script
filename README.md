@@ -20,4 +20,11 @@ Cập nhật lần cuối: 06/12/2026
 | Chatbot | SPX doc don (đọc trang quản lý SPX cho bot TDG-pancake) | 1.0.2 | 10/12/2026 | Máy CAO PC | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/spx-doc-don.user.js) | Đọc danh sách đơn 5–8 phút/lần lúc 7h–12h, 15–20 phút giờ khác; lấy lý do SPX ghi và số tài xế khi đơn chuẩn bị giao. Bấm ô 🚚 góc trái dưới để dán link Apps Script |
 | Đăng bài FB | Smh dang bai fb kenh 1 | 6.37 | 07/11/2026 | Máy Cao + Máy Giao | [kho riêng](https://github.com/phanbacao/smh-dang-bai-fb) | (đang ở kho smh-dang-bai-fb) |
 
+## Công cụ web (mở bằng trình duyệt, không cần cài)
+
+| Công cụ | Link |
+|---|---|
+| Chèn chữ lên ảnh vòng trầm | https://phanbacao.github.io/tdg-script/chen-chu-anh/ |
+| Vòng quay câu hỏi SMH | https://phanbacao.github.io/tdg-script/vong-quay/ |
+
 Không có mã bí mật nào trong kho này.
