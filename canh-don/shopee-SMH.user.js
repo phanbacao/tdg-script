@@ -893,7 +893,7 @@
     if (!c) {
       c = document.createElement('div');
       c.id = '__hoatoc_cham';
-      c.style.cssText = 'position:fixed;left:4px;bottom:4px;width:9px;height:9px;border-radius:50%;z-index:2147483647;cursor:pointer;opacity:.9;box-shadow:0 0 0 1px rgba(255,255,255,.7)';
+      c.style.cssText = 'position:fixed;right:4px;bottom:4px;width:9px;height:9px;border-radius:50%;z-index:2147483647;cursor:pointer;opacity:.9;box-shadow:0 0 0 1px rgba(255,255,255,.7)';
       c.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
         if (e.detail >= 3) { clearTimeout(chamHen); chamHen = null; moCauHinhMay(false); return; }

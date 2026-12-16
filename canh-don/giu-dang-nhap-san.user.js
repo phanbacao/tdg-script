@@ -46,8 +46,8 @@
    Mật khẩu chỉ lưu trên máy này (Tampermonkey), không gửi đi đâu ngoài trang
    đăng nhập của chính sàn. Không có link bí mật nào trong file này.
 
-   Giao diện: chấm nhỏ góc trái dưới (không chữ). Bấm 1 lần: xem tình trạng.
-   Bấm 3 lần: mở cài đặt. Lần đầu cài: tự mở cài đặt để nhập tên máy + tài khoản.
+   Giao diện: chạy ngầm, chỉ 1 chấm nhỏ góc phải dưới (không chữ), cạnh chấm của script canh đơn. Bấm 1 lần: xem tình trạng.
+   Bấm 3 lần: mở cài đặt. Lần đầu cài: tự mở cài đặt để nhập tên máy + tài khoản. Các lần tự cập nhật sau giữ nguyên cài đặt, không hỏi lại.
    ============================================================================ */
 
 (function () {
@@ -340,7 +340,7 @@
     return new Promise((res) => {
       const b = document.createElement('div');
       b.id = '__gdn_dem';
-      b.style.cssText = 'position:fixed;left:12px;bottom:40px;z-index:2147483647;background:#1f2937;color:#fff;padding:10px 14px;border-radius:10px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35)';
+      b.style.cssText = 'position:fixed;right:12px;bottom:40px;z-index:2147483647;background:#1f2937;color:#fff;padding:10px 14px;border-radius:10px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35)';
       let s = 12;
       const ve = () => { b.innerHTML = 'Tự đăng nhập sau ' + s + ' giây… <button style="margin-left:8px;font:600 13px system-ui;padding:3px 10px;border-radius:6px;border:0;cursor:pointer">Huỷ</button>'; b.querySelector('button').onclick = () => { clearInterval(iv); b.remove(); log('người bấm Huỷ tự đăng nhập'); res(true); }; };
       ve(); document.body.appendChild(b);
@@ -551,7 +551,7 @@
     let c = document.getElementById('__gdn_cham');
     if (!c) {
       c = document.createElement('div'); c.id = '__gdn_cham';
-      c.style.cssText = 'position:fixed;left:6px;bottom:22px;width:9px;height:9px;border-radius:50%;z-index:2147483646;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.8),0 1px 3px rgba(0,0,0,.4);opacity:.85';
+      c.style.cssText = 'position:fixed;right:18px;bottom:4px;width:9px;height:9px;border-radius:50%;z-index:2147483646;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.8),0 1px 3px rgba(0,0,0,.4);opacity:.85';
       c.addEventListener('click', () => {
         soBam++; clearTimeout(henBam);
         henBam = setTimeout(() => { const n = soBam; soBam = 0; if (n >= 3) moCaiDat(false); else moTinhTrang(); }, 450);
@@ -563,7 +563,7 @@
   function moTinhTrang() {
     const cu = document.getElementById('__gdn_tt'); if (cu) { cu.remove(); return; }
     const p = document.createElement('div'); p.id = '__gdn_tt';
-    p.style.cssText = 'position:fixed;left:6px;bottom:38px;z-index:2147483647;background:#fff;color:#111;border:1px solid #ccc;border-radius:10px;padding:10px 12px;font:13px/1.45 system-ui,sans-serif;max-width:380px;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+    p.style.cssText = 'position:fixed;right:6px;bottom:20px;z-index:2147483647;background:#fff;color:#111;border:1px solid #ccc;border-radius:10px;padding:10px 12px;font:13px/1.45 system-ui,sans-serif;max-width:380px;box-shadow:0 6px 20px rgba(0,0,0,.25)';
     const dong = ['shopee', 'tiktok'].map((s) => {
       if (!sanBat(s)) return '<b>' + SAN[s].ten + '</b>: chưa bật';
       const cn = get('gdn_can_nguoi_' + s, null);
@@ -579,7 +579,7 @@
     const cu = document.getElementById('__gdn_bang'); if (cu) cu.remove();
     const tt = document.getElementById('__gdn_tt'); if (tt) tt.remove();
     const p = document.createElement('div'); p.id = '__gdn_bang';
-    p.style.cssText = 'position:fixed;left:12px;bottom:40px;z-index:2147483647;background:#fff;color:#111;border:1px solid #bbb;border-radius:12px;padding:14px 16px;width:360px;max-height:85vh;overflow:auto;font:14px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
+    p.style.cssText = 'position:fixed;right:12px;bottom:20px;z-index:2147483647;background:#fff;color:#111;border:1px solid #bbb;border-radius:12px;padding:14px 16px;width:360px;max-height:85vh;overflow:auto;font:14px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
     const o = 'width:100%;box-sizing:border-box;font:14px system-ui,sans-serif;padding:7px 9px;border:1px solid #bbb;border-radius:7px;margin:3px 0 8px';
     const nut = 'font:600 14px system-ui,sans-serif;padding:7px 12px;border-radius:7px;border:1px solid #333;cursor:pointer;margin:4px 6px 0 0;background:#fff';
     const khoi = (s) => {
