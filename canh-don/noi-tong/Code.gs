@@ -422,7 +422,7 @@ function goiCao(noiDung) {
     const r = larkApi('patch', '/open-apis/im/v1/messages/' + mid + '/urgent_phone?user_id_type=open_id', { user_id_list: [id] });
     if (r.code === 0) return { ok: true, cach: 'gọi điện' };
     const r2 = larkApi('patch', '/open-apis/im/v1/messages/' + mid + '/urgent_app?user_id_type=open_id', { user_id_list: [id] });
-    if (r2.code === 0) return { ok: true, cach: 'rung trong app, gọi điện lỗi ' + r.code };
+    if (r2.code === 0) return { ok: true, cach: 'rung trong app, gọi điện lỗi ' + r.code + ' ' + r.msg };
     return { ok: false, loi: 'gọi lỗi ' + r.code + ' ' + r.msg };
   } catch (e) { return { ok: false, loi: String(e.message || e) }; }
 }
@@ -524,4 +524,4 @@ function caiDat() {
   return 'đã cài trigger kiemTra mỗi phút';
 }
 // Thử gọi đổ chuông Cao (chạy tay để kiểm app CAOA).
-function thuGoi() { return JSON.stringify(goiCao('🧪 Thử gọi từ nơi tổng canh đơn hoả tốc')); }
+function thuGoi() { const k = JSON.stringify(goiCao('🧪 Thử gọi từ nơi tổng canh đơn hoả tốc')); console.log(k); return k; }
