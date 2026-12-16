@@ -2,7 +2,7 @@
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
 // @version      1.0.1
-// @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn hôm nay cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 10 phút 1 lần) về Nhanh.vn, đọc đơn hoả tốc chưa xử lý và gửi về nơi tổng. Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
+// @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn hôm nay cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 6:00–21:00, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc chưa xử lý và gửi về nơi tổng. Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @noframes
 // @run-at       document-idle
@@ -22,9 +22,10 @@
           (tự tải dữ liệu, sàn, số phút, giờ canh); bấm 3 lần vào chấm để sửa.
           Tải dữ liệu cho TẤT CẢ gian hàng đang có (lấy danh sách gian hàng như ô
           "Gian hàng" của Nhanh.vn), kể cả gian hàng hôm nay chưa có đơn.
-          Thêm Lazada: chỉ tải đơn về Nhanh.vn, mặc định 10 phút 1 lần.
+          Thêm Lazada: chỉ tải đơn về Nhanh.vn, mặc định 2 phút 1 lần.
+          Giờ chạy mặc định 6:00–21:00 cho mọi sàn (sửa trong cài đặt).
 
-   Mỗi 5 phút (7:40–21:00), MỘT tab Nhanh.vn bất kỳ đang mở (chỉnh được trong cài đặt):
+   Mỗi 5 phút (6:00–21:00), MỘT tab Nhanh.vn bất kỳ đang mở (chỉnh được trong cài đặt):
    1. Bấm "Tải dữ liệu" ngầm cho tất cả gian hàng Shopee + TikTok (kéo đơn hôm nay
       từ sàn về Nhanh.vn) — đúng việc Cao vẫn bấm tay ở nút "Tải đơn".
       Lỗi bước này thì vẫn đọc đơn đang có (phương án B).
@@ -32,7 +33,7 @@
    3. Gửi từng đơn về nơi tổng (mỗi đơn 1 lần). Nơi tổng giữ 10 phút: máy canh sàn
       đã báo mã đó thì bỏ, chưa báo thì nơi tổng tự báo nhóm Hoả tốc.
    4. Gửi tín hiệu "còn sống" nguồn Nhanh.vn cho từng shop.
-   Lazada (mặc định 10 phút 1 lần): chỉ "Tải dữ liệu" cho tất cả gian hàng Lazada.
+   Lazada (mặc định 2 phút 1 lần): chỉ "Tải dữ liệu" cho tất cả gian hàng Lazada.
    Nhanh.vn bị đăng xuất → báo nhóm Cao hệ thống (30 phút 1 lần).
 
    Chỉ ĐỌC đơn và tải đơn từ sàn về, không sửa / huỷ / xác nhận đơn nào.
@@ -65,13 +66,14 @@
   const gio = (t) => new Date(t || now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   let MAY = (() => { try { return JSON.parse(get('nh_may', '{}')) || {}; } catch (e) { return {}; } })();
   const luuMay = (m) => { MAY = m; set('nh_may', JSON.stringify(m)); };
-  // Cài đặt của máy (giữ qua các lần tự cập nhật). Mặc định: bật kiểm, tự tải dữ liệu, cả 3 sàn, Shopee/TikTok 5 phút, Lazada 10 phút, 7:40–21:00.
-  const MAC_DINH = { chay: true, tai: true, shopee: true, tiktok: true, lazada: true, ck: 5, ckLzd: 10, tu: '07:40', den: '21:00' };
+  // Cài đặt của máy (giữ qua các lần tự cập nhật). Mặc định: bật kiểm, tự tải dữ liệu, cả 3 sàn, Shopee/TikTok 5 phút, Lazada 2 phút, 6:00–21:00.
+  const MAC_DINH = { chay: true, tai: true, shopee: true, tiktok: true, lazada: true, ck: 5, ckLzd: 2, tu: '06:00', den: '21:00' };
   const cd = (k) => (MAY[k] === undefined || MAY[k] === '' ? MAC_DINH[k] : MAY[k]);
-  const ckPhut = () => Math.max(3, Math.min(15, Number(cd('ck')) || 5));
-  const ckLzd = () => Math.max(5, Math.min(30, Number(cd('ckLzd')) || 10));
+  const ckPhut = () => Math.max(2, Math.min(15, Number(cd('ck')) || 5));
+  const ckLzd = () => Math.max(2, Math.min(30, Number(cd('ckLzd')) || 2));
+  const lzdBat = () => !!(cd('lazada') && cd('tai'));
   const phutCua = (hm, d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || '').trim()); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : d; };
-  const gioCanh = () => [phutCua(cd('tu'), 460), phutCua(cd('den'), 1260)];
+  const gioCanh = () => [phutCua(cd('tu'), 360), phutCua(cd('den'), 1260)];
   const sanBat = () => TAT_SAN.filter((x) => cd(x));
   const sanCanh = () => sanBat().filter((x) => !SAN[x].chiTai);      // sàn có đọc đơn hoả tốc + báo nơi tổng
 
@@ -199,17 +201,20 @@
   let dangChay = false;
   async function luot(bamTay) {
     if (dangChay) return;
-    if (!bamTay && (!cd('chay') || !MAY.ten || !trongGio() || now() < get('nh_next', 0))) return;
+    // Shopee/TikTok và Lazada có nhịp riêng; lượt chạy khi một trong hai tới hạn.
+    const denChinh = bamTay || now() >= get('nh_next', 0);
+    const denLzd = lzdBat() && (bamTay || now() >= get('nh_next_lzd', 0));
+    if (!bamTay && (!cd('chay') || !MAY.ten || !trongGio() || !(denChinh && sanCanh().length) && !denLzd)) return;
     if (now() - get('nh_khoa', 0) < 3 * PHUT) return;              // tab Nhanh.vn khác đang chạy
-    dangChay = true; set('nh_khoa', now()); set('nh_next', now() + ckPhut() * PHUT);
+    dangChay = true; set('nh_khoa', now()); if (denChinh) set('nh_next', now() + ckPhut() * PHUT);
     const kq = { t: now(), shopee: '', tiktok: '', lazada: '', loi: '' };
     try {
       const daGui = get('nh_da_gui', {});
       Object.keys(daGui).forEach((m) => { if (now() - daGui[m] > 30 * 3600000) delete daGui[m]; });
       const shopIds = get('nh_shop', {});
-      const denLzd = now() >= get('nh_next_lzd', 0);
+      const cu = get('nh_kq', {}) || {};
       for (const san of sanBat()) {
-        if (SAN[san].chiTai && (!cd('tai') || !denLzd)) { kq[san] = get('nh_kq', {})[san] || ''; continue; }
+        if (SAN[san].chiTai ? !denLzd : !denChinh) { kq[san] = cu[san] || ''; continue; }
         // tải dữ liệu (phương án A) cho TẤT CẢ gian hàng — lỗi thì vẫn đọc đơn đang có (phương án B)
         let tai = '';
         if (cd('tai')) {
@@ -292,9 +297,9 @@
       '<div id="__nh_khac" style="padding-left:6px;border-left:3px solid #e5e7eb;margin-bottom:8px">' +
       '<label style="display:block"><input type="checkbox" id="__nh_tai"> Tự bấm "Tải dữ liệu" (kéo đơn từ sàn về Nhanh.vn)</label>' +
       '<label style="margin-right:12px"><input type="checkbox" id="__nh_shopee"> Shopee</label><label style="margin-right:12px"><input type="checkbox" id="__nh_tiktok"> TikTok</label><label><input type="checkbox" id="__nh_lazada"> Lazada</label>' +
-      '<div style="margin-top:6px">Shopee, TikTok mỗi <input id="__nh_ck" type="number" min="3" max="15" style="width:52px;padding:4px;border:1px solid #bbb;border-radius:6px"> phút (3–15)</div>' +
-      '<div style="margin-top:6px">Lazada mỗi <input id="__nh_ckl" type="number" min="5" max="30" style="width:52px;padding:4px;border:1px solid #bbb;border-radius:6px"> phút (5–30), chỉ tải đơn</div>' +
-      '<div style="margin-top:6px">Giờ canh từ <input id="__nh_tu" style="width:58px;padding:4px;border:1px solid #bbb;border-radius:6px"> đến <input id="__nh_den" style="width:58px;padding:4px;border:1px solid #bbb;border-radius:6px"></div>' +
+      '<div style="margin-top:6px">Shopee, TikTok mỗi <input id="__nh_ck" type="number" min="2" max="15" style="width:52px;padding:4px;border:1px solid #bbb;border-radius:6px"> phút (2–15)</div>' +
+      '<div style="margin-top:6px">Lazada mỗi <input id="__nh_ckl" type="number" min="2" max="30" style="width:52px;padding:4px;border:1px solid #bbb;border-radius:6px"> phút (2–30), chỉ tải đơn</div>' +
+      '<div style="margin-top:6px">Giờ chạy (mọi sàn) từ <input id="__nh_tu" style="width:58px;padding:4px;border:1px solid #bbb;border-radius:6px"> đến <input id="__nh_den" style="width:58px;padding:4px;border:1px solid #bbb;border-radius:6px"></div>' +
       '</div>' +
       (tk() ? '<div style="color:#15803d;margin-bottom:6px">Đã nối nơi tổng.</div>' : '<div>Mã ghép nơi tổng (6 số, lấy ở bảng máy Cao)<input id="__nh_ma" inputmode="numeric" style="' + o + '"></div>') +
       '<div id="__nh_tb" style="color:#555;min-height:18px;margin:4px 0"></div>' +
@@ -311,11 +316,11 @@
     $('__nh_luu').onclick = async () => {
       const ten = $('__nh_ten').value.trim(); if (!ten) { $('__nh_tb').textContent = 'Cần nhập tên máy.'; return; }
       const tu = $('__nh_tu').value.trim(), den = $('__nh_den').value.trim();
-      if (phutCua(tu, -1) < 0 || phutCua(den, -1) < 0 || phutCua(tu, 0) >= phutCua(den, 0)) { $('__nh_tb').textContent = 'Giờ canh cần dạng 07:40 và giờ bắt đầu trước giờ kết thúc.'; return; }
+      if (phutCua(tu, -1) < 0 || phutCua(den, -1) < 0 || phutCua(tu, 0) >= phutCua(den, 0)) { $('__nh_tb').textContent = 'Giờ chạy cần dạng 06:00 và giờ bắt đầu trước giờ kết thúc.'; return; }
       if (!$('__nh_shopee').checked && !$('__nh_tiktok').checked && !$('__nh_lazada').checked && $('__nh_chay').checked) { $('__nh_tb').textContent = 'Cần chọn ít nhất 1 sàn.'; return; }
       const doi = ten !== MAY.ten;
       luuMay(Object.assign({}, MAY, { ten, chay: $('__nh_chay').checked, tai: $('__nh_tai').checked, shopee: $('__nh_shopee').checked, tiktok: $('__nh_tiktok').checked, lazada: $('__nh_lazada').checked,
-        ck: Math.max(3, Math.min(15, Number($('__nh_ck').value) || 5)), ckLzd: Math.max(5, Math.min(30, Number($('__nh_ckl').value) || 10)), tu, den }));
+        ck: Math.max(2, Math.min(15, Number($('__nh_ck').value) || 5)), ckLzd: Math.max(2, Math.min(30, Number($('__nh_ckl').value) || 2)), tu, den }));
       set('nh_next', 0); set('nh_next_lzd', 0);
       let msg = 'Đã lưu' + (cd('chay') ? '.' : ', máy này TẮT kiểm đơn.');
       const ma = $('__nh_ma') ? $('__nh_ma').value.trim() : '';
