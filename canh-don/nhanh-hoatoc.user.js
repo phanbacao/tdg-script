@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.0
-// @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: 5 phút 1 lần tự "Tải dữ liệu" đơn hôm nay từ Shopee + TikTok về Nhanh.vn, đọc đơn hoả tốc chưa xử lý và gửi về nơi tổng. Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
+// @version      1.0.1
+// @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn hôm nay cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 6:00–21:00, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc chưa xử lý và gửi về nơi tổng. Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @noframes
 // @run-at       document-idle
@@ -17,16 +17,23 @@
 // ==/UserScript==
 
 /* ============================================================================
-   DỰ PHÒNG NHANH.VN — Bản 1.0 (17/12/2026)
+   DỰ PHÒNG NHANH.VN — Bản 1.0.1 (17/12/2026)
+   1.0.1: lần cài đầu có tick "Chạy kiểm đơn trên máy này" và các cài đặt
+          (tự tải dữ liệu, sàn, số phút, giờ canh); bấm 3 lần vào chấm để sửa.
+          Tải dữ liệu cho TẤT CẢ gian hàng đang có (lấy danh sách gian hàng như ô
+          "Gian hàng" của Nhanh.vn), kể cả gian hàng hôm nay chưa có đơn.
+          Thêm Lazada: chỉ tải đơn về Nhanh.vn, mặc định 2 phút 1 lần.
+          Giờ chạy mặc định 6:00–21:00 cho mọi sàn (sửa trong cài đặt).
 
-   Mỗi 5 phút (7:40–21:00), MỘT tab Nhanh.vn bất kỳ đang mở:
-   1. Bấm "Tải dữ liệu" ngầm cho từng gian hàng Shopee + TikTok (kéo đơn hôm nay
+   Mỗi 5 phút (6:00–21:00), MỘT tab Nhanh.vn bất kỳ đang mở (chỉnh được trong cài đặt):
+   1. Bấm "Tải dữ liệu" ngầm cho tất cả gian hàng Shopee + TikTok (kéo đơn hôm nay
       từ sàn về Nhanh.vn) — đúng việc Cao vẫn bấm tay ở nút "Tải đơn".
       Lỗi bước này thì vẫn đọc đơn đang có (phương án B).
    2. Đọc danh sách đơn hôm nay, lọc đơn HOẢ TỐC chưa giao (Mới / Đã xác nhận…).
    3. Gửi từng đơn về nơi tổng (mỗi đơn 1 lần). Nơi tổng giữ 10 phút: máy canh sàn
       đã báo mã đó thì bỏ, chưa báo thì nơi tổng tự báo nhóm Hoả tốc.
    4. Gửi tín hiệu "còn sống" nguồn Nhanh.vn cho từng shop.
+   Lazada (mặc định 2 phút 1 lần): chỉ "Tải dữ liệu" cho tất cả gian hàng Lazada.
    Nhanh.vn bị đăng xuất → báo nhóm Cao hệ thống (30 phút 1 lần).
 
    Chỉ ĐỌC đơn và tải đơn từ sàn về, không sửa / huỷ / xác nhận đơn nào.
@@ -37,16 +44,17 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0';
+  const PHIEN_BAN = '1.0.1';
   const FILE = 'nhanh-hoatoc';
   const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const PHUT = 60000;
-  const CHU_KY = 5;                         // phút
-  const GIO = [7 * 60 + 40, 21 * 60];
   const SAN = {
-    shopee: { ten: 'Shopee', duong: '/ecommerce/shopee/order', kenh: '42' },
-    tiktok: { ten: 'TikTok', duong: '/ecommerce/tiktok/order', kenh: '' },
+    // app: mã sàn ở ô "Gian hàng" (loadseller); thamSo: tên tham số lượt tải (đã đối chiếu nút thật 17/12/2026)
+    shopee: { ten: 'Shopee', duong: '/ecommerce/shopee/order', kenh: '42', app: '8195', thamSo: 'tab' },
+    tiktok: { ten: 'TikTok', duong: '/ecommerce/tiktok/order', kenh: '', app: '8855', thamSo: 'tab' },
+    lazada: { ten: 'Lazada', duong: '/ecommerce/lazada/order', kenh: '41', app: '8142', thamSo: 'act', chiTai: true },
   };
+  const TAT_SAN = ['shopee', 'tiktok', 'lazada'];
   const HOA_TOC_ID = [5, 17];
   const HOA_TOC_RE = /h[oỏ][aả]\s*t[oố]c|instant|trong ngày/i;
   const XONG_RE = /h[uủ]y|thành công|đang chuyển|đang giao|trả hàng|hoàn|thất bại|đã giao/i;
@@ -58,6 +66,16 @@
   const gio = (t) => new Date(t || now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   let MAY = (() => { try { return JSON.parse(get('nh_may', '{}')) || {}; } catch (e) { return {}; } })();
   const luuMay = (m) => { MAY = m; set('nh_may', JSON.stringify(m)); };
+  // Cài đặt của máy (giữ qua các lần tự cập nhật). Mặc định: bật kiểm, tự tải dữ liệu, cả 3 sàn, Shopee/TikTok 5 phút, Lazada 2 phút, 6:00–21:00.
+  const MAC_DINH = { chay: true, tai: true, shopee: true, tiktok: true, lazada: true, ck: 5, ckLzd: 2, tu: '06:00', den: '21:00' };
+  const cd = (k) => (MAY[k] === undefined || MAY[k] === '' ? MAC_DINH[k] : MAY[k]);
+  const ckPhut = () => Math.max(2, Math.min(15, Number(cd('ck')) || 5));
+  const ckLzd = () => Math.max(2, Math.min(30, Number(cd('ckLzd')) || 2));
+  const lzdBat = () => !!(cd('lazada') && cd('tai'));
+  const phutCua = (hm, d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || '').trim()); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : d; };
+  const gioCanh = () => [phutCua(cd('tu'), 360), phutCua(cd('den'), 1260)];
+  const sanBat = () => TAT_SAN.filter((x) => cd(x));
+  const sanCanh = () => sanBat().filter((x) => !SAN[x].chiTai);      // sàn có đọc đơn hoả tốc + báo nơi tổng
 
   function log(m) {
     const a = get('nh_log', []); a.push({ t: now(), m: String(m).slice(0, 300) });
@@ -65,7 +83,7 @@
     try { console.log('[Nhanh hoả tốc ' + PHIEN_BAN + '] ' + m); } catch (e) {}
   }
   function vn(t) { return new Date((t || now()) + (7 * 60 + new Date().getTimezoneOffset()) * PHUT); }
-  function trongGio() { const d = vn(); const p = d.getHours() * 60 + d.getMinutes(); return p >= GIO[0] && p < GIO[1]; }
+  function trongGio() { const d = vn(), g = gioCanh(); const p = d.getHours() * 60 + d.getMinutes(); return p >= g[0] && p < g[1]; }
   function ngay(t) { const d = vn(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function shopCua(ten) { return /THHX|H[àa] X[áa]/i.test(ten) ? 'THHX' : /SMH|S[ơo]n M[ộo]c/i.test(ten) ? 'SMH' : ''; }
   function laHoaToc(o) {
@@ -117,22 +135,50 @@
     if (j.code !== 1) throw new Error('Nhanh.vn báo lỗi: ' + String((j.messages || []).join(' ')).slice(0, 100));
     return j.data;
   }
-  // Bước 1: tải đơn hôm nay từ sàn về Nhanh.vn ("Tải dữ liệu")
+  // Bước 1: tải đơn hôm nay từ sàn về Nhanh.vn — giống hệt nút "Tải đơn" > "Khoảng ngày" > "Hôm nay" > "Tải dữ liệu"
+  // (đã đối chiếu lệnh thật của nút ngày 17/12/2026): khoảng ngày = HÔM NAY theo giờ Việt Nam 00:00:00 → 23:59:59,
+  // chạy 2 lượt như 2 nút gạt "Theo ngày tạo" (tab=get) và "Theo ngày cập nhật" (tab=updatestatus).
+  // Lưu ý: ô ngày trên trang Nhanh.vn có lúc tự để ngày hôm trước, script không dùng ô đó mà tự tính ngày.
+  function khoangHomNay(t) { const d = ngay(t); return { fromDate: d + ' 00:00:00', toDate: d + ' 23:59:59' }; }
   async function taiDon(san, shopId) {
-    let cursor = '', loi = 0, ve = 0;
-    for (let page = 1; page <= 10; page++) {
-      const d = await goi(SAN[san].duong, { shopId, fromDate: ngay() + ' 00:00:00', status: '', cursor, page: String(page), tab: 'get' });
-      ve += (d.success || []).length; loi += (d.errors || []).length;
-      if (Number(d.isFinished) === 1 || !d.cursor && page > 1) break;
-      cursor = d.cursor || ''; await cho(400);
+    let loi = 0, ve = 0;
+    const k = khoangHomNay();
+    const ts = SAN[san].thamSo;
+    for (const luotTai of ['get', 'updatestatus']) {
+      let cursor = '';
+      for (let page = 1; page <= 10; page++) {
+        const b = { shopId, fromDate: k.fromDate, toDate: k.toDate, status: '' };
+        if (page === 1 || cursor) b.cursor = cursor;                  // Lazada sang trang 2 không gửi cursor (như nút thật)
+        b.page = String(page); b[ts] = luotTai;
+        const d = await goi(SAN[san].duong, b);
+        ve += Array.isArray(d.success) ? d.success.length : 0; loi += Array.isArray(d.errors) ? d.errors.length : 0;
+        if (Number(d.isFinished) === 1 || ts === 'tab' && !d.cursor && page > 1) break;
+        cursor = d.cursor || ''; await cho(400);
+      }
+      await cho(300);
     }
     return { ve, loi };
+  }
+  // Danh sách TẤT CẢ gian hàng của sàn, giống ô "Gian hàng" trong hộp "Tải đơn" (loadseller).
+  // Giữ 6 giờ. Lỗi thì dùng bản đã giữ (phương án B), rồi tới gian hàng học được từ đơn (phương án C).
+  async function dsShop(san) {
+    const giu = get('nh_ds_shop', {}), c = giu[san];
+    if (c && now() - c.t < 6 * 60 * PHUT && Object.keys(c.ds || {}).length) return c.ds;
+    try {
+      const d = await goi('/ecommerce/manage/loadseller', { 'appIds[0]': SAN[san].app, isAppAds: '0' });
+      const ds = {};
+      (Array.isArray(d) ? d : []).forEach((x) => { if (x && x.shopId && String(x.appId) === SAN[san].app) ds[String(x.shopName || x.shopId)] = String(x.shopId); });
+      if (Object.keys(ds).length) { giu[san] = { t: now(), ds }; set('nh_ds_shop', giu); return ds; }
+      log(SAN[san].ten + ': danh sách gian hàng rỗng, dùng bản đã giữ');
+    } catch (e) { if (e.dangXuat) throw e; log(SAN[san].ten + ': lấy danh sách gian hàng lỗi — ' + e.message); }
+    return (c && c.ds) || {};
   }
   // Bước 2: đọc danh sách đơn hôm nay
   async function docDon(san) {
     let tat = [];
     for (let page = 1; page <= 6; page++) {
-      const b = { page: String(page), fromDate: ngay(), toDate: ngay(), step: '2' };
+      const b = { page: String(page), fromDate: ngay(), toDate: ngay() };
+      if (san !== 'lazada') b.step = '2';
       if (SAN[san].kenh) b.saleChannels = SAN[san].kenh;
       const d = await goi(SAN[san].duong, b);
       if (!d || Array.isArray(d)) break;
@@ -155,21 +201,33 @@
   let dangChay = false;
   async function luot(bamTay) {
     if (dangChay) return;
-    if (!bamTay && (!trongGio() || now() < get('nh_next', 0))) return;
+    // Shopee/TikTok và Lazada có nhịp riêng; lượt chạy khi một trong hai tới hạn.
+    const denChinh = bamTay || now() >= get('nh_next', 0);
+    const denLzd = lzdBat() && (bamTay || now() >= get('nh_next_lzd', 0));
+    if (!bamTay && (!cd('chay') || !MAY.ten || !trongGio() || !(denChinh && sanCanh().length) && !denLzd)) return;
     if (now() - get('nh_khoa', 0) < 3 * PHUT) return;              // tab Nhanh.vn khác đang chạy
-    dangChay = true; set('nh_khoa', now()); set('nh_next', now() + CHU_KY * PHUT);
-    const kq = { t: now(), shopee: '', tiktok: '', loi: '' };
+    dangChay = true; set('nh_khoa', now()); if (denChinh) set('nh_next', now() + ckPhut() * PHUT);
+    const kq = { t: now(), shopee: '', tiktok: '', lazada: '', loi: '' };
     try {
       const daGui = get('nh_da_gui', {});
       Object.keys(daGui).forEach((m) => { if (now() - daGui[m] > 30 * 3600000) delete daGui[m]; });
       const shopIds = get('nh_shop', {});
-      for (const san of ['shopee', 'tiktok']) {
-        // tải dữ liệu (phương án A) — lỗi thì vẫn đọc đơn đang có (phương án B)
+      const cu = get('nh_kq', {}) || {};
+      for (const san of sanBat()) {
+        if (SAN[san].chiTai ? !denLzd : !denChinh) { kq[san] = cu[san] || ''; continue; }
+        // tải dữ liệu (phương án A) cho TẤT CẢ gian hàng — lỗi thì vẫn đọc đơn đang có (phương án B)
         let tai = '';
-        for (const [ten, id] of Object.entries(shopIds[san] || {})) {
-          try { const r = await taiDon(san, id); tai += shopCua(ten) + ' +' + r.ve + (r.loi ? '/' + r.loi + ' lỗi' : '') + ' '; }
-          catch (e) { if (e.dangXuat) throw e; tai += shopCua(ten) + ' tải lỗi '; log(SAN[san].ten + ' ' + ten + ': tải dữ liệu lỗi — ' + e.message); }
+        if (cd('tai')) {
+          const tat = Object.assign({}, shopIds[san] || {}, await dsShop(san));
+          if (!Object.keys(tat).length) tai = 'chưa biết gian hàng ';
+          for (const [ten, id] of Object.entries(tat)) {
+            try { const r = await taiDon(san, id); tai += (shopCua(ten) || ten) + ' +' + r.ve + (r.loi ? '/' + r.loi + ' lỗi' : '') + ' '; }
+            catch (e) { if (e.dangXuat) throw e; tai += (shopCua(ten) || ten) + ' tải lỗi '; log(SAN[san].ten + ' ' + ten + ': tải dữ liệu lỗi — ' + e.message); }
+            await cho(300);
+          }
+          shopIds[san] = Object.assign(shopIds[san] || {}, tat);
         }
+        if (SAN[san].chiTai) { set('nh_next_lzd', now() + ckLzd() * PHUT); kq[san] = tai + '· ' + gio(); continue; }
         const ds = await docDon(san);
         ds.forEach((o) => { const ten = o.channel && o.channel.sellerName; if (ten && o.channel.shopId) { shopIds[san] = shopIds[san] || {}; shopIds[san][ten] = String(o.channel.shopId); } });
         const ht = ds.filter((o) => laHoaToc(o) && chuaXong(o) && moiDay(o) && shopCua(o.channel.sellerName));
@@ -182,19 +240,19 @@
         }
         // tín hiệu còn sống nguồn Nhanh.vn cho từng shop của sàn này
         for (const shop of ['SMH', 'THHX']) {
-          if (tk() && Object.keys(shopIds[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', tt: 'ok', ck: CHU_KY * 60, ban: PHIEN_BAN, ct: ds.length + ' đơn hôm nay' });
+          if (tk() && Object.keys(shopIds[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', tt: 'ok', ck: ckPhut() * 60, ban: PHIEN_BAN, ct: ds.length + ' đơn hôm nay' });
         }
         kq[san] = tai + '· ' + ds.length + ' đơn hôm nay · ' + ht.length + ' hoả tốc chưa giao' + (moi ? ' · gửi nơi tổng ' + moi : '');
       }
       set('nh_shop', shopIds); set('nh_da_gui', daGui); set('nh_loi_lien', 0);
-      log('Shopee: ' + kq.shopee + ' | TikTok: ' + kq.tiktok);
+      log(sanBat().map((s) => SAN[s].ten + ': ' + (kq[s] || '-')).join(' | '));
     } catch (e) {
       kq.loi = e.message; log('LỖI: ' + e.message);
       const n = get('nh_loi_lien', 0) + 1; set('nh_loi_lien', n);
       set('nh_next', now() + 2 * PHUT);                              // lỗi: 2 phút sau thử lại
       if (e.dangXuat) {
         const biet = get('nh_shop', {});
-        for (const san of ['shopee', 'tiktok']) for (const shop of ['SMH', 'THHX']) if (tk() && Object.keys(biet[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', tt: 'dang_xuat', ck: CHU_KY * 60, ban: PHIEN_BAN });
+        for (const san of sanCanh()) for (const shop of ['SMH', 'THHX']) if (tk() && Object.keys(biet[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', tt: 'dang_xuat', ck: ckPhut() * 60, ban: PHIEN_BAN });
         baoHeThong('dang_xuat', 'Nhanh.vn bị đăng xuất, cần đăng nhập lại.');
       } else if (n >= 3) baoHeThong('loi', n + ' lượt liền không đọc được đơn (' + e.message + ').');
     } finally { set('nh_kq', kq); set('nh_khoa', 0); dangChay = false; veCham(); }
@@ -212,7 +270,7 @@
       document.body.appendChild(c);
     }
     const kq = get('nh_kq', null);
-    c.style.background = !MAY.ten || !tk() ? '#9ca3af' : kq && kq.loi ? '#dc2626' : kq && now() - kq.t < 15 * PHUT ? '#16a34a' : '#f59e0b';
+    c.style.background = !MAY.ten || !tk() || !cd('chay') ? '#9ca3af' : kq && kq.loi ? '#dc2626' : kq && now() - kq.t < 15 * PHUT ? '#16a34a' : '#f59e0b';
   }
   function tinhTrang() {
     const cu = document.getElementById('__nh_tt'); if (cu) { cu.remove(); return; }
@@ -220,8 +278,9 @@
     p.style.cssText = 'position:fixed;right:6px;bottom:20px;z-index:2147483647;background:#fff;color:#111;border:1px solid #ccc;border-radius:10px;padding:10px 12px;font:13px/1.45 system-ui,sans-serif;max-width:400px;box-shadow:0 6px 20px rgba(0,0,0,.25)';
     const kq = get('nh_kq', null);
     const nk = get('nh_log', []).slice(-8).reverse().map((x) => gio(x.t) + ' ' + x.m.replace(/</g, '&lt;')).join('<br>');
-    p.innerHTML = '<b>Nhanh.vn dự phòng ' + PHIEN_BAN + ' · ' + (MAY.ten || 'máy chưa đặt tên') + '</b><br>' + (tk() ? 'Đã nối nơi tổng' : 'Chưa nối nơi tổng') + ' · ' + (trongGio() ? 'trong giờ canh' : 'ngoài giờ canh (7:40–21:00)') +
+    p.innerHTML = '<b>Nhanh.vn dự phòng ' + PHIEN_BAN + ' · ' + (MAY.ten || 'máy chưa đặt tên') + '</b><br>' + (tk() ? 'Đã nối nơi tổng' : 'Chưa nối nơi tổng') + ' · ' + (!cd('chay') ? 'máy này đang TẮT kiểm đơn' : trongGio() ? 'trong giờ canh, ' + ckPhut() + ' phút/lượt' + (cd('lazada') ? ', Lazada ' + ckLzd() + ' phút' : '') : 'ngoài giờ canh (' + cd('tu') + '–' + cd('den') + ')') +
       (kq ? '<br>Lượt cuối ' + gio(kq.t) + (kq.loi ? ': <span style="color:#dc2626">' + kq.loi + '</span>' : '') : '') +
+      (Object.keys(get('nh_shop', {})).length ? '<br>Gian hàng: ' + TAT_SAN.filter((s) => get('nh_shop', {})[s]).map((s) => SAN[s].ten + ' ' + Object.keys(get('nh_shop', {})[s]).length).join(', ') : '') +
       '<div style="margin-top:6px;color:#555;font-size:12px;max-height:160px;overflow:auto">' + (nk || 'chưa có nhật ký') + '</div>';
     document.body.appendChild(p);
   }
@@ -234,18 +293,36 @@
     p.innerHTML = '<div style="font-weight:700;margin-bottom:6px">Nhanh.vn dự phòng hoả tốc ' + PHIEN_BAN + '</div>' +
       (lanDau ? '<div style="color:#b45309;margin-bottom:6px">Lần đầu cài trên máy này: nhập tên máy.</div>' : '') +
       '<div>Tên máy<input id="__nh_ten" style="' + o + '"></div>' +
+      '<label style="display:block;margin:2px 0 6px;font-weight:600"><input type="checkbox" id="__nh_chay"> Chạy kiểm đơn trên máy này</label>' +
+      '<div id="__nh_khac" style="padding-left:6px;border-left:3px solid #e5e7eb;margin-bottom:8px">' +
+      '<label style="display:block"><input type="checkbox" id="__nh_tai"> Tự bấm "Tải dữ liệu" (kéo đơn từ sàn về Nhanh.vn)</label>' +
+      '<label style="margin-right:12px"><input type="checkbox" id="__nh_shopee"> Shopee</label><label style="margin-right:12px"><input type="checkbox" id="__nh_tiktok"> TikTok</label><label><input type="checkbox" id="__nh_lazada"> Lazada</label>' +
+      '<div style="margin-top:6px">Shopee, TikTok mỗi <input id="__nh_ck" type="number" min="2" max="15" style="width:52px;padding:4px;border:1px solid #bbb;border-radius:6px"> phút (2–15)</div>' +
+      '<div style="margin-top:6px">Lazada mỗi <input id="__nh_ckl" type="number" min="2" max="30" style="width:52px;padding:4px;border:1px solid #bbb;border-radius:6px"> phút (2–30), chỉ tải đơn</div>' +
+      '<div style="margin-top:6px">Giờ chạy (mọi sàn) từ <input id="__nh_tu" style="width:58px;padding:4px;border:1px solid #bbb;border-radius:6px"> đến <input id="__nh_den" style="width:58px;padding:4px;border:1px solid #bbb;border-radius:6px"></div>' +
+      '</div>' +
       (tk() ? '<div style="color:#15803d;margin-bottom:6px">Đã nối nơi tổng.</div>' : '<div>Mã ghép nơi tổng (6 số, lấy ở bảng máy Cao)<input id="__nh_ma" inputmode="numeric" style="' + o + '"></div>') +
       '<div id="__nh_tb" style="color:#555;min-height:18px;margin:4px 0"></div>' +
       '<button id="__nh_luu" style="' + nut + ';background:#111;color:#fff">Lưu</button><button id="__nh_thu" style="' + nut + '">Chạy thử 1 lượt</button><button id="__nh_dong" style="' + nut + '">Đóng</button>';
     document.body.appendChild(p);
     const $ = (id) => document.getElementById(id);
     $('__nh_ten').value = MAY.ten || '';
+    ['chay', 'tai', 'shopee', 'tiktok', 'lazada'].forEach((k) => { $('__nh_' + k).checked = !!cd(k); });
+    $('__nh_ck').value = ckPhut(); $('__nh_ckl').value = ckLzd(); $('__nh_tu').value = cd('tu'); $('__nh_den').value = cd('den');
+    const moKhac = () => { $('__nh_khac').style.opacity = $('__nh_chay').checked ? '1' : '.45'; };
+    $('__nh_chay').onchange = moKhac; moKhac();
     $('__nh_dong').onclick = () => p.remove();
-    $('__nh_thu').onclick = async () => { $('__nh_tb').textContent = 'Đang chạy…'; await luot(true); const kq = get('nh_kq', {}); $('__nh_tb').textContent = kq.loi ? 'Lỗi: ' + kq.loi : 'Xong ' + gio() + ': Shopee ' + kq.shopee + ' · TikTok ' + kq.tiktok; };
+    $('__nh_thu').onclick = async () => { set('nh_next_lzd', 0); $('__nh_tb').textContent = 'Đang chạy…'; await luot(true); const kq = get('nh_kq', {}); $('__nh_tb').textContent = kq.loi ? 'Lỗi: ' + kq.loi : 'Xong ' + gio() + ': ' + sanBat().map((s) => SAN[s].ten + ' ' + (kq[s] || '-')).join(' · '); };
     $('__nh_luu').onclick = async () => {
       const ten = $('__nh_ten').value.trim(); if (!ten) { $('__nh_tb').textContent = 'Cần nhập tên máy.'; return; }
-      const doi = ten !== MAY.ten; luuMay(Object.assign({}, MAY, { ten }));
-      let msg = 'Đã lưu.';
+      const tu = $('__nh_tu').value.trim(), den = $('__nh_den').value.trim();
+      if (phutCua(tu, -1) < 0 || phutCua(den, -1) < 0 || phutCua(tu, 0) >= phutCua(den, 0)) { $('__nh_tb').textContent = 'Giờ chạy cần dạng 06:00 và giờ bắt đầu trước giờ kết thúc.'; return; }
+      if (!$('__nh_shopee').checked && !$('__nh_tiktok').checked && !$('__nh_lazada').checked && $('__nh_chay').checked) { $('__nh_tb').textContent = 'Cần chọn ít nhất 1 sàn.'; return; }
+      const doi = ten !== MAY.ten;
+      luuMay(Object.assign({}, MAY, { ten, chay: $('__nh_chay').checked, tai: $('__nh_tai').checked, shopee: $('__nh_shopee').checked, tiktok: $('__nh_tiktok').checked, lazada: $('__nh_lazada').checked,
+        ck: Math.max(2, Math.min(15, Number($('__nh_ck').value) || 5)), ckLzd: Math.max(2, Math.min(30, Number($('__nh_ckl').value) || 2)), tu, den }));
+      set('nh_next', 0); set('nh_next_lzd', 0);
+      let msg = 'Đã lưu' + (cd('chay') ? '.' : ', máy này TẮT kiểm đơn.');
       const ma = $('__nh_ma') ? $('__nh_ma').value.trim() : '';
       if (coHub() && (ma || (tk() && doi))) { const j = await dangKy(ma); msg += j.ok ? ' Đã nối nơi tổng.' : ' Chưa nối được nơi tổng (' + (j.loi === 'ma_ghep_sai' ? 'mã ghép sai hoặc hết hạn' : j.loi) + ').'; }
       $('__nh_tb').textContent = msg; veCham();

@@ -1,5 +1,7 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.0.2 (17/12/2026) — tạm TẮT gọi đổ chuông, mất canh chỉ nhắn nhóm Cao hệ thống
+                            (bật lại: Script Property GOI_DIEN = 1)
    Bản 1.0.1 (17/12/2026) — thêm báo cáo máy nào đã lên bản mới, máy Cao luôn là Main
 
    Mọi máy canh đơn (Tampermonkey trên Shopee/TikTok, script Nhanh.vn) gửi tín
@@ -7,8 +9,8 @@
    1. Nhận tin báo đơn/hệ thống, CHỐNG TRÙNG (2 máy cùng thấy 1 đơn chỉ báo 1 lần)
       rồi bắn vào đúng nhóm Lark (webhook không tính lượt API của Lark).
    2. Nhận tín hiệu "còn sống" của từng máy. Trong giờ canh (7:40–21:00), shop nào
-      KHÔNG còn máy nào đọc được đơn quá 5 phút thì: nhắn nhóm Cao hệ thống + gọi
-      đổ chuông Cao qua app Lark CAOA, 5 phút 1 lần, tối đa 5 lần. Có máy canh
+      KHÔNG còn máy nào đọc được đơn quá 5 phút thì: nhắn nhóm Cao hệ thống
+      (gọi đổ chuông qua app CAOA chỉ khi GOI_DIEN = 1), 5 phút 1 lần, tối đa 5 lần. Có máy canh
       lại thì báo "✅ đã canh lại".
    3. Giữ đơn dự phòng từ Nhanh.vn 10 phút, script sàn không nhắc tới mã đó thì báo.
    4. Trang trạng thái (mở link web app): máy nào đang canh, bản nào, GitHub bản nào.
@@ -24,6 +26,7 @@
    - LARK_APP_ID, LARK_APP_SECRET : app Lark CAOA (để gọi đổ chuông)
    - CAO_EMAIL hoặc CAO_OPEN_ID   : tài khoản Lark của Cao (người được gọi)
    - HC_URL (không bắt buộc)      : link Healthchecks riêng của nơi tổng
+   - GOI_DIEN (không bắt buộc)    : 1 = gọi đổ chuông Cao khi mất canh; để trống = chỉ nhắn nhóm
    ========================================================================== */
 
 const CFG = {
@@ -41,7 +44,7 @@ const CFG = {
   TEN_FILE: { 'shopee-SMH': 'Shopee SMH', 'shopee-THHX': 'Shopee THHX', 'tiktok-SMH': 'TikTok SMH', 'tiktok-THHX': 'TikTok THHX', 'nhanh-hoatoc': 'Nhanh.vn dự phòng', 'giu-dang-nhap-san': 'Giữ đăng nhập sàn' },
   GIO_BAO_BAN: [2, 8],                         // báo bản mới sau 2 tiếng, nhắc lần cuối sau 8 tiếng
   NGAY_MAY_NGHI: 3,                            // máy không gửi tín hiệu quá 3 ngày = máy nghỉ, không tính
-  PHIEN_BAN: '1.0.1',
+  PHIEN_BAN: '1.0.2',
 };
 
 const P = function () { return PropertiesService.getScriptProperties(); };
@@ -374,6 +377,12 @@ function baoDong(san, shop, nguon, mat, now) {
   const phut = Math.round((now - mat.tu) / 60000);
   const tieuDe = '📞 ' + tenShop(san, shop) + ' · không máy nào canh được ' + phut + ' phút';
   const chiTiet = nguon.map(function (v) { return '- ' + moTaNguon(v, now); }).join('\n');
+  // Cao dặn 17/12: tạm chưa gọi, chỉ nhắn nhóm. Bật lại gọi: Script Property GOI_DIEN = 1.
+  if (String(P().getProperty('GOI_DIEN') || '') !== '1') {
+    tinNhom('he_thong', 'red', tieuDe.replace('📞', '⚠️'), chiTiet,
+      '[Hệ thống] nơi tổng · lần ' + mat.lan + '/' + CFG.SO_LAN_TOI_DA + ' · chỉ nhắn nhóm (tắt gọi) · ' + gioPhut(now));
+    return;
+  }
   const goi = goiCao(tieuDe + '\n' + chiTiet.replace(/^- /gm, ''));
   const chan = '[Hệ thống] nơi tổng · lần ' + mat.lan + '/' + CFG.SO_LAN_TOI_DA + ' · '
     + (goi.ok ? 'đã gọi đổ chuông Cao (' + goi.cach + ')' : 'chưa gọi được: ' + goi.loi) + ' · ' + gioPhut(now);
@@ -422,7 +431,7 @@ function goiCao(noiDung) {
     const r = larkApi('patch', '/open-apis/im/v1/messages/' + mid + '/urgent_phone?user_id_type=open_id', { user_id_list: [id] });
     if (r.code === 0) return { ok: true, cach: 'gọi điện' };
     const r2 = larkApi('patch', '/open-apis/im/v1/messages/' + mid + '/urgent_app?user_id_type=open_id', { user_id_list: [id] });
-    if (r2.code === 0) return { ok: true, cach: 'rung trong app, gọi điện lỗi ' + r.code };
+    if (r2.code === 0) return { ok: true, cach: 'rung trong app, gọi điện lỗi ' + r.code + ' ' + r.msg };
     return { ok: false, loi: 'gọi lỗi ' + r.code + ' ' + r.msg };
   } catch (e) { return { ok: false, loi: String(e.message || e) }; }
 }
@@ -524,4 +533,4 @@ function caiDat() {
   return 'đã cài trigger kiemTra mỗi phút';
 }
 // Thử gọi đổ chuông Cao (chạy tay để kiểm app CAOA).
-function thuGoi() { return JSON.stringify(goiCao('🧪 Thử gọi từ nơi tổng canh đơn hoả tốc')); }
+function thuGoi() { const k = JSON.stringify(goiCao('🧪 Thử gọi từ nơi tổng canh đơn hoả tốc')); console.log(k); return k; }
