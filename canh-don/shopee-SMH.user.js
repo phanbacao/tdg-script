@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn SMH 🟠
 // @namespace    sonmochuong
-// @version      1.0.2
+// @version      1.0.3
 // @description  Canh đơn Shopee Sơn Mộc Hương → Lark: đơn hoả tốc (nhóm Hoả tốc) + đơn thường sắp quá hạn bàn giao + đơn chưa in nhãn (nhóm Quá hạn) + báo lỗi (nhóm Hệ thống), điểm danh Healthchecks
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -357,7 +357,7 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' 🟠';   // bản 9.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '1.0.2';
+  const PHIEN_BAN = '1.0.3';
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#f60;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 9.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -834,6 +834,7 @@
     return new Promise(function (res) {
       hubGoi(d, function (j) {
         if (j && j.ok && j.token) { HUB.token = j.token; GM_setValue('hub_token', j.token); HUB.loi = ''; log('nơi tổng: đã nối máy "' + MAY.ten + '"');
+          if (d.cao && j.main === false) { luuMay(Object.assign({}, MAY, { cao: false })); HUB.loi = 'máy Main là "' + (j.main_ten || '') + '", máy này chạy như máy phụ'; log('nơi tổng: ' + HUB.loi); try { veO(); } catch (e) {} }
           if (HUB.choSong) { const c = HUB.choSong; HUB.choSong = null; hubSong(c[0], c[1]); } }
         else HUB.loi = j ? (j.loi || 'lỗi') : 'không liên lạc được';
         res(j || { ok: false, loi: 'mang' });
@@ -892,7 +893,7 @@
     if (!c) {
       c = document.createElement('div');
       c.id = '__hoatoc_cham';
-      c.style.cssText = 'position:fixed;left:4px;bottom:4px;width:9px;height:9px;border-radius:50%;z-index:2147483647;cursor:pointer;opacity:.9;box-shadow:0 0 0 1px rgba(255,255,255,.7)';
+      c.style.cssText = 'position:fixed;right:4px;bottom:4px;width:9px;height:9px;border-radius:50%;z-index:2147483647;cursor:pointer;opacity:.9;box-shadow:0 0 0 1px rgba(255,255,255,.7)';
       c.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
         if (e.detail >= 3) { clearTimeout(chamHen); chamHen = null; moCauHinhMay(false); return; }
@@ -924,6 +925,7 @@
         + '<div id="__m_tt" style="font-size:13px;color:#5c5650;margin-bottom:8px"></div>'
         + '<div><button id="__m_luu" style="' + nut + 'background:#151311;color:#fff">Lưu</button>'
         + '<button id="__m_tao" style="' + nut + 'background:#fff;display:none">Tạo mã ghép cho máy mới</button>'
+        + '<button id="__m_ban" style="' + nut + 'background:#fff;display:none">Máy nào đã lên bản mới</button>'
         + '<button id="__m_dong" style="' + nut + 'background:#fff">Đóng</button></div>'
         + '<div id="__m_kq" style="margin-top:10px;font-weight:700"></div>';
       document.body.appendChild(p);
@@ -933,11 +935,13 @@
       const ve = function () {
         $('__m_ghep_o').style.display = (!HUB.token && !coLink) ? '' : 'none';
         $('__m_tao').style.display = (HUB.token && MAY.cao) ? '' : 'none';
+        $('__m_ban').style.display = (coHub() && MAY.cao) ? '' : 'none';
         $('__m_tt').textContent = !coHub() ? 'Nơi tổng: chưa cài link' : HUB.token ? ('Đã nối nơi tổng' + (HUB.kt ? ' · nơi tổng kiểm lúc ' + new Date(HUB.kt).toLocaleTimeString('vi-VN') : '') + ' · bản ' + PHIEN_BAN)
           : ('Chưa nối nơi tổng' + (HUB.loi ? ' (' + HUB.loi + ')' : '') + ' · bản ' + PHIEN_BAN);
       };
       ve();
       $('__m_dong').onclick = function () { p.remove(); };
+      $('__m_ban').onclick = function () { try { GM_openInTab(HUB_URL, { active: true }); } catch (e) { window.open(HUB_URL, '_blank'); } };
       $('__m_luu').onclick = async function () {
         const ten = $('__m_ten').value.trim();
         if (!ten) { $('__m_kq').textContent = 'Cần nhập tên máy.'; return; }

@@ -1,6 +1,6 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
-   Bản 1.0 (17/12/2026)
+   Bản 1.0.1 (17/12/2026) — thêm báo cáo máy nào đã lên bản mới, máy Cao luôn là Main
 
    Mọi máy canh đơn (Tampermonkey trên Shopee/TikTok, script Nhanh.vn) gửi tín
    hiệu về đây. Nơi tổng:
@@ -12,6 +12,9 @@
       lại thì báo "✅ đã canh lại".
    3. Giữ đơn dự phòng từ Nhanh.vn 10 phút, script sàn không nhắc tới mã đó thì báo.
    4. Trang trạng thái (mở link web app): máy nào đang canh, bản nào, GitHub bản nào.
+   5. Báo cáo bản: GitHub có bản mới thì sau 2 tiếng nhắn nhóm Cao hệ thống máy nào
+      đã lên / chưa lên (8 tiếng còn máy chưa lên thì nhắc thêm 1 lần). Máy Main
+      (máy Cao) luôn đứng đầu; chỉ 1 tên máy được là Main (Script Property MAIN_TEN).
 
    Không có mật khẩu hay link bí mật nào trong file này. Webhook Lark do chính
    máy canh đơn gửi lên lần đầu (máy đã có link trong Tampermonkey), lưu ở
@@ -34,8 +37,11 @@ const CFG = {
   LARK: 'https://open.larksuite.com',
   SHOPS: [['shopee', 'SMH'], ['shopee', 'THHX'], ['tiktok', 'SMH'], ['tiktok', 'THHX']],
   GITHUB: 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/',
-  FILES: ['shopee-SMH', 'shopee-THHX', 'tiktok-SMH', 'tiktok-THHX', 'nhanh-hoatoc'],
-  PHIEN_BAN: '1.0',
+  FILES: ['shopee-SMH', 'shopee-THHX', 'tiktok-SMH', 'tiktok-THHX', 'nhanh-hoatoc', 'giu-dang-nhap-san'],
+  TEN_FILE: { 'shopee-SMH': 'Shopee SMH', 'shopee-THHX': 'Shopee THHX', 'tiktok-SMH': 'TikTok SMH', 'tiktok-THHX': 'TikTok THHX', 'nhanh-hoatoc': 'Nhanh.vn dự phòng', 'giu-dang-nhap-san': 'Giữ đăng nhập sàn' },
+  GIO_BAO_BAN: [2, 8],                         // báo bản mới sau 2 tiếng, nhắc lần cuối sau 8 tiếng
+  NGAY_MAY_NGHI: 3,                            // máy không gửi tín hiệu quá 3 ngày = máy nghỉ, không tính
+  PHIEN_BAN: '1.0.1',
 };
 
 const P = function () { return PropertiesService.getScriptProperties(); };
@@ -74,6 +80,9 @@ function xuLy(d) {
   const may = docJ('MAY|' + String(d.token || ''));
   if (!may) return { ok: false, loi: 'can_dang_ky' };
   may.token = String(d.token);
+  ghiBan(may, d);
+  if (d.loai === 'ban') return { ok: true, main: laMain(may) };
+  if (d.loai === 'bao_cao_ban') return { ok: true, bang: bangBan(Date.now()) };
   if (d.loai === 'song') return song(may, d);
   if (d.loai === 'tin') return guiTin(may, d);
   if (d.loai === 'don_du_phong') return donDuPhong(may, d);
@@ -111,10 +120,91 @@ function dangKy(d) {
       token = Utilities.getUuid().replace(/-/g, '');
       may = { tao: Date.now() };
     }
-    may.ten = ten; may.cao = !!d.cao; may.ban = String(d.ban || ''); may.file = String(d.file || '').slice(0, 30); may.t = Date.now();
+    may.ten = ten; may.ban = String(d.ban || ''); may.file = String(d.file || '').slice(0, 30); may.t = Date.now();
+    // Máy Main = máy Cao. Tên máy đầu tiên tick "hiện bảng đầy đủ" thành Main và giữ mãi;
+    // máy khác tick thì không được (và báo nhóm hệ thống 1 lần). Đổi Main: sửa MAIN_TEN trong Script Properties.
+    let mainTen = P().getProperty('MAIN_TEN');
+    if (d.cao && !mainTen) { mainTen = ten; P().setProperty('MAIN_TEN', ten); }
+    may.cao = !!d.cao && ten === mainTen;
     ghiJ('MAY|' + token, may);
-    return { ok: true, token: token };
+    if (d.cao && !may.cao) {
+      const c = CacheService.getScriptCache();
+      if (!c.get('GIA_MAIN|' + ten)) { c.put('GIA_MAIN|' + ten, '1', 21600); tinNhom('he_thong', 'orange', '⚠ Máy "' + ten + '" muốn làm máy Main', 'Máy Main là "' + mainTen + '". Máy này vẫn chạy như máy phụ (chấm nhỏ).', '[Hệ thống] nơi tổng · ' + gioPhut(Date.now())); }
+    }
+    return { ok: true, token: token, main: may.cao, main_ten: mainTen };
   } finally { lock.releaseLock(); }
+}
+
+function laMain(may) { return !!may.cao && may.ten === P().getProperty('MAIN_TEN'); }
+// Ghi bản đang chạy + lần cuối thấy máy (chỉ ghi khi đổi bản hoặc đã quá 20 phút, để đỡ tốn lượt ghi)
+function ghiBan(may, d) {
+  const ban = String(d.ban || '').slice(0, 12), now = Date.now();
+  if (d.file && !may.file) may.file = String(d.file).slice(0, 30);
+  if ((ban && ban !== may.ban) || now - (may.t || 0) > 20 * 60000) {
+    if (ban) may.ban = ban;
+    may.t = now;
+    const tk = may.token; delete may.token;
+    ghiJ('MAY|' + tk, may);
+    may.token = tk;
+  }
+}
+function soBan(a, b) {   // so 2 bản: -1 a cũ hơn, 0 bằng, 1 a mới hơn
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const u = x[i] || 0, v = y[i] || 0; if (u !== v) return u < v ? -1 : 1; }
+  return 0;
+}
+// Bảng bản: mỗi tên máy × mỗi script → bản đang chạy (lấy lần thấy mới nhất nếu máy từng đăng ký lại)
+function bangBan(now, tatCa) {
+  tatCa = tatCa || P().getProperties();
+  const gh = banGithub(), mainTen = tatCa.MAIN_TEN || '';
+  const may = {};
+  Object.keys(tatCa).forEach(function (k) {
+    if (k.indexOf('MAY|') !== 0) return;
+    let m; try { m = JSON.parse(tatCa[k]); } catch (e) { return; }
+    const f = m.file === 'giu-dang-nhap' ? 'giu-dang-nhap-san' : m.file;
+    if (!f || !m.ten) return;
+    may[m.ten] = may[m.ten] || { ten: m.ten, main: m.ten === mainTen, file: {} };
+    const cu = may[m.ten].file[f];
+    if (!cu || (m.t || 0) > cu.t) may[m.ten].file[f] = { ban: m.ban || '', t: m.t || 0 };
+  });
+  const ds = Object.keys(may).map(function (t) {
+    const m = may[t];
+    m.cuoi = Math.max.apply(null, Object.keys(m.file).map(function (f) { return m.file[f].t; }).concat([0]));
+    m.nghi = now - m.cuoi > CFG.NGAY_MAY_NGHI * 86400000;
+    Object.keys(m.file).forEach(function (f) { const x = m.file[f]; x.gh = gh[f] || ''; x.moi = !x.gh || !x.ban || soBan(x.ban, x.gh) >= 0; });
+    m.du = Object.keys(m.file).every(function (f) { return m.file[f].moi; });
+    return m;
+  }).sort(function (a, b) { return (b.main - a.main) || (a.nghi - b.nghi) || a.ten.localeCompare(b.ten); });
+  return { gh: gh, may: ds, main: mainTen };
+}
+// GitHub có bản mới → sau 2 tiếng báo nhóm máy nào đã lên/chưa lên, sau 8 tiếng nhắc lần cuối nếu còn máy chưa lên
+function kiemBanMoi(now) {
+  const gh = banGithub(), ghi = docJ('GH_MOI', {});
+  let doi = false;
+  Object.keys(gh).forEach(function (f) {
+    if (!gh[f]) return;
+    if (!ghi[f]) { ghi[f] = { ban: gh[f], luc: now, bao: 9 }; doi = true; return; }   // lần đầu: chỉ ghi nhận, không báo
+    if (ghi[f].ban !== gh[f]) { ghi[f] = { ban: gh[f], luc: now, bao: 0 }; doi = true; }
+  });
+  if (doi) ghiJ('GH_MOI', ghi);
+  if (!trongGio(now)) return;
+  const canBao = Object.keys(ghi).filter(function (f) { const g = ghi[f]; return g.bao < CFG.GIO_BAO_BAN.length && now - g.luc >= CFG.GIO_BAO_BAN[g.bao] * 3600000; });
+  if (!canBao.length) return;
+  const bang = bangBan(now);
+  const dong = [];
+  let conCho = false;
+  canBao.forEach(function (f) {
+    const g = ghi[f], co = bang.may.filter(function (m) { return !m.nghi && m.file[f]; });
+    const len = co.filter(function (m) { return m.file[f].moi; }).map(function (m) { return m.ten + (m.main ? ' (Main)' : ''); });
+    const chua = co.filter(function (m) { return !m.file[f].moi; }).map(function (m) { return m.ten + (m.main ? ' (Main)' : '') + ' đang ' + m.file[f].ban + ', thấy lúc ' + gioPhut(m.file[f].t); });
+    if (g.bao === 1 && !chua.length) { g.bao = 9; return; }   // lần nhắc: mọi máy đã lên thì thôi
+    dong.push('• ' + (CFG.TEN_FILE[f] || f) + ' bản ' + g.ban + '\n   ✅ Đã lên: ' + (len.join(', ') || 'chưa máy nào') + (chua.length ? '\n   ⏳ Chưa lên: ' + chua.join('; ') : ''));
+    if (chua.length) conCho = true;
+    g.bao = chua.length ? g.bao + 1 : 9;
+  });
+  ghiJ('GH_MOI', ghi);
+  if (!dong.length) return;
+  tinNhom('he_thong', conCho ? 'orange' : 'green', (conCho ? '⏳' : '✅') + ' Báo cáo lên bản mới', dong.join('\n') + (conCho ? '\nMáy chưa lên: mở Tampermonkey trên máy đó → Kiểm tra cập nhật.' : ''), '[Hệ thống] nơi tổng · ' + gioPhut(now));
 }
 
 function taoMaGhep(may) {
@@ -233,6 +323,7 @@ function kiemTra() {
   const now = Date.now(), p = P();
   p.setProperty('LAN_KT', String(now));
   try { xuLyChoNhanh(now); } catch (e) { console.log('cho nhanh loi', e); }
+  if (phutTrongNgay(now) % 10 === 0) { try { kiemBanMoi(now); } catch (e) { console.log('ban moi loi', e); } }
   const hc = p.getProperty('HC_URL');
   if (hc && phutTrongNgay(now) % 5 === 0) { try { UrlFetchApp.fetch(hc, { muteHttpExceptions: true }); } catch (e) {} }
   const tatCa = p.getProperties();
@@ -384,6 +475,19 @@ function banGithub() {
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+function htmlBangBan(now, tatCa) {
+  const bb = bangBan(now, tatCa);
+  const f = CFG.FILES.filter(function (x) { return bb.gh[x] || bb.may.some(function (m) { return m.file[x]; }); });
+  let h = '<h3>Máy nào đã lên bản mới</h3><table><tr><th>Máy</th>' + f.map(function (x) { return '<th>' + esc(CFG.TEN_FILE[x] || x) + '<br><small>GitHub ' + esc(bb.gh[x] || '?') + '</small></th>'; }).join('') + '<th>Lần cuối thấy</th></tr>';
+  if (!bb.may.length) h += '<tr><td colspan=' + (f.length + 2) + '>Chưa có máy nào nối nơi tổng</td></tr>';
+  bb.may.forEach(function (m) {
+    h += '<tr' + (m.nghi ? ' style="opacity:.5"' : '') + '><td><b>' + esc(m.ten) + '</b>' + (m.main ? ' ★ Main' : '') + (m.nghi ? ' (nghỉ)' : '') + '</td>'
+      + f.map(function (x) { const v = m.file[x]; return !v ? '<td>—</td>' : '<td class="' + (v.moi ? 'ok' : 'loi') + '">' + esc(v.ban || '?') + (v.moi ? ' ✓' : ' ✗') + '</td>'; }).join('')
+      + '<td>' + (m.cuoi ? gioPhut(m.cuoi) + ' · ' + Utilities.formatDate(new Date(m.cuoi), CFG.TZ, 'dd/MM') : '—') + '</td></tr>';
+  });
+  return h + '</table><p>✓ = đã lên bản mới nhất · ✗ = chưa lên · — = máy không cài script đó · mờ = máy không gửi tín hiệu quá ' + CFG.NGAY_MAY_NGHI + ' ngày.</p>';
+}
+
 function doGet(e) {
   const now = Date.now(), tatCa = P().getProperties(), gh = banGithub();
   const kt = Number(tatCa.LAN_KT || 0);
@@ -407,7 +511,7 @@ function doGet(e) {
     + '<h2>Nơi tổng canh đơn hoả tốc</h2><p>Lần kiểm gần nhất: ' + (kt ? gioPhut(kt) + ' (' + Math.round((now - kt) / 60000) + ' phút trước)' : 'chưa chạy') + ' · '
     + (trongGio(now) ? 'trong giờ canh' : 'ngoài giờ canh') + ' · nơi tổng bản ' + CFG.PHIEN_BAN + '</p>'
     + '<table><tr><th>Shop</th><th>Máy</th><th>Tình trạng</th><th>Tín hiệu</th><th>Bản script</th></tr>' + (hang || '<tr><td colspan=5>Chưa có máy nào gửi tín hiệu</td></tr>') + '</table>'
-    + '<p>★ = máy hiện bảng đầy đủ. Bản đỏ = máy chưa lên bản mới trên GitHub.</p></body></html>';
+    + '<p>★ = máy Main (máy Cao). Bản đỏ = máy chưa lên bản mới trên GitHub.</p>' + htmlBangBan(now, tatCa) + '</body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('Nơi tổng canh đơn');
 }
 
