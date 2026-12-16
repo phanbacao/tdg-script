@@ -548,6 +548,7 @@ function htmlBangBan(now, tatCa) {
   return h + '</table><p>✓ = đã lên bản mới nhất · ✗ = chưa lên · — = máy không cài script đó · mờ = máy không gửi tín hiệu quá ' + CFG.NGAY_MAY_NGHI + ' ngày.</p>';
 }
 
+function urlApp() { try { return ScriptApp.getService().getUrl(); } catch (x) { return ''; } }
 function doGet(e) {
   e = e || { parameter: {} }; e.parameter = e.parameter || {};
   if (e.parameter.xem === 'nk') return trangNhatKy(e, P().getProperties());
@@ -568,10 +569,10 @@ function doGet(e) {
         + (moi ? ' class="loi"' : '') + '>' + esc(v.ban) + (gh[file] ? (moi ? ' → GitHub ' + esc(gh[file]) : ' ✓') : '') + '</td></tr>';
     });
   });
-  const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nơi tổng canh đơn</title>'
+  const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nơi tổng canh đơn</title><base target="_top">'
     + '<style>body{font:15px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}.ok{color:#14853b;font-weight:700}.loi{color:#c0341d;font-weight:700}</style></head><body>'
     + '<h2>Nơi tổng canh đơn hoả tốc</h2><p>Lần kiểm gần nhất: ' + (kt ? gioPhut(kt) + ' (' + Math.round((now - kt) / 60000) + ' phút trước)' : 'chưa chạy') + ' · '
-    + (trongGio(now) ? 'trong giờ canh' : 'ngoài giờ canh') + ' · nơi tổng bản ' + CFG.PHIEN_BAN + ' · <a href="?xem=nk">xem nhật ký</a>' + (imNhom() ? ' (chế độ yên)' : '') + '</p>'
+    + (trongGio(now) ? 'trong giờ canh' : 'ngoài giờ canh') + ' · nơi tổng bản ' + CFG.PHIEN_BAN + ' · <a href="' + urlApp() + '?xem=nk">xem nhật ký</a>' + (imNhom() ? ' (chế độ yên)' : '') + '</p>'
     + '<table><tr><th>Shop</th><th>Máy</th><th>Tình trạng</th><th>Tín hiệu</th><th>Bản script</th></tr>' + (hang || '<tr><td colspan=5>Chưa có máy nào gửi tín hiệu</td></tr>') + '</table>'
     + '<p>★ = máy Main (máy Cao). Bản đỏ = máy chưa lên bản mới trên GitHub.</p>' + htmlBangBan(now, tatCa) + '</body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('Nơi tổng canh đơn');
@@ -662,6 +663,7 @@ function docNhatKy(ng, tatCa) {
   return { tong: tong, dong: txt.split('\n').filter(String).map(function (l) { return l.split('\t'); }) };
 }
 function trangNhatKy(e, tatCa) {
+  const U = urlApp();
   const ngays = Object.keys(tatCa).filter(function (k) { return k.indexOf('NKT|') === 0; }).map(function (k) { return k.slice(4); }).sort().reverse();
   if (e.parameter.tai === '1') {      // tải toàn bộ dạng TSV (để phân tích sau 1 tuần)
     let out = 'ngay\tgio\tloai\tmay\tnoi\tnoi_dung\n';
@@ -677,14 +679,14 @@ function trangNhatKy(e, tatCa) {
   let tomTat = '<table><tr><th>Ngày</th><th>Tổng</th>' + cot.map(function (l) { return '<th>' + esc(l) + '</th>'; }).join('') + '<th>Bỏ (hết chỗ)</th></tr>';
   ngays.forEach(function (d) {
     const t = JSON.parse(tatCa['NKT|' + d]);
-    tomTat += '<tr><td><a href="?xem=nk&ngay=' + d + '">' + d + '</a></td><td>' + t.n + '</td>' + cot.map(function (l) { return '<td>' + (t.loai[l] || '') + '</td>'; }).join('') + '<td>' + (t.bo || '') + '</td></tr>';
+    tomTat += '<tr><td><a href="' + U + '?xem=nk&ngay=' + d + '">' + d + '</a></td><td>' + t.n + '</td>' + cot.map(function (l) { return '<td>' + (t.loai[l] || '') + '</td>'; }).join('') + '<td>' + (t.bo || '') + '</td></tr>';
   });
   tomTat += '</table>';
   const dong = nkNgay.dong.filter(function (d) { return !loc || d[1] === loc; }).reverse();
-  const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nhật ký nơi tổng</title>'
+  const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nhật ký nơi tổng</title><base target="_top">'
     + '<style>body{font:14px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table{border-collapse:collapse;width:100%;background:#fff;margin-bottom:16px}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}a{color:#1d5fc0}</style></head><body>'
-    + '<h2>Nhật ký nơi tổng · ' + ng + '</h2><p>Chế độ yên: ' + (imNhom() ? 'BẬT (tin hệ thống chỉ ghi ở đây)' : 'tắt') + ' · <a href="?">về trang trạng thái</a> · <a href="?xem=nk&tai=1">tải toàn bộ (TSV)</a></p>'
-    + tomTat + '<p>Lọc loại: <a href="?xem=nk&ngay=' + ng + '">tất cả</a>' + cot.map(function (l) { return ' · <a href="?xem=nk&ngay=' + ng + '&loai=' + encodeURIComponent(l) + '">' + esc(l) + '</a>'; }).join('') + '</p>'
+    + '<h2>Nhật ký nơi tổng · ' + ng + '</h2><p>Chế độ yên: ' + (imNhom() ? 'BẬT (tin hệ thống chỉ ghi ở đây)' : 'tắt') + ' · <a href="' + U + '?">về trang trạng thái</a> · <a href="' + U + '?xem=nk&tai=1">tải toàn bộ (TSV)</a></p>'
+    + tomTat + '<p>Lọc loại: <a href="' + U + '?xem=nk&ngay=' + ng + '">tất cả</a>' + cot.map(function (l) { return ' · <a href="' + U + '?xem=nk&ngay=' + ng + '&loai=' + encodeURIComponent(l) + '">' + esc(l) + '</a>'; }).join('') + '</p>'
     + '<table><tr><th>Giờ</th><th>Loại</th><th>Máy</th><th>Nơi</th><th>Nội dung</th></tr>'
     + (dong.map(function (d) { return '<tr>' + d.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') || '<tr><td colspan=5>Chưa có dòng nào</td></tr>')
     + '</table></body></html>';
