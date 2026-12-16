@@ -1,5 +1,8 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.0.6 (17/12/2026) — CHẠY KÉ: script Shopee gộp 2 shop (shopee.user.js) chạy được trên trang mượn
+                            (TikTok, Duoke, Pancake…) khi tab Shopee đóng/treo; tín hiệu nguồn 'ke' tính là
+                            đang canh (máy Cao không bị báo im lặng nếu bản chạy ké vẫn đọc được đơn).
    Bản 1.0.5 (17/12/2026) — Đọc đơn Nhanh.vn theo đúng tài liệu Open API v3 (developers.nhanh.group):
                             cấp quyền có mã xác minh (verifyCode), đổi mã gửi secretKey ở header;
                             mã đơn lấy từ channel.appOrderId, sàn theo saleChannel (41/42/48),
@@ -57,13 +60,13 @@ const CFG = {
   LARK: 'https://open.larksuite.com',
   SHOPS: [['shopee', 'SMH'], ['shopee', 'THHX'], ['tiktok', 'SMH'], ['tiktok', 'THHX']],
   GITHUB: 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/',
-  FILES: ['shopee-SMH', 'shopee-THHX', 'tiktok-SMH', 'tiktok-THHX', 'nhanh-hoatoc', 'giu-dang-nhap-san'],
-  TEN_FILE: { 'shopee-SMH': 'Shopee SMH', 'shopee-THHX': 'Shopee THHX', 'tiktok-SMH': 'TikTok SMH', 'tiktok-THHX': 'TikTok THHX', 'nhanh-hoatoc': 'Nhanh.vn dự phòng', 'giu-dang-nhap-san': 'Giữ đăng nhập sàn' },
+  FILES: ['shopee', 'shopee-SMH', 'shopee-THHX', 'tiktok-SMH', 'tiktok-THHX', 'nhanh-hoatoc', 'giu-dang-nhap-san'],
+  TEN_FILE: { 'shopee': 'Shopee (gộp 2 shop)', 'shopee-SMH': 'Shopee SMH', 'shopee-THHX': 'Shopee THHX', 'tiktok-SMH': 'TikTok SMH', 'tiktok-THHX': 'TikTok THHX', 'nhanh-hoatoc': 'Nhanh.vn dự phòng', 'giu-dang-nhap-san': 'Giữ đăng nhập sàn' },
   GIO_BAO_BAN: [2, 8],                         // báo bản mới sau 2 tiếng, nhắc lần cuối sau 8 tiếng
   NGAY_MAY_NGHI: 3,                            // máy không gửi tín hiệu quá 3 ngày = máy nghỉ, không tính
   NK_KHUC: 5,                                  // nhật ký: tối đa 5 khúc x 8 KB mỗi ngày
   NK_GIU_NGAY: 8,                              // giữ nhật ký 8 ngày gần nhất
-  PHIEN_BAN: '1.0.5',
+  PHIEN_BAN: '1.0.6',
   NHANH_API: 'https://pos.open.nhanh.vn/v3.0',
   NHANH_BID: '158688',                         // businessId của TDG trên Nhanh.vn
   NHANH_PHUT: 3,                               // nơi tổng đọc đơn Nhanh.vn 3 phút 1 lần
@@ -250,7 +253,7 @@ function taoMaGhep(may) {
 
 // Tín hiệu còn sống: tt = 'ok' (vừa đọc được đơn) | 'dang_xuat' | 'loi' | 'ngoai_gio'
 function song(may, d) {
-  const san = String(d.san), shop = String(d.shop), nguon = d.nguon === 'nhanh' ? 'nhanh' : 'san';
+  const san = String(d.san), shop = String(d.shop), nguon = d.nguon === 'nhanh' ? 'nhanh' : d.nguon === 'ke' ? 'ke' : 'san';
   if (['shopee', 'tiktok'].indexOf(san) < 0 || ['SMH', 'THHX'].indexOf(shop) < 0) return { ok: false, loi: 'shop_la' };
   const k = ['S', san, shop, nguon, may.token].join('|');
   const cu = docJ(k, {}), now = Date.now(), tt = String(d.tt || 'ok');
@@ -261,7 +264,7 @@ function song(may, d) {
     ct: String(d.ct || '').slice(0, 80),
   };
   ghiJ(k, v);
-  const noi = san + ' ' + shop + (nguon === 'nhanh' ? ' (Nhanh.vn)' : '');
+  const noi = san + ' ' + shop + (nguon === 'nhanh' ? ' (Nhanh.vn)' : nguon === 'ke' ? ' (chạy ké)' : '');
   if (!cu.t) nk('may_canh_moi', may.ten, noi, 'bắt đầu gửi tín hiệu · ' + tt);
   else if (now - cu.t > cuaSo(cu.ck)) nk('may_ve_lai', may.ten, noi, 'im ' + Math.round((now - cu.t) / 60000) + ' phút rồi gửi lại · ' + tt);
   if (cu.tt && cu.tt !== tt) nk('trang_thai', may.ten, noi, cu.tt + ' → ' + tt + (v.ct ? ' (' + v.ct + ')' : ''));
@@ -385,10 +388,10 @@ function kiemTra_() {
   const tatCa = p.getProperties();
   const gio = trongGio(now);
   CFG.SHOPS.forEach(function (ss) {
-    const san = ss[0], shop = ss[1], tien = 'S|' + san + '|' + shop + '|san|';
+    const san = ss[0], shop = ss[1], tien = 'S|' + san + '|' + shop + '|san|', tienKe = 'S|' + san + '|' + shop + '|ke|';
     const nguon = [];
     Object.keys(tatCa).forEach(function (k) {
-      if (k.indexOf(tien) !== 0) return;
+      if (k.indexOf(tien) !== 0 && k.indexOf(tienKe) !== 0) return;
       try { const v = JSON.parse(tatCa[k]); if (now - v.t < 36 * 3600000) nguon.push(v); else p.deleteProperty(k); } catch (e) {}
     });
     const kMat = 'MAT|' + san + '|' + shop;
@@ -430,18 +433,22 @@ function kiemCao(now, tatCa, gio) {
   Object.keys(tatCa).forEach(function (k) {
     if (k.indexOf('S|') !== 0) return;
     let v; try { v = JSON.parse(tatCa[k]); } catch (e) { return; }
-    const ss = k.split('|'), noi = ss[1] + ' ' + ss[2] + (ss[3] === 'nhanh' ? ' (Nhanh.vn)' : '');
+    const ss = k.split('|'), noi = ss[1] + ' ' + ss[2] + (ss[3] === 'nhanh' ? ' (Nhanh.vn)' : ss[3] === 'ke' ? ' (chạy ké)' : '');
     if (now - v.t > 36 * 3600000) return;
     // ghi nhật ký 1 lần khi 1 máy bắt đầu im lặng / cần người (mọi máy)
     if (gio && !dangCanh(now)(v) && !c.get('IMG|' + k + '|' + v.t)) { c.put('IMG|' + k + '|' + v.t, '1', 21600); nk('may_im', v.ten, noi, moTaNguon(v, now).replace(/^[^:]+: /, '')); }
-    if (ss[3] !== 'san') return;
+    if (ss[3] !== 'san' && ss[3] !== 'ke') return;
     const sh = ss[1] + '|' + ss[2];
     (tatNguon[sh] = tatNguon[sh] || []).push(v);
-    if (main && v.ten === main) cua.push({ sh: sh, v: v });
+    if (main && v.ten === main) cua.push({ sh: sh, v: v, nguon: ss[3] });
   });
+  // Bản 1.0.6: 1 shop của máy Cao còn canh nếu tab sàn HOẶC bản chạy ké còn đọc được đơn
+  const theoSh = {};
+  cua.forEach(function (x) { (theoSh[x.sh] = theoSh[x.sh] || []).push(x); });
   const kM = 'MAT_CAO';
   let mat = docJ(kM, null);
-  const hong = cua.filter(function (x) { return !dangCanh(now)(x.v); });
+  const hong = Object.keys(theoSh).filter(function (sh) { return !theoSh[sh].some(function (x) { return dangCanh(now)(x.v); }); })
+    .map(function (sh) { const a = theoSh[sh]; return a.filter(function (x) { return x.nguon === 'san'; })[0] || a[0]; });
   if (!gio || !hong.length) {
     if (mat && hong.length === 0 && gio) {
       nk('cao_canh_lai', main, '', 'gián đoạn ' + Math.round((now - mat.tu) / 60000) + ' phút');
