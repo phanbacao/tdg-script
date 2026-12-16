@@ -1,5 +1,6 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.0.7 (17/12/2026) — Theo dõi bản TikTok gộp 2 shop (tiktok.user.js) trong bảng "Máy nào đã lên bản mới".
    Bản 1.0.6 (17/12/2026) — CHẠY KÉ: script Shopee gộp 2 shop (shopee.user.js) chạy được trên trang mượn
                             (TikTok, Duoke, Pancake…) khi tab Shopee đóng/treo; tín hiệu nguồn 'ke' tính là
                             đang canh (máy Cao không bị báo im lặng nếu bản chạy ké vẫn đọc được đơn).
@@ -60,13 +61,13 @@ const CFG = {
   LARK: 'https://open.larksuite.com',
   SHOPS: [['shopee', 'SMH'], ['shopee', 'THHX'], ['tiktok', 'SMH'], ['tiktok', 'THHX']],
   GITHUB: 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/',
-  FILES: ['shopee', 'shopee-SMH', 'shopee-THHX', 'tiktok-SMH', 'tiktok-THHX', 'nhanh-hoatoc', 'giu-dang-nhap-san'],
-  TEN_FILE: { 'shopee': 'Shopee (gộp 2 shop)', 'shopee-SMH': 'Shopee SMH', 'shopee-THHX': 'Shopee THHX', 'tiktok-SMH': 'TikTok SMH', 'tiktok-THHX': 'TikTok THHX', 'nhanh-hoatoc': 'Nhanh.vn dự phòng', 'giu-dang-nhap-san': 'Giữ đăng nhập sàn' },
+  FILES: ['shopee', 'tiktok', 'shopee-SMH', 'shopee-THHX', 'tiktok-SMH', 'tiktok-THHX', 'nhanh-hoatoc', 'giu-dang-nhap-san'],
+  TEN_FILE: { 'shopee': 'Shopee (gộp 2 shop)', 'tiktok': 'TikTok (gộp 2 shop)', 'shopee-SMH': 'Shopee SMH', 'shopee-THHX': 'Shopee THHX', 'tiktok-SMH': 'TikTok SMH', 'tiktok-THHX': 'TikTok THHX', 'nhanh-hoatoc': 'Nhanh.vn dự phòng', 'giu-dang-nhap-san': 'Giữ đăng nhập sàn' },
   GIO_BAO_BAN: [2, 8],                         // báo bản mới sau 2 tiếng, nhắc lần cuối sau 8 tiếng
   NGAY_MAY_NGHI: 3,                            // máy không gửi tín hiệu quá 3 ngày = máy nghỉ, không tính
   NK_KHUC: 5,                                  // nhật ký: tối đa 5 khúc x 8 KB mỗi ngày
   NK_GIU_NGAY: 8,                              // giữ nhật ký 8 ngày gần nhất
-  PHIEN_BAN: '1.0.6',
+  PHIEN_BAN: '1.0.7',
   NHANH_API: 'https://pos.open.nhanh.vn/v3.0',
   NHANH_BID: '158688',                         // businessId của TDG trên Nhanh.vn
   NHANH_PHUT: 3,                               // nơi tổng đọc đơn Nhanh.vn 3 phút 1 lần
