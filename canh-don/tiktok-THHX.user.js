@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn THHX ⚫
 // @namespace    sonmochuong
-// @version      1.0
+// @version      1.0.1
 // @description  Canh đơn TikTok Trầm Hương Hà Xá → Lark: đơn hoả tốc (nhóm Hoả tốc) + đơn thường sắp quá hạn bàn giao (nhóm Quá hạn) + báo lỗi (nhóm Hệ thống), điểm danh Healthchecks
 // @match        https://seller-vn.tiktok.com/*
 // @grant        GM_xmlhttpRequest
@@ -11,6 +11,8 @@
 // @connect      open.larksuite.com
 // @connect      hc-ping.com
 // @connect      raw.githubusercontent.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // @run-at       document-idle
 // @noframes
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok-THHX.user.js
@@ -411,7 +413,7 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' ⚫';   // bản 6.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '1.0';
+  const PHIEN_BAN = '1.0.1';
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#0a8;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 6.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -729,7 +731,7 @@
         if (lyDo) noiDung = noiDung.replace(/\.$/, '') + ' · ' + lyDo + '.';
       } catch (e) {}
     }
-    guiLark(CAU_HINH.TIEN_TO_HE_THONG + CAU_HINH.TEN_HE_THONG + ' · ' + TEN
+    guiLark(CAU_HINH.TIEN_TO_HE_THONG + CAU_HINH.TEN_HE_THONG + ' · ' + TEN + (MAY.ten ? ' · ' + MAY.ten : '')
       + ' — ' + noiDung, 'he_thong');
   }
 
@@ -767,7 +769,7 @@
     }
     // --- tin hệ thống: 1 dòng "❌ SMH 🟠 · đăng xuất" ---
     if ((m = /^\[Hệ thống\] (.+?) · (.+?) — ([\s\S]*)$/.exec(s))) {
-      const nd = m[3].replace(/\.$/, ''), chan = '[Hệ thống] ' + gioPhut();
+      const nd = m[3].replace(/\.$/, ''), chan = '[Hệ thống] ' + (MAY.ten ? MAY.ten + ' · ' : '') + gioPhut();
       let r;
       if ((r = /^đã canh lại bình thường(?: \(gián đoạn khoảng (\d+) phút\))?(?: · (.+))?/.exec(nd)))
         return the('green', '✅ ' + TEN_NGAN + ' · đã canh lại' + (r[1] ? ' · gián đoạn ' + r[1] + ' phút' : '') + (r[2] ? ' (' + r[2] + ')' : ''), '', chan);
@@ -840,6 +842,189 @@
   // 'mang' (không liên lạc được). SỬA Ở BẢN MỚI: có hạn chót riêng — trước đây
   // nếu tiện ích Tampermonkey không bao giờ gọi lại thì cờ "đang gửi" kẹt mãi,
   // KHÔNG tin nào (kể cả tin báo đơn) được gửi nữa cho tới khi F5.
+  /* ==========================================================================
+     NƠI TỔNG (bản 1.0.x — 17/12/2026)
+     Mọi máy gửi tin và tín hiệu "còn sống" về 1 nơi tổng (Google Apps Script).
+     Nơi tổng chống trùng (2 máy cùng thấy 1 đơn chỉ báo 1 lần), và khi không còn
+     máy nào đọc được đơn quá 5 phút trong giờ canh thì nhắn nhóm Cao hệ thống +
+     gọi đổ chuông Cao. Nơi tổng lỗi/chậm -> máy tự gửi thẳng Lark như cũ (phương án B).
+     Mỗi máy có tên riêng (ô hiện lúc mới cài; sau đó bấm 3 lần vào chấm nhỏ góc
+     trái dưới để mở cấu hình). Chỉ máy tick "hiện bảng đầy đủ" mới hiện ô to.
+     ========================================================================== */
+  const HUB_URL = BI_MAT.HUB_URL || 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
+  const FILE_HUB = (CAU_HINH.TEN_SAN === 'Shopee' ? 'shopee' : 'tiktok') + '-' + CAU_HINH.VIET_TAT;
+  const SAN_HUB = CAU_HINH.TEN_SAN === 'Shopee' ? 'shopee' : 'tiktok';
+  const HUB = { token: String(GM_getValue('hub_token', '') || ''), hong: 0, song: { tt: '', t: 0 }, kt: 0, baoKt: 0, thuDangKy: 0, moTam: false, loi: '', choSong: null };
+  let MAY = (function () { try { return JSON.parse(GM_getValue('may_canh', '{}') || '{}') || {}; } catch (e) { return {}; } })();
+  function luuMay(c) { MAY = c; try { GM_setValue('may_canh', JSON.stringify(c)); } catch (e) {} }
+  function coHub() { return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(HUB_URL); }
+
+  function hubGoi(d, cb, hanMs) {
+    if (!coHub()) { if (cb) cb(null); return; }
+    let xong = false;
+    const ket = function (j) { if (xong) return; xong = true; if (cb) cb(j); };
+    try {
+      GM_xmlhttpRequest({
+        method: 'POST', url: HUB_URL, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        data: JSON.stringify(d), timeout: hanMs || 15000,
+        onload: function (r) {
+          let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
+          if (j && j.kt) { HUB.kt = Number(j.kt); kiemNoiTong(); }
+          if (j && j.loi === 'can_dang_ky') { HUB.token = ''; GM_setValue('hub_token', ''); }
+          ket(j);
+        },
+        onerror: function () { ket(null); }, ontimeout: function () { ket(null); },
+      });
+    } catch (e) { ket(null); }
+  }
+  async function sha256Hex(s) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s)));
+    return Array.from(new Uint8Array(b)).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+  }
+  // Đăng ký máy với nơi tổng: máy có link Lark thì tự nhận, máy mới cần mã ghép (tạo trên máy Cao).
+  async function hubDangKy(ma) {
+    if (!coHub() || !MAY.ten) return { ok: false, loi: 'chua_dat_ten' };
+    HUB.thuDangKy = Date.now();
+    const d = { loai: 'dang_ky', ten: MAY.ten, cao: !!MAY.cao, token: HUB.token, file: FILE_HUB, ban: PHIEN_BAN };
+    if (!HUB.token) {
+      if ((CAU_HINH.WEBHOOK_URL_HE_THONG || '').indexOf('https://') === 0) {
+        try { d.k = await sha256Hex(CAU_HINH.WEBHOOK_URL_HE_THONG); } catch (e) {}
+        d.hooks = { don: CAU_HINH.WEBHOOK_URL, he_thong: CAU_HINH.WEBHOOK_URL_HE_THONG, qua_han: CAU_HINH.WEBHOOK_URL_QUA_HAN };
+      }
+      if (ma) d.ma = String(ma).trim();
+    }
+    return new Promise(function (res) {
+      hubGoi(d, function (j) {
+        if (j && j.ok && j.token) { HUB.token = j.token; GM_setValue('hub_token', j.token); HUB.loi = ''; log('nơi tổng: đã nối máy "' + MAY.ten + '"');
+          if (HUB.choSong) { const c = HUB.choSong; HUB.choSong = null; hubSong(c[0], c[1]); } }
+        else HUB.loi = j ? (j.loi || 'lỗi') : 'không liên lạc được';
+        res(j || { ok: false, loi: 'mang' });
+      });
+    });
+  }
+  // Tín hiệu còn sống. tt: 'ok' (vừa đọc được đơn) | 'dang_xuat' | 'xac_minh' | 'loi'. Tối đa 1 lần/55 giây nếu không đổi.
+  function hubSong(tt, chiTiet) {
+    try {
+      if (!coHub()) return;
+      if (!HUB.token) { HUB.choSong = [tt, chiTiet]; if (MAY.ten && Date.now() - HUB.thuDangKy > 5 * 60000) hubDangKy(); return; }
+      const now = Date.now();
+      if (HUB.song.tt === tt && now - HUB.song.t < 55000) return;
+      HUB.song = { tt: tt, t: now };
+      hubGoi({ loai: 'song', token: HUB.token, nguon: 'san', san: SAN_HUB, shop: CAU_HINH.VIET_TAT, tt: tt,
+        ck: CAU_HINH.CHU_KY_GIAY, ban: PHIEN_BAN, ct: String(chiTiet || '').slice(0, 80) }, function (j) {
+        if (!j || !j.ok) HUB.song.t = 0;   // hỏng thì lần sau gửi lại ngay
+      });
+    } catch (e) {}
+  }
+  // Nơi tổng ngừng kiểm (trigger chết) quá 10 phút trong giờ canh -> báo thẳng nhóm hệ thống, 1 lần/giờ.
+  function kiemNoiTong() {
+    try {
+      if (!HUB.kt || !trongGioLamViec() || !MAY.cao) return;
+      const tre = Date.now() - HUB.kt;
+      if (tre < 10 * 60000 || Date.now() - HUB.baoKt < 60 * 60000) return;
+      HUB.baoKt = Date.now();
+      tinHeThong('nơi tổng ngừng kiểm ' + Math.round(tre / 60000) + ' phút: máy văng sẽ KHÔNG có cuộc gọi báo. Cần mở trang Apps Script nơi tổng kiểm tra trigger.');
+    } catch (e) {}
+  }
+  // Gửi 1 tin qua nơi tổng; hỏng/chậm thì gọi guiThang() để gửi thẳng Lark như cũ.
+  function hubGuiTin(text, dich, bodyChuoi, xong, guiThang) {
+    if (!coHub() || !HUB.token || Date.now() < HUB.hong) { guiThang(); return; }
+    let body = null; try { body = JSON.parse(bodyChuoi); } catch (e) {}
+    hubGoi({ loai: 'tin', token: HUB.token, dich: dich === 'he_thong' ? 'he_thong' : dich === 'qua_han' ? 'qua_han' : 'don', text: text, body: body },
+      function (j) {
+        if (j && j.ok) { if (j.trung) log('nơi tổng: tin này máy khác đã báo, bỏ trùng'); xong(true, ''); return; }
+        if (j && j.tu_choi) { xong(false, 'tu_choi'); return; }
+        log('nơi tổng không nhận tin (' + (j ? j.loi : 'mạng/quá lâu') + ') -> gửi thẳng Lark');
+        if (!j || j.loi !== 'can_dang_ky') HUB.hong = Date.now() + 5 * 60000;
+        guiThang();
+      }, 15000);
+  }
+  function hubKhoiDong() {
+    try {
+      if (!MAY.ten) { setTimeout(function () { moCauHinhMay(true); }, 1500); return; }
+      hubDangKy();
+    } catch (e) { log('nơi tổng: khởi động lỗi', e); }
+  }
+
+  // ---------- chấm nhỏ góc trái dưới (máy không hiện bảng) ----------
+  // Bấm 1 lần: mở/đóng bảng tạm. Bấm 3 lần: mở cấu hình máy.
+  let chamHen = null;
+  function veCham(mau) {
+    let c = document.getElementById('__hoatoc_cham');
+    if (!c) {
+      c = document.createElement('div');
+      c.id = '__hoatoc_cham';
+      c.style.cssText = 'position:fixed;left:4px;bottom:4px;width:9px;height:9px;border-radius:50%;z-index:2147483647;cursor:pointer;opacity:.9;box-shadow:0 0 0 1px rgba(255,255,255,.7)';
+      c.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.detail >= 3) { clearTimeout(chamHen); chamHen = null; moCauHinhMay(false); return; }
+        if (e.detail === 1) {
+          clearTimeout(chamHen);
+          chamHen = setTimeout(function () { chamHen = null; HUB.moTam = !HUB.moTam; veO(); }, 450);
+        } else { clearTimeout(chamHen); chamHen = null; }
+      });
+      (document.body || document.documentElement).appendChild(c);
+    }
+    if (c.style.background !== mau) c.style.background = mau;
+  }
+
+  // ---------- bảng cấu hình máy ----------
+  function moCauHinhMay(lanDau) {
+    try {
+      const cu = document.getElementById('__hoatoc_may'); if (cu) cu.remove();
+      const p = document.createElement('div');
+      p.id = '__hoatoc_may';
+      p.style.cssText = 'position:fixed;top:12%;left:50%;transform:translateX(-50%);z-index:2147483647;width:min(440px,92vw);box-sizing:border-box;'
+        + 'background:#fff;color:#151311;border-radius:12px;padding:18px;font:15px/1.45 system-ui,"Segoe UI",sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.45)';
+      const o = 'width:100%;box-sizing:border-box;font:16px system-ui,sans-serif;padding:8px 10px;border:1px solid #bbb;border-radius:8px;margin:4px 0 10px';
+      const nut = 'font:600 15px system-ui,sans-serif;padding:9px 14px;border-radius:8px;border:1px solid #151311;cursor:pointer;margin:4px 6px 0 0';
+      const coLink = (CAU_HINH.WEBHOOK_URL_HE_THONG || '').indexOf('https://') === 0;
+      p.innerHTML = '<div style="font-weight:800;font-size:18px;margin-bottom:6px">' + (lanDau ? 'Đặt tên cho máy này' : 'Cấu hình máy canh đơn') + ' · ' + TEN_NGAN + '</div>'
+        + '<label>Tên máy (VD: CAO PC, MacBook phòng live)<input id="__m_ten" style="' + o + '" maxlength="40"></label>'
+        + '<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input id="__m_cao" type="checkbox" style="width:18px;height:18px"> Máy này hiện bảng đầy đủ</label>'
+        + '<div id="__m_ghep_o" style="display:none"><label>Mã ghép 6 số (lấy trên máy Cao: bấm 3 lần chấm nhỏ → Tạo mã ghép)<input id="__m_ma" inputmode="numeric" style="' + o + '"></label></div>'
+        + '<div id="__m_tt" style="font-size:13px;color:#5c5650;margin-bottom:8px"></div>'
+        + '<div><button id="__m_luu" style="' + nut + 'background:#151311;color:#fff">Lưu</button>'
+        + '<button id="__m_tao" style="' + nut + 'background:#fff;display:none">Tạo mã ghép cho máy mới</button>'
+        + '<button id="__m_dong" style="' + nut + 'background:#fff">Đóng</button></div>'
+        + '<div id="__m_kq" style="margin-top:10px;font-weight:700"></div>';
+      document.body.appendChild(p);
+      const $ = function (id) { return document.getElementById(id); };
+      $('__m_ten').value = MAY.ten || '';
+      $('__m_cao').checked = !!MAY.cao;
+      const ve = function () {
+        $('__m_ghep_o').style.display = (!HUB.token && !coLink) ? '' : 'none';
+        $('__m_tao').style.display = (HUB.token && MAY.cao) ? '' : 'none';
+        $('__m_tt').textContent = !coHub() ? 'Nơi tổng: chưa cài link' : HUB.token ? ('Đã nối nơi tổng' + (HUB.kt ? ' · nơi tổng kiểm lúc ' + new Date(HUB.kt).toLocaleTimeString('vi-VN') : '') + ' · bản ' + PHIEN_BAN)
+          : ('Chưa nối nơi tổng' + (HUB.loi ? ' (' + HUB.loi + ')' : '') + ' · bản ' + PHIEN_BAN);
+      };
+      ve();
+      $('__m_dong').onclick = function () { p.remove(); };
+      $('__m_luu').onclick = async function () {
+        const ten = $('__m_ten').value.trim();
+        if (!ten) { $('__m_kq').textContent = 'Cần nhập tên máy.'; return; }
+        const doiTen = ten !== MAY.ten || !!$('__m_cao').checked !== !!MAY.cao;
+        luuMay(Object.assign({}, MAY, { ten: ten, cao: !!$('__m_cao').checked }));
+        veO();
+        $('__m_kq').textContent = 'Đang nối nơi tổng…';
+        const j = (doiTen || !HUB.token) ? await hubDangKy($('__m_ma').value) : { ok: true };
+        $('__m_kq').textContent = j.ok ? '✅ Đã lưu' + (HUB.token ? ' và nối nơi tổng.' : '.')
+          : j.loi === 'can_ma_ghep' ? 'Đã lưu tên. Máy này chưa có link Lark nên cần mã ghép từ máy Cao.'
+          : j.loi === 'ma_ghep_sai' ? 'Mã ghép sai hoặc đã hết hạn (30 phút).'
+          : 'Đã lưu tên, chưa nối được nơi tổng (' + (j.loi || 'lỗi') + '). Máy vẫn tự gửi thẳng Lark.';
+        ve();
+        if (j.ok) setTimeout(function () { p.remove(); }, 1500);
+      };
+      $('__m_tao').onclick = function () {
+        $('__m_kq').textContent = 'Đang tạo mã…';
+        hubGoi({ loai: 'ma_ghep', token: HUB.token }, function (j) {
+          $('__m_kq').textContent = j && j.ok ? 'Mã ghép: ' + j.ma + ' (dùng trong 30 phút, 1 lần)' : 'Chưa tạo được mã (' + (j ? j.loi : 'mạng') + ')';
+        });
+      };
+      setTimeout(function () { try { $('__m_ten').focus(); } catch (e) {} }, 50);
+    } catch (e) { log('mở cấu hình máy lỗi', e); }
+  }
+
   function guiMot(text, dich, xong) {
     const DIA_CHI = diaChiGui(dich);
     const bodyChu = JSON.stringify({ msg_type: 'text', content: { text: text } });
@@ -849,7 +1034,7 @@
       try { body = JSON.stringify(dungThe(text)); laThe = true; } catch (e) { log('dựng thẻ lỗi, gửi tin chữ:', e); }
     }
     let daXong = false;
-    const hen = setTimeout(function () {
+    let hen = setTimeout(function () {
       log('gửi Lark quá ' + CAU_HINH.HAN_GUI_LARK_GIAY + ' giây không phản hồi, coi như hỏng');
       ketThuc(false, 'mang');
     }, CAU_HINH.HAN_GUI_LARK_GIAY * 1000);
@@ -887,7 +1072,12 @@
         }
       } catch (e) { ketThuc(false, 'mang'); }
     }
-    guiDi();
+    // Bản 1.0.x: đi qua nơi tổng (chống trùng giữa các máy); nơi tổng hỏng thì gửi thẳng như cũ.
+    hubGuiTin(text, dich, body, function (ok, loai) { ketThuc(ok, loai); }, function () {
+      clearTimeout(hen);   // gia hạn: phần gửi thẳng có đủ thời gian riêng
+      hen = setTimeout(function () { log('gửi Lark quá hạn, coi như hỏng'); ketThuc(false, 'mang'); }, CAU_HINH.HAN_GUI_LARK_GIAY * 1000);
+      guiDi();
+    });
   }
 
   function dayHangCho() {
@@ -1230,6 +1420,8 @@
       if (dau === '✖' || dau === '⚠') chiTiet += ghiChuTuSua() + (tonDong ? ' · ⚠ ' + soTinTonDong + ' tin chưa gửi' : '');
 
       el.style.background = nen;
+      el.style.display = (MAY.cao || HUB.moTam) ? '' : 'none';   // bản 1.0.x: máy khác chỉ hiện chấm nhỏ
+      veCham(nen);
       el.style.padding = '12px 14px';   // bản 6.8: thẻ rộng cố định, không lẹm
       el.style.boxSizing = 'border-box';
       el.style.width = Math.min(420, (window.innerWidth || 1200) - 24) + 'px';
@@ -2025,9 +2217,11 @@
         return;
       }
 
-      diemDanh(); // báo với Healthchecks là script còn sống
+      // Bản 1.0.x: KHÔNG điểm danh ở đây nữa. Trước đây điểm danh trước khi đọc đơn nên
+      // máy đã văng mà Healthchecks vẫn xanh. Nay chỉ điểm danh SAU khi đọc đơn được.
 
       if (dangOTrangDangNhap()) {
+        hubSong('dang_xuat');
         const st = docState();
         capNhatO('loi', 'ĐÃ BỊ ĐĂNG XUẤT — cần đăng nhập lại');
         canhBaoDangXuat(st);
@@ -2055,12 +2249,15 @@
         log('lỗi:', ket);
         xuLyLoi(state, ket);
         luuState(state);
+        hubSong(ket.loi === 'khong_co_phien' ? 'dang_xuat' : ket.loi === 'can_xac_minh' ? 'xac_minh' : 'loi', ket.chiTiet || ket.loi);
         return;
       }
       nghiDenKhi = 0;
       kiemTraLechGio(state, ket.gioMayChu);
       xoaLoi(state);
       thongKe(state, 'ok');
+      diemDanh();          // bản 1.0.x: chỉ điểm danh khi ĐÃ đọc được đơn
+      hubSong('ok');       // bản 1.0.x: báo nơi tổng máy này đang canh được
 
       // MỘT NGUỒN DUY NHẤT: state.hoSo vừa là danh sách đơn đang chờ, vừa giữ
       // hạn xử lý. Bản cũ nuôi song song state.ids và state.hoSo — hai danh
@@ -2700,6 +2897,7 @@
 
   function batDau() {
     soTinTonDong = docHangCho().length;
+    hubKhoiDong();   // bản 1.0.x: nối nơi tổng / hỏi tên máy lần đầu
 
     if (dangOTrangDangNhap()) {
       const st = docState();
@@ -2712,7 +2910,7 @@
       // 2 phút, không chờ lần tải lại kế tiếp). Ô trạng thái vẫn chớp đỏ.
       (function nhipCho() {
         if (trongGioLamViec()) {
-          diemDanh();
+          hubSong('dang_xuat');   // bản 1.0.x: không điểm danh khi đã văng (để Healthchecks cũng báo)
           try { const s2 = docState(); canhBaoDangXuat(s2); luuState(s2); } catch (e) {}
         }
         capNhatO('loi', 'ĐÃ BỊ ĐĂNG XUẤT — cần đăng nhập lại');
@@ -2769,7 +2967,7 @@
   }
   function cnThieuLink() {
     const thieu = ['WEBHOOK_URL', 'WEBHOOK_URL_HE_THONG', 'WEBHOOK_URL_QUA_HAN', 'PING_URL'].filter(function (k) { return !BI_MAT[k]; });
-    if (!thieu.length) return;
+    if (!thieu.length || HUB.token) return;   // bản 1.0.x: máy đã nối nơi tổng thì không cần link riêng
     log('THIẾU LINK BÍ MẬT trên máy này: ' + thieu.join(', ') + ' — cần cài tay 1 lần bản Claude gửi');
     const b = document.createElement('div');
     b.textContent = '⚠ Canh đơn ' + CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN + ': máy này CHƯA CÓ link nhóm Lark — cần cài tay 1 lần bản Claude gửi (bản có sẵn link).';
