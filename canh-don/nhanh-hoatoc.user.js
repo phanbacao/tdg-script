@@ -1,15 +1,24 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.0.1
+// @version      1.0.2
 // @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn hôm nay cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 6:00–21:00, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc chưa xử lý và gửi về nơi tổng. Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
+// @match        https://ai.duoke.com/*
+// @match        https://pancake.vn/*
+// @match        https://www.facebook.com/*
+// @match        https://mail.google.com/*
+// @match        https://banhang.shopee.vn/*
+// @match        https://seller-vn.tiktok.com/*
+// @match        https://sellercenter.lazada.vn/*
 // @noframes
 // @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
+// @grant        GM_cookie
+// @connect      nhanh.vn
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/nhanh-hoatoc.user.js
@@ -17,7 +26,14 @@
 // ==/UserScript==
 
 /* ============================================================================
-   DỰ PHÒNG NHANH.VN — Bản 1.0.1 (17/12/2026)
+   DỰ PHÒNG NHANH.VN — Bản 1.0.2 (17/12/2026)
+   1.0.2: CHẠY KÉ khi máy không mở tab Nhanh.vn: script chạy ngầm trên các trang mượn
+          (Duoke, Pancake, Facebook, Gmail, Shopee, TikTok, Lazada) và gọi Nhanh.vn bằng phiên
+          đăng nhập sẵn của Chrome. Có tab Nhanh.vn thì tab đó chạy (ưu tiên), trang mượn đứng chờ.
+          Mã chống giả mạo của Nhanh.vn (cookie Npos-Csrf-Token-V1):
+            A. đọc qua GM_cookie của Tampermonkey;
+            B. lỗi thì dùng mã đã nhớ từ lần gần nhất mở tab Nhanh.vn (mã giữ nguyên qua các lần tải trang).
+          Trang mượn không hiện chấm, không hỏi gì; cài đặt vẫn làm ở tab Nhanh.vn.
    1.0.1: lần cài đầu có tick "Chạy kiểm đơn trên máy này" và các cài đặt
           (tự tải dữ liệu, sàn, số phút, giờ canh); bấm 3 lần vào chấm để sửa.
           Tải dữ liệu cho TẤT CẢ gian hàng đang có (lấy danh sách gian hàng như ô
@@ -44,7 +60,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.1';
+  const PHIEN_BAN = '1.0.2';
   const FILE = 'nhanh-hoatoc';
   const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const PHUT = 60000;
@@ -62,6 +78,7 @@
   const get = (k, d) => { try { const v = GM_getValue(k); return v === undefined || v === null ? d : v; } catch (e) { return d; } };
   const set = (k, v) => { try { GM_setValue(k, v); } catch (e) {} };
   const now = () => Date.now();
+  const LA_NHANH = location.hostname === 'nhanh.vn';                 // false = đang chạy ké trên trang mượn
   const cho = (ms) => new Promise((r) => setTimeout(r, ms));
   const gio = (t) => new Date(t || now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   let MAY = (() => { try { return JSON.parse(get('nh_may', '{}')) || {}; } catch (e) { return {}; } })();
@@ -122,17 +139,53 @@
   }
 
   /* ----------------------------- gọi Nhanh.vn ----------------------------- */
-  function csrf() { const m = document.cookie.match(/(?:^|;\s*)Npos-Csrf-Token-V1=([^;]+)/); return m ? decodeURIComponent(m[1]) : ''; }
+  function csrf() {
+    const m = document.cookie.match(/(?:^|;\s*)Npos-Csrf-Token-V1=([^;]+)/), v = m ? decodeURIComponent(m[1]) : '';
+    if (v && v !== get('nh_csrf', '')) set('nh_csrf', v);           // nhớ mã cho lúc chạy ké
+    return v;
+  }
+  // Chạy ké: lấy mã qua GM_cookie (A), không được thì dùng mã đã nhớ (B).
+  function csrfKe() {
+    return new Promise((res) => {
+      const nho = get('nh_csrf', '');
+      let xong = false; const tra = (v, cach) => { if (xong) return; xong = true; set('nh_csrf_cach', cach); res(v); };
+      setTimeout(() => tra(nho, 'nhớ'), 3000);
+      try {
+        GM_cookie.list({ url: 'https://nhanh.vn/', name: 'Npos-Csrf-Token-V1' }, (ds, loi) => {
+          const v = !loi && ds && ds[0] && ds[0].value ? decodeURIComponent(ds[0].value) : '';
+          if (v) { if (v !== nho) set('nh_csrf', v); tra(v, 'cookie'); } else tra(nho, 'nhớ');
+        });
+      } catch (e) { tra(nho, 'nhớ'); }
+    });
+  }
+  function guiKe(url, data, token) {
+    return new Promise((res, rej) => {
+      GM_xmlhttpRequest({ method: 'POST', url, data, timeout: 30000,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', 'Npos-Csrf-Token-V1': token, 'App-Version': '3', Accept: 'application/json, text/plain, */*' },
+        onload: (r) => res({ url: r.finalUrl || url, status: r.status, text: r.responseText || '' }),
+        onerror: () => rej(new Error('mạng lỗi khi gọi Nhanh.vn (chạy ké)')), ontimeout: () => rej(new Error('Nhanh.vn không trả lời (chạy ké)')) });
+    });
+  }
   async function goi(duong, body) {
-    const bid = new URLSearchParams(location.search).get('businessId') || get('nh_bid', '158688');
+    const bid = (LA_NHANH && new URLSearchParams(location.search).get('businessId')) || get('nh_bid', '158688');
     set('nh_bid', bid);
     body.businessId = bid;
-    const r = await fetch(duong + '?businessId=' + bid, { method: 'POST', credentials: 'include', body: new URLSearchParams(body),
-      headers: { 'X-Requested-With': 'XMLHttpRequest', 'Npos-Csrf-Token-V1': csrf(), 'App-Version': '3', Accept: 'application/json, text/plain, */*' } });
+    let r;
+    if (LA_NHANH) {
+      const f = await fetch(duong + '?businessId=' + bid, { method: 'POST', credentials: 'include', body: new URLSearchParams(body),
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Npos-Csrf-Token-V1': csrf(), 'App-Version': '3', Accept: 'application/json, text/plain, */*' } });
+      r = { url: f.url, status: f.status, text: await f.text() };
+    } else {
+      const token = await csrfKe();
+      if (!token) throw new Error('chạy ké: chưa có mã Nhanh.vn (mở tab Nhanh.vn 1 lần trên máy này)');
+      r = await guiKe('https://nhanh.vn' + duong + '?businessId=' + bid, new URLSearchParams(body).toString(), token);
+    }
     if (/\/signin/.test(r.url) || r.status === 401) throw Object.assign(new Error('Nhanh.vn đã đăng xuất'), { dangXuat: true });
-    const t = await r.text();
+    const t = r.text;
     let j; try { j = JSON.parse(t); } catch (e) { throw Object.assign(new Error('Nhanh.vn trả không phải dữ liệu đơn' + (/đăng nhập|signin/i.test(t) ? ' (trang đăng nhập)' : '')), { dangXuat: /đăng nhập|signin/i.test(t) }); }
-    if (j.code !== 1) throw new Error('Nhanh.vn báo lỗi: ' + String((j.messages || []).join(' ')).slice(0, 100));
+    if (j.code !== 1) {
+      throw new Error('Nhanh.vn báo lỗi' + (LA_NHANH ? '' : ' (chạy ké, mã ' + get('nh_csrf_cach', '?') + ')') + ': ' + String((j.messages || []).join(' ')).slice(0, 100));
+    }
     return j.data;
   }
   // Bước 1: tải đơn hôm nay từ sàn về Nhanh.vn — giống hệt nút "Tải đơn" > "Khoảng ngày" > "Hôm nay" > "Tải dữ liệu"
@@ -206,6 +259,8 @@
     const denLzd = lzdBat() && (bamTay || now() >= get('nh_next_lzd', 0));
     if (!bamTay && (!cd('chay') || !MAY.ten || !trongGio() || !(denChinh && sanCanh().length) && !denLzd)) return;
     if (now() - get('nh_khoa', 0) < 3 * PHUT) return;              // tab Nhanh.vn khác đang chạy
+    if (!LA_NHANH && !bamTay && now() - get('nh_tab_nhanh', 0) < 150000) return;   // có tab Nhanh.vn đang mở: để tab đó chạy
+    if (!LA_NHANH && !bamTay && now() - get('nh_ke_tab', [0, ''])[0] < 150000 && get('nh_ke_tab', [0, ''])[1] !== KE_ID) return; // trang mượn khác đang giữ lượt
     dangChay = true; set('nh_khoa', now()); if (denChinh) set('nh_next', now() + ckPhut() * PHUT);
     const kq = { t: now(), shopee: '', tiktok: '', lazada: '', loi: '' };
     try {
@@ -245,15 +300,16 @@
         kq[san] = tai + '· ' + ds.length + ' đơn hôm nay · ' + ht.length + ' hoả tốc chưa giao' + (moi ? ' · gửi nơi tổng ' + moi : '');
       }
       set('nh_shop', shopIds); set('nh_da_gui', daGui); set('nh_loi_lien', 0);
-      log(sanBat().map((s) => SAN[s].ten + ': ' + (kq[s] || '-')).join(' | '));
+      kq.cach = LA_NHANH ? 'tab Nhanh.vn' : 'chạy ké ' + location.hostname + ' (mã ' + get('nh_csrf_cach', '?') + ')';
+      log((LA_NHANH ? '' : '[ké ' + location.hostname + '] ') + sanBat().map((s) => SAN[s].ten + ': ' + (kq[s] || '-')).join(' | '));
     } catch (e) {
-      kq.loi = e.message; log('LỖI: ' + e.message);
+      kq.loi = e.message; kq.cach = LA_NHANH ? 'tab Nhanh.vn' : 'chạy ké ' + location.hostname; log((LA_NHANH ? '' : '[ké ' + location.hostname + '] ') + 'LỖI: ' + e.message);
       const n = get('nh_loi_lien', 0) + 1; set('nh_loi_lien', n);
       set('nh_next', now() + 2 * PHUT);                              // lỗi: 2 phút sau thử lại
       if (e.dangXuat) {
         const biet = get('nh_shop', {});
         for (const san of sanCanh()) for (const shop of ['SMH', 'THHX']) if (tk() && Object.keys(biet[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', tt: 'dang_xuat', ck: ckPhut() * 60, ban: PHIEN_BAN });
-        baoHeThong('dang_xuat', 'Nhanh.vn bị đăng xuất, cần đăng nhập lại.');
+        baoHeThong('dang_xuat', 'Nhanh.vn bị đăng xuất, cần đăng nhập lại.' + (LA_NHANH ? '' : ' (phát hiện khi chạy ké trên ' + location.hostname + ')'));
       } else if (n >= 3) baoHeThong('loi', n + ' lượt liền không đọc được đơn (' + e.message + ').');
     } finally { set('nh_kq', kq); set('nh_khoa', 0); dangChay = false; veCham(); }
   }
@@ -261,6 +317,7 @@
   /* -------------------------------- giao diện -------------------------------- */
   let soBam = 0, hen = null;
   function veCham() {
+    if (!LA_NHANH) return;                                           // trang mượn: không vẽ gì lên màn hình nhân sự
     if (!document.body) return;
     let c = document.getElementById('__nh_cham');
     if (!c) {
@@ -279,7 +336,7 @@
     const kq = get('nh_kq', null);
     const nk = get('nh_log', []).slice(-8).reverse().map((x) => gio(x.t) + ' ' + x.m.replace(/</g, '&lt;')).join('<br>');
     p.innerHTML = '<b>Nhanh.vn dự phòng ' + PHIEN_BAN + ' · ' + (MAY.ten || 'máy chưa đặt tên') + '</b><br>' + (tk() ? 'Đã nối nơi tổng' : 'Chưa nối nơi tổng') + ' · ' + (!cd('chay') ? 'máy này đang TẮT kiểm đơn' : trongGio() ? 'trong giờ canh, ' + ckPhut() + ' phút/lượt' + (cd('lazada') ? ', Lazada ' + ckLzd() + ' phút' : '') : 'ngoài giờ canh (' + cd('tu') + '–' + cd('den') + ')') +
-      (kq ? '<br>Lượt cuối ' + gio(kq.t) + (kq.loi ? ': <span style="color:#dc2626">' + kq.loi + '</span>' : '') : '') +
+      (kq ? '<br>Lượt cuối ' + gio(kq.t) + (kq.cach ? ' (' + kq.cach + ')' : '') + (kq.loi ? ': <span style="color:#dc2626">' + kq.loi + '</span>' : '') : '') +
       (Object.keys(get('nh_shop', {})).length ? '<br>Gian hàng: ' + TAT_SAN.filter((s) => get('nh_shop', {})[s]).map((s) => SAN[s].ten + ' ' + Object.keys(get('nh_shop', {})[s]).length).join(', ') : '') +
       '<div style="margin-top:6px;color:#555;font-size:12px;max-height:160px;overflow:auto">' + (nk || 'chưa có nhật ký') + '</div>';
     document.body.appendChild(p);
@@ -330,8 +387,20 @@
   }
 
   /* -------------------------------- khởi động -------------------------------- */
+  const KE_ID = Math.random().toString(36).slice(2, 10);
+  if (!LA_NHANH) {
+    // CHẠY KÉ trên trang mượn: không vẽ chấm, không hỏi gì. Máy chưa cài đặt ở tab Nhanh.vn thì đứng yên.
+    try { GM_registerMenuCommand('Nhanh.vn dự phòng: tình trạng (chạy ké)', () => tinhTrang()); } catch (e) {}
+    if (!MAY.ten) return;
+    const giuLuot = () => { const g = get('nh_ke_tab', [0, '']); if (g[1] === KE_ID || now() - g[0] > 150000) set('nh_ke_tab', [now(), KE_ID]); };
+    setTimeout(() => { giuLuot(); luot(false); }, 20000 + Math.random() * 20000);
+    setInterval(() => { if (document.visibilityState !== 'prerender') { giuLuot(); luot(false); } }, PHUT);
+    return;
+  }
   try { GM_registerMenuCommand('Cài đặt Nhanh.vn dự phòng', () => caiDat(false)); } catch (e) {}
   if (/\/signin/.test(location.pathname)) { veCham(); return; }
+  csrf();                                                            // nhớ mã cho lúc chạy ké
+  set('nh_tab_nhanh', now()); setInterval(() => set('nh_tab_nhanh', now()), 30000);
   veCham();
   if (!MAY.ten) setTimeout(() => caiDat(true), 1500);
   // báo nơi tổng bản đang chạy (lúc đổi bản + mỗi tiếng)
