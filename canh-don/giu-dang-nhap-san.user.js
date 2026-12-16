@@ -1,0 +1,649 @@
+// ==UserScript==
+// @name         Giu dang nhap san (Shopee + TikTok)
+// @namespace    tdg-script
+// @version      1.0
+// @description  Giữ tài khoản Shopee và TikTok Seller luôn đăng nhập: gõ cửa giữ phiên từ bất kỳ trang nào đang mở (Duoke, Pancake, Facebook, Lazada, Shopee, TikTok), bị văng thì tự đăng nhập lại bằng tài khoản riêng của máy, sàn hỏi mã thì tự lấy trong Gmail của máy. Gặp hộp xác minh / thanh trượt thì báo người qua nơi tổng.
+// @match        https://banhang.shopee.vn/*
+// @match        https://accounts.shopee.vn/*
+// @match        https://seller-vn.tiktok.com/*
+// @match        https://mail.google.com/*
+// @match        https://ai.duoke.com/*
+// @match        https://pancake.vn/*
+// @match        https://www.facebook.com/*
+// @match        https://sellercenter.lazada.vn/*
+// @noframes
+// @run-at       document-idle
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_xmlhttpRequest
+// @grant        GM_openInTab
+// @grant        GM_registerMenuCommand
+// @connect      banhang.shopee.vn
+// @connect      seller-vn.tiktok.com
+// @connect      mail.google.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
+// @connect      raw.githubusercontent.com
+// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/giu-dang-nhap-san.user.js
+// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/giu-dang-nhap-san.user.js
+// ==/UserScript==
+
+/* ============================================================================
+   GIỮ ĐĂNG NHẬP SÀN — Shopee (banhang.shopee.vn) + TikTok (seller-vn.tiktok.com)
+   Bản 1.0 (17/12/2026)
+
+   1. Giữ phiên: cứ 8–11 phút, MỘT tab bất kỳ đang mở (Duoke, Pancake, Facebook,
+      Lazada, Shopee, TikTok, Gmail) gõ cửa sàn bằng một yêu cầu nhẹ, để phiên
+      không hết hạn. Nhiều tab cùng mở thì chỉ 1 tab làm (khoá chung).
+   2. Bị văng: mở ngầm tab trang đăng nhập của sàn → điền tài khoản + mật khẩu
+      riêng của máy → bấm Đăng nhập. Tối đa 3 lần / 30 phút để không bị khoá.
+   3. Sàn hỏi mã: lấy mã trong Gmail của máy (cách A: đọc ngầm hộp thư; cách B:
+      hỏi nơi tổng; cách C: mở tab Gmail đọc danh sách thư). Shopee gửi liên kết
+      xác minh thì mở liên kết đó (chỉ liên kết thuộc shopee.vn).
+   4. Hộp xác minh / thanh trượt / ghép hình: script KHÔNG giải — báo người qua
+      nơi tổng (nhóm Cao hệ thống) và đổi chấm sang đỏ.
+
+   Mật khẩu chỉ lưu trên máy này (Tampermonkey), không gửi đi đâu ngoài trang
+   đăng nhập của chính sàn. Không có link bí mật nào trong file này.
+
+   Giao diện: chấm nhỏ góc trái dưới (không chữ). Bấm 1 lần: xem tình trạng.
+   Bấm 3 lần: mở cài đặt. Lần đầu cài: tự mở cài đặt để nhập tên máy + tài khoản.
+   ============================================================================ */
+
+(function () {
+  'use strict';
+
+  const PHIEN_BAN = '1.0';
+  const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
+  const PHUT = 60000;
+  const GIU_MIN = 8, GIU_MAX = 11;          // phút giữa 2 lần gõ cửa
+  const THU_TOI_DA = 3, CUA_SO_THU = 30;    // tối đa 3 lần tự đăng nhập / 30 phút
+  const OTP_CHO = 3 * PHUT;                 // chờ mã tối đa 3 phút
+  const OTP_MO_TAB_SAU = 40000;             // 40 giây chưa thấy mã thì mở tab Gmail
+  const BAO_CACH = 30;                      // cùng 1 lỗi chỉ báo 1 lần / 30 phút
+  const GIO_BAO = [7 * 60 + 40, 21 * 60];   // chỉ báo người trong 7:40–21:00
+
+  const SAN = {
+    shopee: {
+      ten: 'Shopee',
+      kiemUrl: 'https://banhang.shopee.vn/api/v2/login/',
+      dangNhapUrl: 'https://accounts.shopee.vn/seller/login?next=' + encodeURIComponent('https://banhang.shopee.vn/'),
+      thuTu: /shopee/i,
+      laTrangSan: () => location.host === 'banhang.shopee.vn',
+      laTrangDangNhap: () => location.host === 'accounts.shopee.vn',
+      conPhien(r) {
+        let host = ''; try { host = new URL(r.finalUrl || this.kiemUrl).host; } catch (e) {}
+        if (host === 'accounts.shopee.vn') return false;
+        if (r.status === 401 || r.status === 403) return false;
+        let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
+        if (!j) return null;
+        if (j.id || j.shopid) return true;
+        if (typeof j.errcode === 'number' && j.errcode !== 0) return false;
+        return null;
+      },
+    },
+    tiktok: {
+      ten: 'TikTok',
+      kiemUrl: 'https://seller-vn.tiktok.com/passport/web/account/info/?aid=4068',
+      dangNhapUrl: 'https://seller-vn.tiktok.com/account/login',
+      thuTu: /tiktok/i,
+      laTrangSan: () => location.host === 'seller-vn.tiktok.com' && !/^\/account\/(login|register)/.test(location.pathname),
+      laTrangDangNhap: () => location.host === 'seller-vn.tiktok.com' && /^\/account\/login/.test(location.pathname),
+      conPhien(r) {
+        let u = ''; try { u = new URL(r.finalUrl || this.kiemUrl).pathname; } catch (e) {}
+        if (/^\/account\/login/.test(u)) return false;
+        if (r.status === 401 || r.status === 403) return false;
+        let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
+        if (!j) return null;
+        if (j.message === 'success' && j.data && (j.data.user_id || j.data.user_id_str)) return true;
+        if (j.message === 'error' || (j.data && /session|login|expired/i.test(String(j.data.description || j.data.name || '')))) return false;
+        return null;
+      },
+    },
+  };
+
+  /* ---------------------------- lưu trữ & tiện ích ---------------------------- */
+  const get = (k, d) => { try { const v = GM_getValue(k); return v === undefined || v === null ? d : v; } catch (e) { return d; } };
+  const set = (k, v) => { try { GM_setValue(k, v); } catch (e) {} };
+  const now = () => Date.now();
+  const cho = (ms) => new Promise((r) => setTimeout(r, ms));
+  const gio = (t) => new Date(t || now()).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const dangHien = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+  const chuTrang = () => (document.body ? document.body.innerText || '' : '');
+  const coCfg = () => { try { return JSON.parse(get('gdn_cfg', '{}')) || {}; } catch (e) { return {}; } };
+  let CFG = coCfg();
+  const luuCfg = (c) => { CFG = c; set('gdn_cfg', JSON.stringify(c)); };
+  const cauHinhSan = (s) => CFG[s] || {};
+  const matKhau = (s) => String(get('gdn_mk_' + s, '') || '');
+  const gmailCua = (s) => { const c = cauHinhSan(s); return String(c.gmail || (String(c.tk || '').includes('@') ? c.tk : '') || '').trim(); };
+  const sanBat = (s) => !!(cauHinhSan(s).bat && cauHinhSan(s).tk);
+
+  function log(msg) {
+    const a = get('gdn_log', []);
+    a.push({ t: now(), m: String(msg).slice(0, 300) });
+    while (a.length > 300) a.shift();
+    set('gdn_log', a);
+    try { console.log('[Giữ đăng nhập ' + PHIEN_BAN + '] ' + msg); } catch (e) {}
+  }
+  function trongGioBao() {
+    const d = new Date(now() + (7 * 60 + new Date().getTimezoneOffset()) * PHUT);   // giờ Việt Nam
+    const p = d.getHours() * 60 + d.getMinutes();
+    return p >= GIO_BAO[0] && p < GIO_BAO[1];
+  }
+
+  /* --------------------------------- nơi tổng --------------------------------- */
+  const coHub = () => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(HUB_URL);
+  function hubGoi(d, hanMs) {
+    return new Promise((res) => {
+      if (!coHub()) return res(null);
+      try {
+        GM_xmlhttpRequest({
+          method: 'POST', url: HUB_URL, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          data: JSON.stringify(d), timeout: hanMs || 20000,
+          onload: (r) => { let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
+            if (j && j.loi === 'can_dang_ky') set('gdn_hub_token', ''); res(j); },
+          onerror: () => res(null), ontimeout: () => res(null),
+        });
+      } catch (e) { res(null); }
+    });
+  }
+  async function hubDangKy(ma) {
+    const d = { loai: 'dang_ky', ten: CFG.ten || '', cao: false, token: get('gdn_hub_token', ''), file: 'giu-dang-nhap-san', ban: PHIEN_BAN };
+    if (!d.token && ma) d.ma = String(ma).trim();
+    const j = await hubGoi(d);
+    if (j && j.ok && j.token) { set('gdn_hub_token', j.token); log('nơi tổng: đã nối máy "' + CFG.ten + '"'); }
+    return j || { ok: false, loi: 'mang' };
+  }
+  // Báo người: qua nơi tổng (nhóm Cao hệ thống). Không có nơi tổng thì chỉ ghi nhật ký + chấm đỏ.
+  async function baoNguoi(san, loai, noiDung) {
+    log('CẦN NGƯỜI (' + san + '): ' + noiDung);
+    const da = get('gdn_da_bao', {});
+    const k = san + '|' + loai;
+    da[k] = da[k] || 0;
+    set('gdn_can_nguoi_' + san, { t: now(), loai, nd: noiDung });
+    veCham();
+    if (!trongGioBao()) { log('ngoài giờ canh (7:40–21:00) → chưa báo nhóm'); return; }
+    if (now() - da[k] < BAO_CACH * PHUT) return;
+    da[k] = now(); set('gdn_da_bao', da);
+    const text = '⚠ [' + (CFG.ten || 'máy chưa đặt tên') + '] ' + SAN[san].ten + ': ' + noiDung + ' — cần người đăng nhập lại.';
+    const j = get('gdn_hub_token', '') ? await hubGoi({ loai: 'tin', token: get('gdn_hub_token', ''), dich: 'he_thong', text }) : null;
+    if (!j || !j.ok) log('chưa gửi được tin báo qua nơi tổng' + (get('gdn_hub_token', '') ? '' : ' (máy chưa nối nơi tổng — nhập mã ghép trong cài đặt)'));
+  }
+  async function baoDaXong(san, giay, coMa) {
+    const cn = get('gdn_can_nguoi_' + san, null);
+    set('gdn_can_nguoi_' + san, null);
+    const da = get('gdn_da_bao', {}); const daBao = Object.keys(da).some((k) => k.indexOf(san + '|') === 0 && now() - da[k] < 6 * 60 * PHUT);
+    Object.keys(da).forEach((k) => { if (k.indexOf(san + '|') === 0) delete da[k]; }); set('gdn_da_bao', da);
+    log('Tự đăng nhập ' + SAN[san].ten + ' THÀNH CÔNG sau ' + giay + ' giây' + (coMa ? ' (có nhập mã)' : ''));
+    veCham();
+    if ((cn || daBao) && get('gdn_hub_token', '')) {
+      await hubGoi({ loai: 'tin', token: get('gdn_hub_token', ''), dich: 'he_thong', text: '✅ [' + (CFG.ten || '') + '] ' + SAN[san].ten + ': đã tự đăng nhập lại được.' });
+    }
+  }
+
+  // Báo nơi tổng bản đang chạy (để bảng "máy nào đã lên bản mới" biết): lúc đổi bản và mỗi 1 tiếng
+  async function baoBan() {
+    const tk = get('gdn_hub_token', ''); if (!tk) return;
+    const doiBan = get('gdn_ban_chay', '') !== PHIEN_BAN;
+    if (!doiBan && now() - get('gdn_ban_luc', 0) < 60 * PHUT) return;
+    set('gdn_ban_luc', now());
+    const j = await hubGoi({ loai: 'ban', token: tk, ban: PHIEN_BAN, file: 'giu-dang-nhap-san' });
+    if (j && j.ok) { if (doiBan) { log((get('gdn_ban_chay', '') ? 'ĐÃ LÊN BẢN ' + PHIEN_BAN + ' (trước đó ' + get('gdn_ban_chay', '') + ')' : 'bản ' + PHIEN_BAN + ' chạy lần đầu') + ' → đã báo nơi tổng'); set('gdn_ban_chay', PHIEN_BAN); } }
+    else set('gdn_ban_luc', now() - 50 * PHUT);   // lỗi mạng: 10 phút sau thử lại
+  }
+
+  /* ----------------------------- 1. giữ phiên (gõ cửa) ----------------------------- */
+  function goCua(san) {
+    return new Promise((res) => {
+      const t0 = now();
+      try {
+        GM_xmlhttpRequest({
+          method: 'GET', url: SAN[san].kiemUrl, timeout: 30000, headers: { 'Cache-Control': 'no-cache' },
+          onload: (r) => res({ con: SAN[san].conPhien(r), st: r.status, giay: ((now() - t0) / 1000).toFixed(1) }),
+          onerror: () => res({ con: null, loi: 'mất mạng' }), ontimeout: () => res({ con: null, loi: 'quá 30 giây' }),
+        });
+      } catch (e) { res({ con: null, loi: e.message }); }
+    });
+  }
+  const henLanSau = (san, phut) => set('gdn_next_' + san, now() + (phut || (GIU_MIN + Math.random() * (GIU_MAX - GIU_MIN))) * PHUT);
+
+  async function luotGiuPhien(san, bamTay) {
+    if (!sanBat(san)) return;
+    if (!bamTay && now() < get('gdn_next_' + san, 0)) return;
+    if (now() - get('gdn_khoa_' + san, 0) < 2 * PHUT) return;          // tab khác đang làm
+    set('gdn_khoa_' + san, now());
+    henLanSau(san);
+    const kq = await goCua(san);
+    set('gdn_khoa_' + san, 0);
+    if (kq.con === true) {
+      set('gdn_ok_' + san, now());
+      set('gdn_trang_' + san, 'ok');
+      if (get('gdn_can_nguoi_' + san, null) && !get('gdn_dang_dn_' + san, 0)) baoDaXong(san, 0, false);
+      if (bamTay || now() - get('gdn_log_ok_' + san, 0) > 60 * PHUT) { set('gdn_log_ok_' + san, now()); log(SAN[san].ten + ': giữ phiên OK (' + kq.giay + ' giây, ' + location.host + ')'); }
+    } else if (kq.con === false) {
+      set('gdn_trang_' + san, 'vang');
+      log(SAN[san].ten + ': phát hiện BỊ VĂNG khi gõ cửa từ ' + location.host);
+      batDauDangNhapLai(san, 'gõ cửa');
+    } else {
+      henLanSau(san, 2);
+      log(SAN[san].ten + ': gõ cửa chưa rõ kết quả (' + (kq.loi || 'mã ' + kq.st) + ') → 2 phút sau thử lại');
+    }
+    veCham();
+  }
+
+  // Mở ngầm tab trang đăng nhập để tab đó tự đăng nhập
+  function batDauDangNhapLai(san, lyDo) {
+    if (!matKhau(san)) { baoNguoi(san, 'chua_mk', 'bị đăng xuất nhưng máy chưa lưu mật khẩu nên không tự đăng nhập được'); return; }
+    const bg = get('gdn_bg_' + san, 0);
+    if (bg && now() - bg < 6 * PHUT) return;                          // đang có tab đăng nhập chạy
+    if (SAN[san].laTrangDangNhap()) return;                           // chính tab này là trang đăng nhập
+    set('gdn_bg_' + san, now());
+    let h = null;
+    try { h = GM_openInTab(SAN[san].dangNhapUrl, { active: false, insert: true }); }
+    catch (e) { log('không mở được tab đăng nhập ' + SAN[san].ten + ': ' + e.message); set('gdn_bg_' + san, 0); return; }
+    log('Mở ngầm tab đăng nhập ' + SAN[san].ten + ' (' + lyDo + ')');
+    const t0 = now();
+    const iv = setInterval(() => {
+      if (get('gdn_xong_' + san, 0) > t0 || get('gdn_that_bai_' + san, 0) > t0) {
+        clearInterval(iv);
+        setTimeout(() => { try { h && h.close && h.close(); } catch (e) {} set('gdn_bg_' + san, 0); }, 6000);
+      } else if (now() - t0 > 6 * PHUT) {
+        clearInterval(iv); try { h && h.close && h.close(); } catch (e) {} set('gdn_bg_' + san, 0);
+        log('Tab đăng nhập ' + SAN[san].ten + ' quá 6 phút chưa xong → đóng');
+      }
+    }, 3000);
+  }
+
+  /* ----------------------------- 2. tự đăng nhập ----------------------------- */
+  function dienO(o, v) {
+    o.focus();
+    const proto = o instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(o, v);
+    o.dispatchEvent(new Event('input', { bubbles: true }));
+    o.dispatchEvent(new Event('change', { bubbles: true }));
+    o.dispatchEvent(new Event('blur', { bubbles: true }));
+  }
+  function bam(e) {
+    if (!e) return;
+    try { e.scrollIntoView({ block: 'center' }); } catch (x) {}
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach((t) => e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })));
+    e.click();
+  }
+  const oNhap = () => [...document.querySelectorAll('input')].filter((i) => dangHien(i) && !i.disabled && !/^(hidden|checkbox|radio|submit|button|file)$/.test(i.type) && !i.closest('#__gdn_bang'));
+  const oMatKhau = () => oNhap().find((i) => i.type === 'password');
+  function oTaiKhoan(pw) {
+    const ds = oNhap().filter((i) => i !== pw && i.type !== 'password' && i.maxLength !== 1);
+    const uuTien = ds.find((i) => /loginKey|email|account|user|phone|tài khoản|email|số điện thoại|username/i.test([i.name, i.id, i.placeholder, i.type, i.autocomplete, i.getAttribute('aria-label')].join(' ')));
+    if (uuTien) return uuTien;
+    if (!pw) return ds[0] || null;
+    const pr = pw.getBoundingClientRect();
+    return ds.filter((i) => i.getBoundingClientRect().top <= pr.top).pop() || ds[0] || null;
+  }
+  const nutChu = (re, goc) => [...(goc || document).querySelectorAll('button, [role=button], a, div[class*="btn"], span[class*="btn"]')]
+    .filter((b) => dangHien(b) && !b.closest('#__gdn_bang') && re.test((b.innerText || b.textContent || '').trim()) && (b.innerText || '').trim().length < 40);
+
+  function canNguoi() {
+    if (document.querySelector('iframe[src*="captcha" i], [id*="captcha" i], [class*="captcha" i], .secsdk-captcha-drag-icon, #secsdk-captcha-drag-wrapper, [class*="slider"][class*="verif" i], [class*="puzzle" i], iframe[src*="verify" i]')) return 'hộp xác minh / thanh trượt';
+    const t = chuTrang().toLowerCase();
+    if (/kéo thanh trượt|kéo mảnh ghép|ghép hình|xác minh bạn không phải|drag the slider|complete the puzzle|i'?m not a robot|tôi không phải là người máy/.test(t)) return 'hộp xác minh / thanh trượt';
+    if (/xác minh (bằng|qua) ứng dụng shopee|duyệt đăng nhập trên ứng dụng|approve.*(app|device)|thiết bị (mới|lạ).*xác nhận trên/.test(t)) return 'xác nhận đăng nhập trên điện thoại';
+    if (/khuôn mặt|face verification|selfie/.test(t)) return 'xác minh khuôn mặt';
+    return '';
+  }
+  function loiTrang() {
+    const e = [...document.querySelectorAll('[class*="error" i], [class*="err-msg" i], [role=alert], .toast, [class*="toast" i]')].find((x) => dangHien(x) && (x.innerText || '').trim().length > 3);
+    return e ? e.innerText.trim().slice(0, 150) : '';
+  }
+  function timOma() {
+    const ds = oNhap().filter((i) => i.type !== 'password');
+    const o1 = ds.filter((i) => i.maxLength === 1);
+    if (o1.length >= 4) return { kieu: 'nhieu', o: o1.slice(0, 6) };
+    const mot = ds.find((i) => i.maxLength === 6 || i.maxLength === 4 || i.autocomplete === 'one-time-code' ||
+      /otp|code|mã|verif|xác/i.test([i.placeholder, i.name, i.id, i.getAttribute('aria-label')].join(' ')));
+    if (mot && /mã|code|otp|xác minh|verif/i.test(chuTrang())) return { kieu: 'mot', o: [mot] };
+    return null;
+  }
+  function dienMa(kq, ma) {
+    if (kq.kieu === 'nhieu') kq.o.forEach((o, i) => { dienO(o, ma[i] || ''); o.dispatchEvent(new KeyboardEvent('keyup', { key: ma[i], bubbles: true })); });
+    else dienO(kq.o[0], ma);
+  }
+  const laTrangLienKet = () => !timOma() && /liên kết|đường link|link/i.test(chuTrang()) && /email/i.test(chuTrang()) && /xác (minh|nhận)|verify/i.test(chuTrang());
+
+  // Shopee: trang đăng nhập có thể mở ở chế độ mã QR — tìm cách chuyển sang ô tài khoản + mật khẩu
+  let daThuChuyen = [];
+  function thuChuyenCheDo() {
+    let ung = nutChu(/mật khẩu|password|tài khoản|đăng nhập bằng (email|tài khoản|số điện thoại)|^email$/i).find((b) => !daThuChuyen.includes(b));
+    if (!ung) {
+      // biểu tượng nhỏ không chữ (ổ khoá / máy tính) ở phía trên, gần giữa khung đăng nhập
+      const giua = innerWidth / 2;
+      ung = [...document.querySelectorAll('svg, img, i, div, span')].filter((e) => {
+        if (!dangHien(e) || daThuChuyen.includes(e) || e.closest('#__gdn_bang')) return false;
+        const r = e.getBoundingClientRect();
+        if (r.width < 10 || r.width > 56 || r.height < 10 || r.height > 56 || r.top > innerHeight * 0.6) return false;
+        const conChu = (e.innerText || '').trim().length > 0;
+        const bamDuoc = getComputedStyle(e).cursor === 'pointer' || (e.closest('[role=button], a, button') && true);
+        return !conChu && bamDuoc && Math.abs(r.left + r.width / 2 - giua) < Math.min(260, innerWidth * 0.3);
+      }).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+    }
+    if (!ung) return false;
+    daThuChuyen.push(ung);
+    log('trang đăng nhập chưa có ô mật khẩu → bấm thử "' + (((ung.innerText || '').trim()) || (ung.tagName + '.' + String(ung.className && ung.className.baseVal !== undefined ? ung.className.baseVal : ung.className).slice(0, 40))) + '"');
+    bam(ung.closest('button, a, [role=button]') || ung);
+    return true;
+  }
+
+  function soLanThu(san) {
+    const a = get('gdn_thu_' + san, []).filter((t) => now() - t < CUA_SO_THU * PHUT);
+    set('gdn_thu_' + san, a); return a.length;
+  }
+  function huyBoiNguoi() {
+    return new Promise((res) => {
+      const b = document.createElement('div');
+      b.id = '__gdn_dem';
+      b.style.cssText = 'position:fixed;left:12px;bottom:40px;z-index:2147483647;background:#1f2937;color:#fff;padding:10px 14px;border-radius:10px;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35)';
+      let s = 12;
+      const ve = () => { b.innerHTML = 'Tự đăng nhập sau ' + s + ' giây… <button style="margin-left:8px;font:600 13px system-ui;padding:3px 10px;border-radius:6px;border:0;cursor:pointer">Huỷ</button>'; b.querySelector('button').onclick = () => { clearInterval(iv); b.remove(); log('người bấm Huỷ tự đăng nhập'); res(true); }; };
+      ve(); document.body.appendChild(b);
+      const iv = setInterval(() => { s--; if (s <= 0) { clearInterval(iv); b.remove(); res(false); } else ve(); }, 1000);
+    });
+  }
+
+  let dangLam = false;
+  async function chayTrangDangNhap(san) {
+    if (dangLam) return; dangLam = true;
+    try {
+      set('gdn_trang_' + san, 'vang');
+      if (!sanBat(san)) { log(SAN[san].ten + ': đang ở trang đăng nhập nhưng máy chưa bật/chưa cài tài khoản → không tự đăng nhập'); return; }
+      if (!matKhau(san)) { baoNguoi(san, 'chua_mk', 'bị đăng xuất nhưng máy chưa lưu mật khẩu'); return; }
+      const ngam = now() - get('gdn_bg_' + san, 0) < 6 * PHUT;
+      const dangDn = get('gdn_dang_dn_' + san, 0);
+      if (dangDn && now() - dangDn < 4 * PHUT && !ngam) return;          // tab khác đang tự đăng nhập
+      if (soLanThu(san) >= THU_TOI_DA) { baoNguoi(san, 'qua_so_lan', 'đã tự đăng nhập ' + THU_TOI_DA + ' lần trong ' + CUA_SO_THU + ' phút không được, tạm dừng để tránh bị khoá tài khoản'); dauHieuThatBai(san); return; }
+      if (!ngam && await huyBoiNguoi()) return;
+      set('gdn_dang_dn_' + san, now());
+      daThuChuyen = [];
+      const t0 = now();
+      let pw = null;
+      while (now() - t0 < 45000) {
+        const cn = canNguoi(); if (cn) { baoNguoi(san, 'can_nguoi', 'trang đăng nhập đòi ' + cn); dauHieuThatBai(san); return; }
+        const kqMa = timOma(); if (kqMa) { await xuLyMa(san, kqMa, t0); return; }
+        pw = oMatKhau(); if (pw) break;
+        if (san === 'tiktok') { const tab = nutChu(/^email$/i)[0]; if (tab && !daThuChuyen.includes(tab)) { daThuChuyen.push(tab); bam(tab); await cho(1200); continue; } }
+        if (!thuChuyenCheDo()) await cho(1500); else await cho(1500);
+        if (daThuChuyen.length > 4 && !oMatKhau()) break;
+      }
+      if (!pw) { baoNguoi(san, 'doi_giao_dien', 'không tìm thấy ô mật khẩu trên trang đăng nhập (sàn có thể đã đổi giao diện)'); dauHieuThatBai(san); return; }
+      const tk = oTaiKhoan(pw);
+      if (!tk) { baoNguoi(san, 'doi_giao_dien', 'không tìm thấy ô tài khoản trên trang đăng nhập'); dauHieuThatBai(san); return; }
+      await cho(800 + Math.random() * 800);
+      dienO(tk, cauHinhSan(san).tk);
+      await cho(500 + Math.random() * 700);
+      dienO(pw, matKhau(san));
+      await cho(700 + Math.random() * 700);
+      const a = get('gdn_thu_' + san, []); a.push(now()); set('gdn_thu_' + san, a);
+      const nut = nutChu(/^(đăng nhập|log ?in|sign ?in)$/i)[0] || nutChu(/đăng nhập|log ?in/i).pop();
+      log(SAN[san].ten + ': đã điền tài khoản ' + cauHinhSan(san).tk + ' và bấm Đăng nhập (lần ' + soLanThu(san) + '/' + THU_TOI_DA + ')');
+      if (nut) bam(nut); else pw.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      set('gdn_tu_luc_' + san, now());
+      await theoDoi(san, now(), 60000);
+    } catch (e) { log('lỗi khi tự đăng nhập ' + SAN[san].ten + ': ' + e.message); }
+    finally { dangLam = false; }
+  }
+  function dauHieuThatBai(san) { set('gdn_that_bai_' + san, now()); set('gdn_dang_dn_' + san, 0); veCham(); }
+
+  async function theoDoi(san, tuLuc, han) {
+    const t0 = now();
+    while (now() - t0 < han) {
+      await cho(1500);
+      if (!SAN[san].laTrangDangNhap()) return xongDangNhap(san);
+      const cn = canNguoi(); if (cn) { baoNguoi(san, 'can_nguoi', 'sau khi bấm Đăng nhập, sàn đòi ' + cn); return dauHieuThatBai(san); }
+      const kq = timOma(); if (kq) return xuLyMa(san, kq, tuLuc);
+      if (san === 'shopee' && laTrangLienKet()) return xuLyLienKet(san, tuLuc);
+      const guiMa = nutChu(/^(gửi mã|lấy mã|send code|get code|gửi)$/i)[0];
+      if (guiMa && /email/i.test(chuTrang())) { log('sàn cần bấm "' + guiMa.innerText.trim() + '" để gửi mã → bấm'); tuLuc = now(); bam(guiMa); await cho(2000); }
+    }
+    const loi = loiTrang();
+    baoNguoi(san, 'dang_nhap_loi', 'bấm Đăng nhập nhưng không vào được' + (loi ? ': ' + loi : ''));
+    dauHieuThatBai(san);
+  }
+  function xongDangNhap(san) {
+    const t = get('gdn_dang_dn_' + san, 0) || get('gdn_tu_luc_' + san, now());
+    set('gdn_dang_dn_' + san, 0); set('gdn_thu_' + san, []); set('gdn_xong_' + san, now());
+    set('gdn_ok_' + san, now()); set('gdn_trang_' + san, 'ok'); henLanSau(san);
+    baoDaXong(san, Math.round((now() - t) / 1000), now() - get('gdn_co_ma_' + san, 0) < 5 * PHUT);
+  }
+
+  /* ----------------------------- 3. lấy mã trong Gmail ----------------------------- */
+  function tachMa(html) {
+    const txt = String(html).replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+    let m, cuoi = null;
+    const re = /(?:mã xác (?:minh|nhận|thực)|mã OTP|mã đăng nhập|verification code|security code|your code|mã của bạn|mã)[^0-9]{0,80}?(\b\d{4,8}\b)/gi;
+    while ((m = re.exec(txt))) cuoi = m[1];
+    if (!cuoi) { const m2 = /(?:^|\D)(\d{6})(?:\D|$)/.exec(txt); if (m2) cuoi = m2[1]; }
+    return cuoi;
+  }
+  function tachLienKet(html) {
+    const ds = [];
+    String(html).replace(/href\s*=\s*["']([^"']+)["']/gi, (x, u) => { ds.push(u.replace(/&amp;/g, '&')); return x; });
+    for (let u of ds) {
+      try {
+        let url = new URL(u);
+        if (/(^|\.)google\.com$/.test(url.hostname) && url.pathname === '/url' && url.searchParams.get('q')) url = new URL(url.searchParams.get('q'));
+        if (url.protocol !== 'https:') continue;
+        if (!(url.hostname === 'shopee.vn' || url.hostname.endsWith('.shopee.vn'))) continue;
+        if (/verif|authen|confirm|xac|approve|login|link/i.test(url.pathname + url.search)) return url.href;
+      } catch (e) {}
+    }
+    return null;
+  }
+  const urlFeed = (g) => 'https://mail.google.com/mail/feed/atom?authuser=' + encodeURIComponent(g);
+  const urlThu = (g, id) => 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(g) + '&view=pt&search=all&th=' + id;
+  const urlTabGmail = (g, san) => 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(g) + '#search/from%3A' + san + '+newer_than%3A1h';
+  const layGM = (url) => new Promise((res, rej) => GM_xmlhttpRequest({
+    method: 'GET', url, timeout: 20000,
+    onload: (r) => (r.status === 200 ? res(r.responseText) : rej(new Error('Gmail trả mã ' + r.status))),
+    onerror: () => rej(new Error('lỗi mạng khi đọc Gmail')), ontimeout: () => rej(new Error('Gmail quá giờ')),
+  }));
+  function thuTuFeed(xml, tuLuc, re) {
+    return String(xml).split('<entry>').slice(1).map((e) => {
+      const title = (e.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
+      const issued = Date.parse((e.match(/<issued>([^<]+)<\/issued>/) || [])[1] || '');
+      const tu = ((e.match(/<author>[\s\S]*?<email>([^<]*)<\/email>/) || [])[1] || '') + ' ' + ((e.match(/<author>[\s\S]*?<name>([^<]*)<\/name>/) || [])[1] || '');
+      const href = ((e.match(/<link[^>]*href="([^"]+)"/) || [])[1] || '').replace(/&amp;/g, '&');
+      const id = (href.match(/message_id=([0-9a-f]+)/i) || [])[1];
+      return { title, issued, tu, id };
+    }).filter((x) => x.id && x.issued >= tuLuc - 90000 && re.test(x.tu + ' ' + x.title)).sort((a, b) => b.issued - a.issued);
+  }
+  async function docGmailNgam(san, tuLuc) {
+    const g = gmailCua(san); if (!g) throw new Error('máy chưa nhập Gmail nhận mã');
+    const xml = await layGM(urlFeed(g));
+    if (!/<feed/.test(xml)) throw new Error('Gmail không trả hộp thư (Chrome này có thể chưa đăng nhập Gmail ' + g + ')');
+    for (const t of thuTuFeed(xml, tuLuc, SAN[san].thuTu).slice(0, 3)) {
+      const html = await layGM(urlThu(g, t.id));
+      const kq = { ma: tachMa(html), link: san === 'shopee' ? tachLienKet(html) : null };
+      if (kq.ma || kq.link) return kq;
+    }
+    return null;
+  }
+  async function hoiNoiTong(san, tuLuc) {
+    const tk = get('gdn_hub_token', ''); if (!tk) return null;
+    const j = await hubGoi({ loai: 'otp', token: tk, san, sau: tuLuc, tk: gmailCua(san) }, 30000);
+    return j && j.ok && j.otp ? { ma: String(j.otp), link: null } : null;
+  }
+  async function layTuGmail(san, tuLuc, canLink) {
+    const t0 = now(); let tab = null, loi = '', lan = 0;
+    while (now() - t0 < OTP_CHO) {
+      lan++;
+      let kq = null;
+      try { kq = await docGmailNgam(san, tuLuc); } catch (e) { loi = e.message; }
+      if (!kq && !canLink) kq = await hoiNoiTong(san, tuLuc);
+      if (!kq) { const c = get('gdn_ma_kq', null); if (c && c.san === san && c.tu === tuLuc && (c.ma || c.link)) kq = c; }
+      if (kq && (canLink ? kq.link : kq.ma)) { if (tab && tab.close) setTimeout(() => { try { tab.close(); } catch (e) {} }, 1500); set('gdn_ma_can', null); log('đã lấy được ' + (canLink ? 'liên kết' : 'mã') + ' sau ' + Math.round((now() - t0) / 1000) + ' giây (' + lan + ' lượt)'); return kq; }
+      if (!tab && now() - t0 > OTP_MO_TAB_SAU && gmailCua(san)) {
+        set('gdn_ma_can', { san, tu: tuLuc, t: now(), g: gmailCua(san) });
+        try { tab = GM_openInTab(urlTabGmail(gmailCua(san), san), { active: false, insert: true }) || {}; log('đọc ngầm chưa thấy thư' + (loi ? ' (' + loi + ')' : '') + ' → mở tab Gmail dự phòng'); } catch (e) { tab = {}; }
+      }
+      await cho(5000 + Math.random() * 3000);
+    }
+    set('gdn_ma_can', null);
+    if (tab && tab.close) try { tab.close(); } catch (e) {}
+    throw new Error('3 phút không thấy thư của ' + SAN[san].ten + ' trong Gmail ' + (gmailCua(san) || '(chưa nhập)') + (loi ? ' — ' + loi : ''));
+  }
+  async function xuLyMa(san, kq, tuLuc) {
+    set('gdn_co_ma_' + san, now()); set('gdn_dang_dn_' + san, now());
+    log(SAN[san].ten + ' hỏi mã xác minh → lấy mã trong Gmail ' + (gmailCua(san) || '(chưa nhập)'));
+    let r;
+    try { r = await layTuGmail(san, tuLuc, false); } catch (e) { baoNguoi(san, 'ma_loi', 'sàn hỏi mã nhưng ' + e.message); return dauHieuThatBai(san); }
+    const o = timOma() || kq;
+    dienMa(o, r.ma);
+    await cho(2500);
+    if (SAN[san].laTrangDangNhap() && timOma()) {
+      const nut = nutChu(/^(xác nhận|xác minh|tiếp tục|tiếp theo|gửi|đăng nhập|confirm|verify|submit|next|continue|log ?in)$/i).pop();
+      if (nut) { log('bấm "' + nut.innerText.trim() + '" sau khi điền mã'); bam(nut); }
+    }
+    return theoDoi(san, tuLuc, 40000);
+  }
+  async function xuLyLienKet(san, tuLuc) {
+    set('gdn_co_ma_' + san, now()); set('gdn_dang_dn_' + san, now());
+    log('Shopee gửi liên kết xác minh qua email → tìm thư trong Gmail ' + (gmailCua(san) || '(chưa nhập)'));
+    let r;
+    try { r = await layTuGmail(san, tuLuc, true); } catch (e) { baoNguoi(san, 'ma_loi', 'Shopee gửi liên kết xác minh nhưng ' + e.message); return dauHieuThatBai(san); }
+    let h = null; try { h = GM_openInTab(r.link, { active: false, insert: true }); } catch (e) {}
+    log('đã mở liên kết xác minh của Shopee (chỉ nhận liên kết thuộc shopee.vn)');
+    setTimeout(() => { try { h && h.close && h.close(); } catch (e) {} }, 25000);
+    return theoDoi(san, tuLuc, 60000);
+  }
+
+  // Tab Gmail dự phòng (cách C): đọc danh sách thư kể cả thư đã đọc
+  function chayGmail() {
+    const yc = get('gdn_ma_can', null);
+    if (!yc || now() - yc.t > 4 * PHUT) return;
+    const re = SAN[yc.san].thuTu;
+    const t0 = now();
+    const vong = async () => {
+      const yc2 = get('gdn_ma_can', null);
+      if (!yc2 || yc2.tu !== yc.tu || now() - t0 > OTP_CHO) return;
+      for (const r of [...document.querySelectorAll('tr.zA')].filter((x) => re.test(x.innerText || '')).slice(0, 4)) {
+        const idEl = r.querySelector('[data-legacy-thread-id]'); if (!idEl) continue;
+        try {
+          const html = await (await fetch(urlThu(yc.g, idEl.getAttribute('data-legacy-thread-id')), { credentials: 'include' })).text();
+          const kq = { san: yc.san, tu: yc.tu, ma: tachMa(html), link: yc.san === 'shopee' ? tachLienKet(html) : null };
+          if (kq.ma || kq.link) { set('gdn_ma_kq', kq); log('tab Gmail dự phòng: đã thấy thư của ' + SAN[yc.san].ten); return; }
+        } catch (e) {}
+      }
+      setTimeout(vong, 6000);
+    };
+    setTimeout(vong, 4000);
+  }
+
+  /* --------------------------------- giao diện --------------------------------- */
+  function mauCham() {
+    const ds = ['shopee', 'tiktok'].filter(sanBat);
+    if (!CFG.ten || !ds.length) return '#9ca3af';
+    if (ds.some((s) => get('gdn_can_nguoi_' + s, null))) return '#dc2626';
+    if (ds.some((s) => get('gdn_dang_dn_' + s, 0) && now() - get('gdn_dang_dn_' + s, 0) < 4 * PHUT)) return '#f59e0b';
+    if (ds.some((s) => get('gdn_trang_' + s, '') === 'vang')) return '#f59e0b';
+    return '#16a34a';
+  }
+  let soBam = 0, henBam = null;
+  function veCham() {
+    if (!document.body) return;
+    let c = document.getElementById('__gdn_cham');
+    if (!c) {
+      c = document.createElement('div'); c.id = '__gdn_cham';
+      c.style.cssText = 'position:fixed;left:6px;bottom:22px;width:9px;height:9px;border-radius:50%;z-index:2147483646;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.8),0 1px 3px rgba(0,0,0,.4);opacity:.85';
+      c.addEventListener('click', () => {
+        soBam++; clearTimeout(henBam);
+        henBam = setTimeout(() => { const n = soBam; soBam = 0; if (n >= 3) moCaiDat(false); else moTinhTrang(); }, 450);
+      });
+      document.body.appendChild(c);
+    }
+    c.style.background = mauCham();
+  }
+  function moTinhTrang() {
+    const cu = document.getElementById('__gdn_tt'); if (cu) { cu.remove(); return; }
+    const p = document.createElement('div'); p.id = '__gdn_tt';
+    p.style.cssText = 'position:fixed;left:6px;bottom:38px;z-index:2147483647;background:#fff;color:#111;border:1px solid #ccc;border-radius:10px;padding:10px 12px;font:13px/1.45 system-ui,sans-serif;max-width:380px;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+    const dong = ['shopee', 'tiktok'].map((s) => {
+      if (!sanBat(s)) return '<b>' + SAN[s].ten + '</b>: chưa bật';
+      const cn = get('gdn_can_nguoi_' + s, null);
+      return '<b>' + SAN[s].ten + '</b>: ' + (cn ? '<span style="color:#dc2626">cần người — ' + cn.nd + '</span>' : (get('gdn_trang_' + s, '') === 'vang' ? 'đang xử lý văng' : 'đang đăng nhập')) +
+        ' · giữ phiên lần cuối ' + (get('gdn_ok_' + s, 0) ? gio(get('gdn_ok_' + s, 0)) : '—');
+    });
+    const nk = get('gdn_log', []).slice(-8).reverse().map((x) => gio(x.t) + ' ' + x.m.replace(/</g, '&lt;')).join('<br>');
+    p.innerHTML = '<div style="font-weight:700;margin-bottom:4px">Giữ đăng nhập ' + PHIEN_BAN + ' · ' + (CFG.ten || 'máy chưa đặt tên') + '</div>' + dong.join('<br>') +
+      '<div style="margin-top:6px;color:#555;font-size:12px;max-height:160px;overflow:auto">' + (nk || 'chưa có nhật ký') + '</div>';
+    document.body.appendChild(p);
+  }
+  function moCaiDat(lanDau) {
+    const cu = document.getElementById('__gdn_bang'); if (cu) cu.remove();
+    const tt = document.getElementById('__gdn_tt'); if (tt) tt.remove();
+    const p = document.createElement('div'); p.id = '__gdn_bang';
+    p.style.cssText = 'position:fixed;left:12px;bottom:40px;z-index:2147483647;background:#fff;color:#111;border:1px solid #bbb;border-radius:12px;padding:14px 16px;width:360px;max-height:85vh;overflow:auto;font:14px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)';
+    const o = 'width:100%;box-sizing:border-box;font:14px system-ui,sans-serif;padding:7px 9px;border:1px solid #bbb;border-radius:7px;margin:3px 0 8px';
+    const nut = 'font:600 14px system-ui,sans-serif;padding:7px 12px;border-radius:7px;border:1px solid #333;cursor:pointer;margin:4px 6px 0 0;background:#fff';
+    const khoi = (s) => {
+      const c = cauHinhSan(s);
+      return '<div style="border-top:1px solid #eee;padding-top:8px;margin-top:4px"><label style="font-weight:700"><input type="checkbox" id="__g_' + s + '_bat"' + (c.bat ? ' checked' : '') + '> Giữ đăng nhập ' + SAN[s].ten + '</label>' +
+        '<div>Tài khoản (email hoặc tên đăng nhập)<input id="__g_' + s + '_tk" style="' + o + '" autocomplete="off"></div>' +
+        '<div>Gmail nhận mã (để trống = dùng tài khoản nếu là email)<input id="__g_' + s + '_gm" style="' + o + '" autocomplete="off"></div>' +
+        '<div>Mật khẩu (chỉ lưu trên máy này)<input id="__g_' + s + '_mk" type="password" autocomplete="new-password" placeholder="' + (matKhau(s) ? 'Để trống = giữ mật khẩu đã lưu' : 'Chưa lưu mật khẩu') + '" style="' + o + '"></div></div>';
+    };
+    p.innerHTML = '<div style="font-weight:700;font-size:15px;margin-bottom:6px">Cài đặt giữ đăng nhập sàn ' + PHIEN_BAN + '</div>' +
+      (lanDau ? '<div style="color:#b45309;margin-bottom:6px">Lần đầu cài trên máy này: nhập tên máy và tài khoản sàn của máy.</div>' : '') +
+      '<div>Tên máy<input id="__g_ten" style="' + o + '" placeholder="VD: MacBook live"></div>' +
+      (get('gdn_hub_token', '') ? '<div style="color:#15803d;margin-bottom:6px">Đã nối nơi tổng.</div>' : '<div>Mã ghép nơi tổng (6 số, lấy ở bảng máy Cao)<input id="__g_ma" style="' + o + '" inputmode="numeric"></div>') +
+      khoi('shopee') + khoi('tiktok') +
+      '<div id="__g_tb" style="color:#555;margin:6px 0;min-height:18px"></div>' +
+      '<button id="__g_luu" style="' + nut + ';background:#111;color:#fff">Lưu</button><button id="__g_thu" style="' + nut + '">Thử giữ phiên</button><button id="__g_dong" style="' + nut + '">Đóng</button>';
+    document.body.appendChild(p);
+    const $ = (id) => document.getElementById(id);
+    $('__g_ten').value = CFG.ten || '';
+    ['shopee', 'tiktok'].forEach((s) => { $('__g_' + s + '_tk').value = cauHinhSan(s).tk || ''; $('__g_' + s + '_gm').value = cauHinhSan(s).gmail || ''; });
+    $('__g_dong').onclick = () => p.remove();
+    $('__g_thu').onclick = async () => { $('__g_tb').textContent = 'Đang gõ cửa…'; await Promise.all(['shopee', 'tiktok'].map((s) => luotGiuPhien(s, true))); $('__g_tb').textContent = 'Xong ' + gio() + ' — xem chấm màu / bấm chấm 1 lần để xem nhật ký.'; };
+    $('__g_luu').onclick = async () => {
+      const ten = $('__g_ten').value.trim();
+      if (!ten) { $('__g_tb').textContent = 'Cần nhập tên máy.'; return; }
+      const c = { ten };
+      ['shopee', 'tiktok'].forEach((s) => {
+        c[s] = { bat: $('__g_' + s + '_bat').checked, tk: $('__g_' + s + '_tk').value.trim(), gmail: $('__g_' + s + '_gm').value.trim() };
+        const mk = $('__g_' + s + '_mk').value; if (mk) set('gdn_mk_' + s, mk); $('__g_' + s + '_mk').value = '';
+      });
+      luuCfg(c);
+      log('đã lưu cài đặt máy "' + ten + '" (Shopee ' + (c.shopee.bat ? 'bật' : 'tắt') + ', TikTok ' + (c.tiktok.bat ? 'bật' : 'tắt') + ')');
+      let msg = 'Đã lưu ' + gio() + '.';
+      const ma = $('__g_ma') ? $('__g_ma').value.trim() : '';
+      if (coHub() && (ma || get('gdn_hub_token', ''))) { const j = await hubDangKy(ma); msg += j.ok ? ' Đã nối nơi tổng.' : ' Chưa nối được nơi tổng (' + (j.loi === 'ma_ghep_sai' ? 'mã ghép sai hoặc hết hạn' : j.loi) + ').'; }
+      $('__g_tb').textContent = msg; veCham();
+    };
+  }
+
+  /* --------------------------------- khởi động --------------------------------- */
+  try { GM_registerMenuCommand('Cài đặt giữ đăng nhập sàn', () => moCaiDat(false)); } catch (e) {}
+  if (location.host === 'mail.google.com') { chayGmail(); return; }
+
+  veCham();
+  if (!CFG.ten) setTimeout(() => moCaiDat(true), 1500);
+
+  // Đang ở trang đăng nhập của sàn nào → tự đăng nhập
+  const sanDN = Object.keys(SAN).find((s) => SAN[s].laTrangDangNhap());
+  if (sanDN) setTimeout(() => chayTrangDangNhap(sanDN), 2500);
+
+  // Đang ở trang sàn (đã đăng nhập) → nếu vừa có lượt tự đăng nhập thì ghi nhận thành công
+  const sanTrong = Object.keys(SAN).find((s) => SAN[s].laTrangSan());
+  if (sanTrong && get('gdn_dang_dn_' + sanTrong, 0) && now() - get('gdn_dang_dn_' + sanTrong, 0) < 5 * PHUT) {
+    setTimeout(async () => { const kq = await goCua(sanTrong); if (kq.con === true) { xongDangNhap(sanTrong); if (now() - get('gdn_bg_' + sanTrong, 0) < 6 * PHUT && history.length <= 3) setTimeout(() => { try { window.close(); } catch (e) {} }, 4000); } }, 4000);
+  }
+
+  // Giữ phiên: mỗi phút xem đã tới lượt chưa (lần đầu sau 20–40 giây)
+  const vong = () => { ['shopee', 'tiktok'].forEach((s) => luotGiuPhien(s, false)); baoBan(); veCham(); };
+  setTimeout(vong, 20000 + Math.random() * 20000);
+  setInterval(vong, PHUT);
+  // Mở lại tab sau lúc máy ngủ → gõ cửa ngay
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    ['shopee', 'tiktok'].forEach((s) => { if (now() - get('gdn_ok_' + s, 0) > 15 * PHUT) set('gdn_next_' + s, 0); });
+    setTimeout(vong, 3000);
+  });
+})();
