@@ -124,14 +124,23 @@
     if (j.code !== 1) throw new Error('Nhanh.vn báo lỗi: ' + String((j.messages || []).join(' ')).slice(0, 100));
     return j.data;
   }
-  // Bước 1: tải đơn hôm nay từ sàn về Nhanh.vn ("Tải dữ liệu")
+  // Bước 1: tải đơn hôm nay từ sàn về Nhanh.vn — giống hệt nút "Tải đơn" > "Khoảng ngày" > "Hôm nay" > "Tải dữ liệu"
+  // (đã đối chiếu lệnh thật của nút ngày 17/12/2026): khoảng ngày = HÔM NAY theo giờ Việt Nam 00:00:00 → 23:59:59,
+  // chạy 2 lượt như 2 nút gạt "Theo ngày tạo" (tab=get) và "Theo ngày cập nhật" (tab=updatestatus).
+  // Lưu ý: ô ngày trên trang Nhanh.vn có lúc tự để ngày hôm trước, script không dùng ô đó mà tự tính ngày.
+  function khoangHomNay(t) { const d = ngay(t); return { fromDate: d + ' 00:00:00', toDate: d + ' 23:59:59' }; }
   async function taiDon(san, shopId) {
-    let cursor = '', loi = 0, ve = 0;
-    for (let page = 1; page <= 10; page++) {
-      const d = await goi(SAN[san].duong, { shopId, fromDate: ngay() + ' 00:00:00', status: '', cursor, page: String(page), tab: 'get' });
-      ve += (d.success || []).length; loi += (d.errors || []).length;
-      if (Number(d.isFinished) === 1 || !d.cursor && page > 1) break;
-      cursor = d.cursor || ''; await cho(400);
+    let loi = 0, ve = 0;
+    const k = khoangHomNay();
+    for (const tab of ['get', 'updatestatus']) {
+      let cursor = '';
+      for (let page = 1; page <= 10; page++) {
+        const d = await goi(SAN[san].duong, { shopId, fromDate: k.fromDate, toDate: k.toDate, status: '', cursor, page: String(page), tab });
+        ve += (d.success || []).length; loi += (d.errors || []).length;
+        if (Number(d.isFinished) === 1 || !d.cursor && page > 1) break;
+        cursor = d.cursor || ''; await cho(400);
+      }
+      await cho(300);
     }
     return { ve, loi };
   }
