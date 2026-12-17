@@ -4,10 +4,11 @@ Các script Tampermonkey dùng trong TDG. Tampermonkey trên mỗi máy **tự c
 
 **Cài trên máy mới:** cài tiện ích Tampermonkey → bấm link trong cột "Cài" → bấm **Cài đặt**. Riêng 4 script canh đơn: lần đầu phải cài **bản cài tay** Claude gửi (có sẵn link nhóm Lark), vì bản trên đây không chứa link bí mật. TDG-pancake: key Gemini và link Apps Script nhập trong ⚙ của từng máy.
 
-Cập nhật lần cuối: 06/12/2026
+Cập nhật lần cuối: 17/12/2026
 
 | Việc | Script | Bản | Ngày | Máy dùng | Cài | Thay đổi gần nhất |
 |---|---|---|---|---|---|---|
+| Canh đơn | **Canh đơn Shopee 🟠 (1 bản cho 2 shop, mới)** | 1.1 | 17/12/2026 | Máy canh đơn (mọi profile Shopee) | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js) | Thay 2 bản Shopee SMH/THHX: tự nhận shop theo tài khoản đang đăng nhập; tab Shopee đóng/treo thì chạy ké trên trang TikTok/Duoke/Pancake/Nhanh.vn. Cài xong tắt 2 bản cũ |
 | Canh đơn | Canh đơn SMH 🟠 (Shopee) | 9.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee-SMH.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
 | Canh đơn | Canh đơn SMH ⚫ (TikTok) | 6.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok-SMH.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
 | Canh đơn | Canh đơn THHX 🟠 (Shopee) | 9.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee-THHX.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
