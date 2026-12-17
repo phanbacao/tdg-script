@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap san (Shopee + TikTok)
 // @namespace    tdg-script
-// @version      1.0.1
+// @version      1.0.2
 // @description  Giữ tài khoản Shopee, TikTok Seller và Lazada Seller Center luôn đăng nhập: gõ cửa giữ phiên từ bất kỳ trang nào đang mở (Duoke, Pancake, Facebook, Lazada, Shopee, TikTok), bị văng thì tự đăng nhập lại bằng tài khoản riêng của máy, sàn hỏi mã thì tự lấy trong Gmail của máy. Gặp hộp xác minh / thanh trượt thì báo người qua nơi tổng.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -58,7 +58,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.1';
+  const PHIEN_BAN = '1.0.2';   // 1.0.2: menu mở trang nơi tổng + Apps Script nơi tổng
   const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const PHUT = 60000;
   const GIU_MIN = 8, GIU_MAX = 11;          // phút giữa 2 lần gõ cửa
@@ -653,6 +653,8 @@
 
   /* --------------------------------- khởi động --------------------------------- */
   try { GM_registerMenuCommand('Cài đặt giữ đăng nhập sàn', () => moCaiDat(false)); } catch (e) {}
+  try { GM_registerMenuCommand('Mở trang nơi tổng', () => GM_openInTab(HUB_URL, { active: true })); } catch (e) {}
+  try { GM_registerMenuCommand('Mở Apps Script nơi tổng (sửa)', () => GM_openInTab('https://script.google.com/home/projects/1QellaSnlv0T5sob_wmCWXcOTb5FlQ7YKcemy5jniQ5jr2xKwTXgiy41m/edit', { active: true })); } catch (e) {}
   if (location.host === 'mail.google.com') { chayGmail(); return; }
 
   veCham();
