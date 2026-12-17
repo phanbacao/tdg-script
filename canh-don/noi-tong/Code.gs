@@ -1,5 +1,8 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.0.8 (17/12/2026) — GHÉP MỘT NÚT: máy Main bấm menu Tampermonkey "Mở ghép máy mới (15 phút)";
+                            trong 15 phút máy mới chỉ cần đặt tên là tự vào (tối đa 6 máy/lần mở), mỗi máy vào
+                            được báo nhóm hệ thống. Mã ghép 6 số vẫn dùng được (phương án B).
    Bản 1.0.7 (17/12/2026) — Theo dõi bản TikTok gộp 2 shop (tiktok.user.js) trong bảng "Máy nào đã lên bản mới".
    Bản 1.0.6 (17/12/2026) — CHẠY KÉ: script Shopee gộp 2 shop (shopee.user.js) chạy được trên trang mượn
                             (TikTok, Duoke, Pancake…) khi tab Shopee đóng/treo; tín hiệu nguồn 'ke' tính là
@@ -67,7 +70,9 @@ const CFG = {
   NGAY_MAY_NGHI: 3,                            // máy không gửi tín hiệu quá 3 ngày = máy nghỉ, không tính
   NK_KHUC: 5,                                  // nhật ký: tối đa 5 khúc x 8 KB mỗi ngày
   NK_GIU_NGAY: 8,                              // giữ nhật ký 8 ngày gần nhất
-  PHIEN_BAN: '1.0.7',
+  GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
+  GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
+  PHIEN_BAN: '1.0.8',
   NHANH_API: 'https://pos.open.nhanh.vn/v3.0',
   NHANH_BID: '158688',                         // businessId của TDG trên Nhanh.vn
   NHANH_PHUT: 3,                               // nơi tổng đọc đơn Nhanh.vn 3 phút 1 lần
@@ -117,6 +122,7 @@ function xuLy(d) {
   if (d.loai === 'tin') return guiTin(may, d);
   if (d.loai === 'don_du_phong') return donDuPhong(may, d);
   if (d.loai === 'ma_ghep') return taoMaGhep(may);
+  if (d.loai === 'mo_ghep') return moGhep(may, d);
   if (d.loai === 'otp') return layOtp(may, d);
   return { ok: false, loi: 'loai_la' };
 }
@@ -151,9 +157,18 @@ function dangKy_(d, ten) {
       } else if (d.ma) {
         const g = docJ('GHEP');
         if (g && g.ma === String(d.ma).trim() && Date.now() < g.het) { duoc = true; P().deleteProperty('GHEP'); }
-        else return { ok: false, loi: 'ma_ghep_sai' };
       }
-      if (!duoc) return { ok: false, loi: 'can_ma_ghep' };
+      if (!duoc) {
+        // Phương án chính (1.0.8): máy Main vừa mở ghép 15 phút -> máy mới tự vào, không cần mã.
+        const mo = docJ('GHEP_MO');
+        if (mo && Date.now() < mo.het && (mo.vao || []).length < CFG.GHEP_TOI_DA) {
+          duoc = true;
+          mo.vao = (mo.vao || []).concat([ten + ' (' + (d.file || '?') + ')']);
+          ghiJ('GHEP_MO', mo);
+          tinNhom('he_thong', 'blue', '🔗 Máy mới đã ghép: ' + ten, 'Script ' + (CFG.TEN_FILE[d.file] || d.file || '?') + ' vào nơi tổng lúc ' + gioPhut(Date.now()) + ' (cửa ghép do "' + mo.boi + '" mở tới ' + gioPhut(mo.het) + '). Không phải máy của mình thì vào trang nơi tổng bấm "đóng ghép" và báo Cao.', '[Hệ thống] nơi tổng · ' + gioPhut(Date.now()), true);
+        }
+      }
+      if (!duoc) return { ok: false, loi: d.ma ? 'ma_ghep_sai' : 'can_ma_ghep' };
       token = Utilities.getUuid().replace(/-/g, '');
       may = { tao: Date.now() }; moi = true;
     }
@@ -245,6 +260,16 @@ function kiemBanMoi(now) {
   tinNhom('he_thong', conCho ? 'orange' : 'green', (conCho ? '⏳' : '✅') + ' Báo cáo lên bản mới', dong.join('\n') + (conCho ? '\nMáy chưa lên: mở Tampermonkey trên máy đó → Kiểm tra cập nhật.' : ''), '[Hệ thống] nơi tổng · ' + gioPhut(now));
 }
 
+// Mở cửa ghép 15 phút (chỉ máy Main). Gọi lại khi đang mở thì gia hạn thêm 15 phút tính từ lúc gọi.
+function moGhep(may, d) {
+  if (!laMain(may)) return { ok: false, loi: 'chi_may_cao' };
+  if (d && d.dong) { P().deleteProperty('GHEP_MO'); nk('ghep', may.ten, '', 'đóng cửa ghép'); return { ok: true, dong: true }; }
+  const cu = docJ('GHEP_MO'), now = Date.now();
+  const mo = { het: now + CFG.GHEP_PHUT * 60000, boi: may.ten, vao: (cu && now < cu.het) ? (cu.vao || []) : [] };
+  ghiJ('GHEP_MO', mo);
+  nk('ghep', may.ten, '', 'mở cửa ghép tới ' + gioPhut(mo.het));
+  return { ok: true, het: mo.het, het_phut: CFG.GHEP_PHUT };
+}
 function taoMaGhep(may) {
   if (!may.cao) return { ok: false, loi: 'chi_may_cao' };
   const ma = String(Math.floor(100000 + Math.random() * 900000));
@@ -628,6 +653,7 @@ function doGet(e) {
   e = e || { parameter: {} }; e.parameter = e.parameter || {};
   if (e.parameter.xem === 'nk') return trangNhatKy(e, P().getProperties());
   if (e.parameter.accessCode) return nhanTuNhanh(e.parameter.accessCode, e.parameter.verifyCode);
+  if (e.parameter.dong_ghep === '1') { P().deleteProperty('GHEP_MO'); nk('ghep', 'trang nơi tổng', '', 'đóng cửa ghép'); }
   const now = Date.now(), tatCa = P().getProperties(), gh = banGithub();
   const kt = Number(tatCa.LAN_KT || 0);
   const may = {};
@@ -650,7 +676,7 @@ function doGet(e) {
     + '<h2>Nơi tổng canh đơn hoả tốc</h2><p>Lần kiểm gần nhất: ' + (kt ? gioPhut(kt) + ' (' + Math.round((now - kt) / 60000) + ' phút trước)' : 'chưa chạy') + ' · '
     + (trongGio(now) ? 'trong giờ canh' : 'ngoài giờ canh') + ' · nơi tổng bản ' + CFG.PHIEN_BAN + ' · <a href="' + urlApp() + '?xem=nk">xem nhật ký</a>' + (imNhom() ? ' (chế độ yên)' : '') + '</p>'
     + '<table><tr><th>Shop</th><th>Máy</th><th>Tình trạng</th><th>Tín hiệu</th><th>Bản script</th></tr>' + (hang || '<tr><td colspan=5>Chưa có máy nào gửi tín hiệu</td></tr>') + '</table>'
-    + '<p>★ = máy Main (máy Cao). Bản đỏ = máy chưa lên bản mới trên GitHub.</p>' + htmlNhanhApi(now, tatCa) + htmlBangBan(now, tatCa) + '</body></html>';
+    + '<p>★ = máy Main (máy Cao). Bản đỏ = máy chưa lên bản mới trên GitHub.</p>' + htmlNhanhApi(now, tatCa) + htmlGhep(now, tatCa) + htmlBangBan(now, tatCa) + '</body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('Nơi tổng canh đơn');
 }
 
@@ -826,6 +852,13 @@ function nhanTuNhanh(code, vc) {
 function hetMs(h) { const n = Number(h); return n > 1e12 ? n : n > 1e9 ? n * 1000 : Date.parse(String(h).replace(' ', 'T') + '+07:00') || 0; }
 function ngayHet(h) { const t = hetMs(h); return t ? Utilities.formatDate(new Date(t), CFG.TZ, 'dd/MM/yyyy') : esc(String(h)); }
 function sapHet(h, now) { const t = hetMs(h); return t && t - now < 14 * 86400000; }
+// Dòng "Ghép máy mới" trên trang trạng thái
+function htmlGhep(now, tatCa) {
+  let mo = null; try { mo = tatCa.GHEP_MO ? JSON.parse(tatCa.GHEP_MO) : null; } catch (x) {}
+  if (!mo || now >= mo.het) return '<p><b>Ghép máy mới:</b> đang đóng · mở bằng máy Main: biểu tượng Tampermonkey → "Mở ghép máy mới (15 phút)"</p>';
+  return '<p><b>Ghép máy mới:</b> <span class="ok">đang mở tới ' + gioPhut(mo.het) + '</span> (do ' + esc(mo.boi) + ' mở) · đã vào: '
+    + esc((mo.vao || []).join(', ') || 'chưa máy nào') + ' · <a href="' + urlApp() + '?dong_ghep=1">đóng ghép</a></p>';
+}
 function htmlNhanhApi(now, tatCa) {
   let t;
   if (!tatCa.NHANH_APP_ID || !tatCa.NHANH_SECRET) t = 'chưa có khoá (Cao dán NHANH_APP_ID, NHANH_SECRET trong Script Properties)';
