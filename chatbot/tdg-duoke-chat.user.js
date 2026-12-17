@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-duoke chat
 // @namespace    smh.duoke
-// @version      1.3.10
+// @version      1.3.11
 // @description  Bot gợi ý 3 phương án trả lời khách trong Duoke cho Sơn Mộc Hương & Trầm Hương Hà Xá – đọc kho tri thức từ Google Sheet, soạn câu trả lời theo giọng nhân viên, nhận đúng khách theo khung chat, ghi nhật ký đầy đủ và nhận phản hồi để sửa kho tri thức
 // @match        https://web.duoke.com/*
 // @match        https://ai.duoke.com/*
@@ -15,7 +15,7 @@
   'use strict';
   // (1.3.3) TỰ CẬP NHẬT KHÔNG CẦN CHỜ TAMPERMONKEY: có mã bản mới hơn đã tải sẵn (từ GitHub, dự phòng Sheet – 1.3.8) → chạy mã đó thay cho bản này
   {
-    const HV = '1.3.10', HED = 'chat', HKEY = 'tdg_code_' + HED;
+    const HV = '1.3.11', HED = 'chat', HKEY = 'tdg_code_' + HED;
     const vn = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0).concat([0, 0, 0]).slice(0, 3).reduce((a, x) => a * 1000 + x, 0);
     let c = null; try { c = JSON.parse(localStorage.getItem(HKEY) || 'null'); } catch (e) { c = null; }
     const BAD = 'tdg_code_bad_' + HED; let bad = ''; try { bad = localStorage.getItem(BAD) || ''; } catch (e) { } // (D2) nhớ bản tải sẵn đã chạy hỏng → không chạy/cất lại bản đó
@@ -34,7 +34,7 @@
   window.__TDG_LOADED = true;
 
   // ===================== CẤU HÌNH MẶC ĐỊNH =====================
-  const VERSION = '1.3.10';
+  const VERSION = '1.3.11';
   // (1.1.2) địa chỉ kiểm tra bản mới trên Sheet (Apps Script 2.7) – bot tự báo khi có bản mới hơn
   const UPDATE_URL = 'https://script.google.com/macros/s/AKfycbzvHuG_u0_S_bpsw4E9d4xX8zM5-JyKu40byNGFAJE3Wb_ykfdw5PzJ-z2js83oXUzQMQ/exec';
   const EDITION = 'chat'; // 'full' = máy Cao (đầy đủ + quản trị) · 'chat' = máy nhân sự (đơn giản)
@@ -2148,7 +2148,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     } catch (e) { S.qt = null; } // Apps Script cũ hoặc lỗi mạng → không biết, vẫn gửi như cũ
     qtRender();
   }
-  function qtRender() { const el = document.getElementById('tdg-qtst'); if (!el) return; el.textContent = !S.qt ? (qtGet() ? '(chưa kiểm tra được)' : '(chưa có)') : S.qt.cuaMay ? '✓ máy này có quyền' : '✗ máy này chưa có quyền'; el.style.color = S.qt && S.qt.cuaMay ? '#15803d' : '#b91c1c'; }
+  function qtRender() { const el = document.getElementById('tdg-qtst'); if (!el) return; el.textContent = !S.qt ? (qtGet() ? '(chưa kiểm tra được)' : '(chưa có)') : S.qt.cuaMay ? '✓ máy này có quyền' : ('✗ máy này chưa có quyền' + (location.hostname === 'web.duoke.com' ? ' – web.duoke.com tính là máy khác, mở ai.duoke.com' : '')); el.style.color = S.qt && S.qt.cuaMay ? '#15803d' : '#b91c1c'; }
   setTimeout(() => { qtStart().catch(() => { }); }, 4000);
   // hàng chờ webhook: gửi lỗi mạng → giữ lại (tối đa 200), gửi lại khi mạng có lại / mỗi 2 phút
   function hookQGet() { try { const q = JSON.parse(localStorage.getItem('tdg_hookq') || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
@@ -2533,7 +2533,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       </div>
       <div class="cfg" id="tdg-cfg">
         <div class="ch2"><span>⚙ Cấu hình ${TITLE}</span><button class="x" id="tdg-cfgx" title="Đóng (Alt+K)">✕</button></div>
-        <div class="lock" id="tdg-lock" style="display:none"><div>Nhập mật khẩu để mở cấu hình</div><input type="password" id="tdg-pw" autocomplete="off"><div class="no" id="tdg-pwno"></div><div class="row" style="justify-content:center"><button class="b p" id="tdg-pwok" style="flex:0 0 140px">Mở</button></div></div>
+        <div class="lock" id="tdg-lock" style="display:none"><div>Nhập mật khẩu để mở cấu hình</div><input type="password" id="tdg-pw" autocomplete="off" inputmode="numeric" maxlength="6" placeholder="6 số"><div class="no" id="tdg-pwno"></div><div class="row" style="justify-content:center"><button class="b p" id="tdg-pwok" style="flex:0 0 140px">Mở</button></div></div>
         <div class="cb2" id="tdg-cb2">
           <label class="ck"><input type="checkbox" id="tdg-auto"> Tự soạn tiếp khi khách đang mở nhắn thêm (mở khách lần đầu và soạn nền vẫn soạn)</label>
           <label class="ck"><input type="checkbox" id="tdg-autofill"> Tự điền phương án 1 vào ô chat</label>
@@ -2552,7 +2552,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
           <label>Webhook Apps Script (nhật ký + phản hồi)</label><input id="tdg-hook" placeholder="để trống nếu chưa có">
           <div class="adm"><label>Tên thẻ Duoke khi chuyển người</label><input id="tdg-tag"></div>
           <label>Khách chờ quá (phút) thì nút Khách chờ tiếp nháy nhanh</label><input id="tdg-waitmin" type="number" min="1">
-          <div class="rtb" style="margin-top:8px;padding:6px;border:1px solid #f59e0b;border-radius:8px;background:#fffbeb"><b>Đường truyền AI (1.3.6)</b>
+          <div class="rtb" style="margin-top:8px;padding:6px;border:1px solid #f59e0b;border-radius:8px;background:#fffbeb"><b>Đường truyền AI</b>
           ${IS_CHAT ? '<div style="font-size:11px;color:#6b7280">Đường chính/dự phòng do máy Cao chọn.</div>' : '<label>Chọn đường truyền</label><select id="tdg-rtmain"><option value="gemini">Chính: Gemini – Dự phòng: Claude</option><option value="claude">Chính: Claude – Dự phòng: Gemini</option></select>'}
           <label>Khoá Claude (dán riêng trên máy này)</label><input type="password" id="tdg-ckey" placeholder="sk-ant-…">
           <label>Mô hình Claude</label><input id="tdg-cmodel">
