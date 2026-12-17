@@ -1000,7 +1000,7 @@
     }
     return new Promise(function (res) {
       hubGoi(d, function (j) {
-        if (j && j.ok && j.token) { HUB.token = j.token; GM_setValue('hub_token', j.token); HUB.loi = ''; log('nơi tổng: đã nối máy "' + MAY.ten + '"');
+        if (j && j.ok && j.token) { HUB.token = j.token; GM_setValue('hub_token', j.token); HUB.loi = ''; try { const tb = document.getElementById('__hoatoc_thieu_link'); if (tb) tb.remove(); } catch (e) {} log('nơi tổng: đã nối máy "' + MAY.ten + '"');
           if (d.cao && j.main === false) { luuMay(Object.assign({}, MAY, { cao: false })); HUB.loi = 'máy Main là "' + (j.main_ten || '') + '", máy này chạy như máy phụ'; log('nơi tổng: ' + HUB.loi); try { veO(); } catch (e) {} }
           if (HUB.choSong) { const c = HUB.choSong; HUB.choSong = null; hubSong(c[0], c[1]); } }
         else HUB.loi = j ? (j.loi || 'lỗi') : 'không liên lạc được';
@@ -3548,7 +3548,8 @@
     if (!thieu.length || HUB.token) return;   // bản 1.0.x: máy đã nối nơi tổng thì không cần link riêng
     log('THIẾU LINK BÍ MẬT trên máy này: ' + thieu.join(', ') + ' — cần cài tay 1 lần bản Claude gửi');
     const b = document.createElement('div');
-    b.textContent = '⚠ Canh đơn ' + CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN + ': máy này CHƯA CÓ link nhóm Lark — cần cài tay 1 lần bản Claude gửi (bản có sẵn link).';
+    b.id = '__hoatoc_thieu_link';
+    b.textContent = '⚠ Canh đơn ' + CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN + ': máy này chưa nối nơi tổng nên chưa báo được Lark. Trên máy Cao: bấm biểu tượng Tampermonkey → "Mở ghép máy mới (15 phút)". Máy này tự nối trong 1–2 phút.';
     b.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483647;background:#c62828;color:#fff;padding:10px 14px;border-radius:8px;font:700 14px system-ui,sans-serif;max-width:420px;box-shadow:0 4px 14px rgba(0,0,0,.35)';
     (document.body || document.documentElement).appendChild(b);
   }
