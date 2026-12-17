@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-duoke chat
 // @namespace    smh.duoke
-// @version      1.3.9
+// @version      1.3.10
 // @description  Bot gợi ý 3 phương án trả lời khách trong Duoke cho Sơn Mộc Hương & Trầm Hương Hà Xá – đọc kho tri thức từ Google Sheet, soạn câu trả lời theo giọng nhân viên, nhận đúng khách theo khung chat, ghi nhật ký đầy đủ và nhận phản hồi để sửa kho tri thức
 // @match        https://web.duoke.com/*
 // @match        https://ai.duoke.com/*
@@ -15,7 +15,7 @@
   'use strict';
   // (1.3.3) TỰ CẬP NHẬT KHÔNG CẦN CHỜ TAMPERMONKEY: có mã bản mới hơn đã tải sẵn (từ GitHub, dự phòng Sheet – 1.3.8) → chạy mã đó thay cho bản này
   {
-    const HV = '1.3.9', HED = 'chat', HKEY = 'tdg_code_' + HED;
+    const HV = '1.3.10', HED = 'chat', HKEY = 'tdg_code_' + HED;
     const vn = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0).concat([0, 0, 0]).slice(0, 3).reduce((a, x) => a * 1000 + x, 0);
     let c = null; try { c = JSON.parse(localStorage.getItem(HKEY) || 'null'); } catch (e) { c = null; }
     const BAD = 'tdg_code_bad_' + HED; let bad = ''; try { bad = localStorage.getItem(BAD) || ''; } catch (e) { } // (D2) nhớ bản tải sẵn đã chạy hỏng → không chạy/cất lại bản đó
@@ -34,7 +34,7 @@
   window.__TDG_LOADED = true;
 
   // ===================== CẤU HÌNH MẶC ĐỊNH =====================
-  const VERSION = '1.3.9';
+  const VERSION = '1.3.10';
   // (1.1.2) địa chỉ kiểm tra bản mới trên Sheet (Apps Script 2.7) – bot tự báo khi có bản mới hơn
   const UPDATE_URL = 'https://script.google.com/macros/s/AKfycbzvHuG_u0_S_bpsw4E9d4xX8zM5-JyKu40byNGFAJE3Wb_ykfdw5PzJ-z2js83oXUzQMQ/exec';
   const EDITION = 'chat'; // 'full' = máy Cao (đầy đủ + quản trị) · 'chat' = máy nhân sự (đơn giản)
@@ -2126,10 +2126,30 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   // ===================== PHẢN HỒI =====================
   function postHook(obj) {
     if (!cfg.logWebhook) return false;
+    if (!IS_CHAT) { const q = qtGet(); if (q) obj = { ...obj, qt: q }; } // (1.3.10) máy Cao kèm mã quản trị – Apps Script chặn lệnh quan trọng không có mã
     const body = JSON.stringify(obj);
     fetch(cfg.logWebhook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }).then(() => hookFlush()).catch(() => hookQ(body));
     return true;
   }
+  // (1.3.10) MÃ QUẢN TRỊ MÁY CAO: Apps Script chỉ nhận lệnh quan trọng (mật khẩu nhân sự, đường chính, giới hạn, mở/thu hồi Claude) khi kèm mã này.
+  // Máy Cao tự tạo mã, chỉ cất trên máy (localStorage tdg_qt); Apps Script chỉ cất dấu băm. Mã chỉ đăng ký được khi Apps Script chưa có mã nào.
+  const QT_KEY = 'tdg_qt'; S.qt = null;
+  function qtGet() { try { return localStorage.getItem(QT_KEY) || ''; } catch (e) { return ''; } }
+  async function qtCall(kind, t) { const r = await fetch(cfg.logWebhook, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ kind, qt: t }) }); return await r.json(); }
+  async function qtStart() {
+    if (IS_CHAT || !cfg.logWebhook) return;
+    let t = qtGet();
+    try {
+      let j = await qtCall('qtCheck', t);
+      if (!j || j.ok !== true || !('coQt' in j)) throw new Error('Apps Script chưa có cổng gác'); // Apps Script cũ → không gửi mã đi đâu cả
+      if (!j.coQt) { if (!t) { const b = crypto.getRandomValues(new Uint8Array(24)); t = 'qt_' + [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem(QT_KEY, t); } catch (e) { } } j = await qtCall('qtReg', t); if (j.moi) logLine('Đã đăng ký mã quản trị cho máy Cao này', 'ok'); }
+      S.qt = { coQt: !!j.coQt, cuaMay: !!j.cuaMay };
+      if (!S.qt.cuaMay) logLine('Máy này chưa có mã quản trị: đổi mật khẩu/cài đặt chung sẽ không lên Sheet. Vào ⚙ Cấu hình, dán mã từ máy Cao đã có quyền.', 'warn');
+    } catch (e) { S.qt = null; } // Apps Script cũ hoặc lỗi mạng → không biết, vẫn gửi như cũ
+    qtRender();
+  }
+  function qtRender() { const el = document.getElementById('tdg-qtst'); if (!el) return; el.textContent = !S.qt ? (qtGet() ? '(chưa kiểm tra được)' : '(chưa có)') : S.qt.cuaMay ? '✓ máy này có quyền' : '✗ máy này chưa có quyền'; el.style.color = S.qt && S.qt.cuaMay ? '#15803d' : '#b91c1c'; }
+  setTimeout(() => { qtStart().catch(() => { }); }, 4000);
   // hàng chờ webhook: gửi lỗi mạng → giữ lại (tối đa 200), gửi lại khi mạng có lại / mỗi 2 phút
   function hookQGet() { try { const q = JSON.parse(localStorage.getItem('tdg_hookq') || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
   function hookQ(body) { try { const q = hookQGet(); q.push(body); localStorage.setItem('tdg_hookq', JSON.stringify(q.slice(-200))); } catch (e) { } }
@@ -2538,7 +2558,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
           <label>Mô hình Claude</label><input id="tdg-cmodel">
           ${IS_CHAT ? '' : '<label>Giới hạn Claude: mỗi máy / cả hệ thống (lượt/ngày)</label><div style="display:flex;gap:6px"><input id="tdg-clim1" type="number" min="1"><input id="tdg-clim2" type="number" min="1"></div>'}
           <div id="tdg-cstat" style="font-size:11.5px;margin-top:5px"></div></div>
-          ${IS_CHAT ? '' : '<div class="npw" id="tdg-npw" style="margin-top:8px;padding:6px;border:1px solid #6366f1;border-radius:8px;background:#eef2ff"><b>Mật khẩu cấu hình máy nhân sự (1.3.9)</b><div style="font-size:11px;color:#6b7280">Gõ mật khẩu mới 2 lần (ít nhất 8 ký tự, có chữ và số). Bot chỉ gửi MÃ KHOÁ lên Sheet tab ĐƯỜNG TRUYỀN, không gửi mật khẩu.</div><input type="password" id="tdg-npw1" autocomplete="new-password" placeholder="mật khẩu mới"><input type="password" id="tdg-npw2" autocomplete="new-password" placeholder="gõ lại mật khẩu mới" style="margin-top:4px"><div class="row" style="margin-top:4px"><button type="button" class="b" id="tdg-npwok">Đặt mật khẩu mới</button></div><div id="tdg-npwst" style="font-size:11.5px;margin-top:4px"></div></div>'}
+          ${IS_CHAT ? '' : '<div class="npw" id="tdg-npw" style="margin-top:8px;padding:6px;border:1px solid #6366f1;border-radius:8px;background:#eef2ff"><b>Mật khẩu cấu hình máy nhân sự (1.3.10)</b><div style="font-size:11px;color:#6b7280">Gõ mật khẩu mới 2 lần (đúng 6 số). Bot chỉ gửi MÃ KHOÁ lên Sheet tab ĐƯỜNG TRUYỀN, không gửi mật khẩu.</div><input type="password" id="tdg-npw1" autocomplete="new-password" inputmode="numeric" maxlength="6" placeholder="6 số"><input type="password" id="tdg-npw2" autocomplete="new-password" inputmode="numeric" maxlength="6" placeholder="gõ lại 6 số" style="margin-top:4px"><div class="row" style="margin-top:4px"><button type="button" class="b" id="tdg-npwok">Đặt mật khẩu mới</button></div><div id="tdg-npwst" style="font-size:11.5px;margin-top:4px"></div><div style="margin-top:6px;border-top:1px dashed #a5b4fc;padding-top:4px"><b>Mã quản trị máy Cao</b> <span id="tdg-qtst" style="font-size:11.5px"></span><div style="font-size:11px;color:#6b7280">Chỉ máy có mã này mới đổi được mật khẩu và cài đặt chung trên Sheet. Máy Cao thứ 2: bấm Chép mã ở máy Cao đã có quyền, dán vào đây.</div><input type="password" id="tdg-qtin" autocomplete="off" placeholder="dán mã quản trị"><div class="row" style="margin-top:4px"><button type="button" class="b" id="tdg-qtok">Dùng mã này</button><button type="button" class="b" id="tdg-qtcp">Chép mã máy này</button></div></div></div>'}
           ${IS_CHAT ? '' : '<div style="margin-top:8px"><b>Lời dặn của Cao</b><div style="font-size:11px;color:#6b7280">Ưu tiên hơn mọi thứ bot tự học. Lưu trên máy này + Sheet tab LỜI DẶN.</div><div class="dnl" id="tdg-danlist"></div></div>'}
           <label>Cỡ bảng popup (50%–120%)</label><div style="display:flex;align-items:center;gap:8px"><button type="button" id="tdg-szm" style="width:34px">−</button><b id="tdg-szv" style="min-width:48px;text-align:center"></b><button type="button" id="tdg-szp" style="width:34px">+</button></div>
           <div class="adm">
@@ -2592,7 +2612,8 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     if ($('tdg-export')) $('tdg-export').onclick = exportLog;
     const cfgBtn = $('tdg-cfgbtn'); if (cfgBtn) cfgBtn.onclick = toggleCfg;
     const tryPw = async () => { const now = Date.now(); if ((S.pwWait || 0) > now) { $('tdg-pwno').textContent = 'Nhập sai nhiều lần, chờ ' + Math.ceil((S.pwWait - now) / 1000) + ' giây rồi thử lại'; return; } const v = $('tdg-pw').value.trim(); let ok = false; try { ok = await pwOk(v); } catch (e) { ok = false; } if (ok) { S.pwBad = 0; S.cfgUnlocked = true; logLine('Đã mở cấu hình (có mật khẩu)', ''); cfgShow(true); } else { S.pwBad = (S.pwBad || 0) + 1; if (S.pwBad >= 5) { S.pwBad = 0; S.pwWait = Date.now() + 60000; } $('tdg-pwno').textContent = S.pwWait > Date.now() ? 'Nhập sai 5 lần, chờ 60 giây rồi thử lại' : 'Mật khẩu chưa đúng'; $('tdg-pw').value = ''; $('tdg-pw').focus(); } }; // (1.3.9) mã khoá PBKDF2 từ Sheet; sai 5 lần thì chờ 60 giây
-    if (!IS_CHAT) { const npw = $('tdg-npw'); ['input', 'change'].forEach((ev) => npw.addEventListener(ev, (e) => e.stopPropagation())); $('tdg-npwok').onclick = async () => { const st = $('tdg-npwst'), a = $('tdg-npw1').value.trim(), b = $('tdg-npw2').value.trim(); if (a.length < 8 || !/\p{L}/u.test(a) || !/\d/.test(a)) { st.textContent = 'Mật khẩu cần ít nhất 8 ký tự, có cả chữ và số'; return; } if (a !== b) { st.textContent = 'Hai lần gõ chưa giống nhau'; return; } if (!cfg.logWebhook) { st.textContent = 'Chưa có Webhook Apps Script nên chưa ghi lên Sheet được'; return; } st.dataset.busy = '1'; st.textContent = 'Đang tạo mã khoá…'; try { const code = await pwMake(a); if (!(await pwOkWith(a, code))) throw new Error('mã khoá tạo ra không khớp'); sheetSet(PW_ROW, code); KB.route = { ...(KB.route || {}), pw: code }; try { localStorage.setItem(PW2_KEY, code); } catch (e) { } $('tdg-npw1').value = $('tdg-npw2').value = ''; st.textContent = '✓ Đã gửi mã khoá lên Sheet (tab ĐƯỜNG TRUYỀN, dòng "' + PW_ROW + '"). Máy nhân sự đổi sang mật khẩu mới khi tải lại trang hoặc tự tải lại kho (tối đa 30 phút).'; logLine('Đã đặt mật khẩu cấu hình mới cho máy nhân sự (mã khoá gửi lên Sheet)', 'ok'); } catch (e) { st.textContent = 'Lỗi tạo mã khoá: ' + e.message; } delete st.dataset.busy; }; }
+    if (!IS_CHAT) { const npw = $('tdg-npw'); ['input', 'change'].forEach((ev) => npw.addEventListener(ev, (e) => e.stopPropagation())); $('tdg-npwok').onclick = async () => { const st = $('tdg-npwst'), a = $('tdg-npw1').value.trim(), b = $('tdg-npw2').value.trim(); if (!/^\d{6}$/.test(a)) { st.textContent = 'Mật khẩu cần đúng 6 số'; return; } if (S.qt && S.qt.cuaMay === false) { st.textContent = 'Máy này chưa có mã quản trị nên Sheet sẽ không nhận. Dán mã quản trị của máy Cao vào ô bên dưới trước.'; return; } if (a !== b) { st.textContent = 'Hai lần gõ chưa giống nhau'; return; } if (!cfg.logWebhook) { st.textContent = 'Chưa có Webhook Apps Script nên chưa ghi lên Sheet được'; return; } st.dataset.busy = '1'; st.textContent = 'Đang tạo mã khoá…'; try { const code = await pwMake(a); if (!(await pwOkWith(a, code))) throw new Error('mã khoá tạo ra không khớp'); sheetSet(PW_ROW, code); KB.route = { ...(KB.route || {}), pw: code }; try { localStorage.setItem(PW2_KEY, code); } catch (e) { } $('tdg-npw1').value = $('tdg-npw2').value = ''; st.textContent = '✓ Đã gửi mã khoá lên Sheet (tab ĐƯỜNG TRUYỀN, dòng "' + PW_ROW + '"). Máy nhân sự đổi sang mật khẩu mới khi tải lại trang hoặc tự tải lại kho (tối đa 30 phút).'; logLine('Đã đặt mật khẩu cấu hình mới cho máy nhân sự (mã khoá gửi lên Sheet)', 'ok'); } catch (e) { st.textContent = 'Lỗi tạo mã khoá: ' + e.message; } delete st.dataset.busy; }; }
+    if (!IS_CHAT) { $('tdg-qtok').onclick = async () => { const v = $('tdg-qtin').value.trim(); if (v.length < 20) { $('tdg-qtst').textContent = 'mã chưa đúng'; return; } try { localStorage.setItem(QT_KEY, v); } catch (e) { } $('tdg-qtin').value = ''; await qtStart(); }; $('tdg-qtcp').onclick = async () => { const t = qtGet(); if (!t) { $('tdg-qtst').textContent = 'máy này chưa có mã'; return; } try { await navigator.clipboard.writeText(t); $('tdg-qtst').textContent = '✓ đã chép, dán vào máy Cao kia'; } catch (e) { $('tdg-qtst').textContent = 'không chép được'; } }; qtRender(); } // (1.3.10)
     $('tdg-pwok').onclick = tryPw; $('tdg-pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryPw(); } });
     S.toggleCfg = toggleCfg;
     // thu gọn: bấm nút hoặc bấm vào cả thanh để mở lại; panel luôn ở góc phải dưới
