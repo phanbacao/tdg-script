@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.4
-// @whatsnew    Thêm 2 nút SPX ↗ và Lark base ↗ cạnh nút Chính sách Zalo (mở tab mới)
+// @version      1.4.1
+// @whatsnew    Sửa lỗi chạy không ổn: hàng gửi Apps Script không còn kẹt, khách mới mở lúc bot bận vẫn được soạn, không gửi trùng số shipper giữa các tab, chống treo khi mạng chậm
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.4';
+  const VERSION = '1.4.1';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -36,9 +36,15 @@
     txtDotay: 'Dạ cách đo size cổ tay: Bạn có thể dùng tờ 100K quấn quanh cổ tay như thế này, rồi chụp gửi shop, để shop tư vấn size vừa tay cho mình ạ.',
     txtQr: 'Dạ Shop gửi STK ạ',
   };
+  // 1.4.1: đọc localStorage an toàn – dữ liệu hỏng không làm chết cả bot
+  const jp = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
+  const hetGio = (ms) => { try { return AbortSignal.timeout(ms); } catch (e) { const ac = new AbortController(); setTimeout(() => ac.abort(), ms); return ac.signal; } };
+  // 1.4.1: nhiều tab Pancake trên 1 máy → chỉ 1 tab làm việc nền có gửi tin/ghi ô (tab kia mất 15 giây thì tab khác nhận)
+  const TAB_ID = Math.random().toString(36).slice(2);
+  const laTabChinh = () => { let l = null; try { l = JSON.parse(localStorage.getItem('tdgp_leader') || 'null'); } catch (e) { } if (!l || l.id === TAB_ID || Date.now() - l.at > 15000) { try { localStorage.setItem('tdgp_leader', JSON.stringify({ id: TAB_ID, at: Date.now() })); } catch (e) { } return true; } return false; };
   const CFG_KEY = 'tdgp_cfg_v1';
-  const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(CFG_KEY) || '{}'));
-  const saveCfg = () => localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  const cfg = Object.assign({}, DEFAULTS, jp(CFG_KEY, {}));
+  const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) { console.warn('[TDG-pancake] không lưu được cấu hình: ' + e.message); } };
   if (!cfg.promoInit123) { if (!String(cfg.promoTHHX || '').trim()) cfg.promoTHHX = DEFAULTS.promoTHHX; cfg.promoInit123 = 1; saveCfg(); }
   const PAGES = {
     'pzl_109540369391108006': { brand: 'Sơn Mộc Hương', short: 'SMH' },
@@ -174,7 +180,7 @@
   const WANT = ['SHOP', 'GIỌNG ĐIỆU', 'CHÍNH SÁCH', 'NHÓM SẢN PHẨM', 'SẢN PHẨM', 'HỎI–ĐÁP', 'KHUYẾN MÃI', 'PANCAKE – CHÍNH SÁCH', 'PANCAKE – GIỌNG ĐIỆU', 'PANCAKE – HỎI–ĐÁP', 'PANCAKE – GIÁ'];
   const KB_KEY = 'tdgp_kb_v1';
   async function loadKB(force) {
-    const cached = JSON.parse(localStorage.getItem(KB_KEY) || 'null');
+    const cached = jp(KB_KEY, null);
     if (!force && cached && Date.now() - cached.at < cfg.kbRefreshMin * 60000) { S.kb = cached; S.kbStatus = kbSummary(); renderCfgInfo(); return; }
     S.kbStatus = 'đang tải…'; renderCfgInfo();
     await timed('Tải kho tri thức', async () => {
@@ -231,8 +237,8 @@
   // ===================== TỰ HỌC (bài học từ nhân viên, dùng chung mọi máy qua Sheet) =====================
   // Bảng PANCAKE – BÀI HỌC: Mã | Thời gian | Người dạy | Kênh | Loại | Nhóm | Tình huống (khách nhắn) | Bot đã soạn | Câu đúng / bài học | Lý do | Mã hội thoại | Dùng
   const LES_KEY = 'tdgp_lessons_v1';
-  const LEARN = Object.assign({ at: 0, list: [], local: [] }, JSON.parse(localStorage.getItem(LES_KEY) || '{}'));
-  const NOTCUST_KEY = 'tdgp_notcust_v1'; const notCust = JSON.parse(localStorage.getItem(NOTCUST_KEY) || '{}');
+  const LEARN = Object.assign({ at: 0, list: [], local: [] }, jp(LES_KEY, {}));
+  const NOTCUST_KEY = 'tdgp_notcust_v1'; const notCust = jp(NOTCUST_KEY, {});
   const saveNotCust = () => { try { localStorage.setItem(NOTCUST_KEY, JSON.stringify(notCust)); } catch (e) { } };
   const saveLearn = () => { try { LEARN.local = LEARN.local.slice(-300); localStorage.setItem(LES_KEY, JSON.stringify({ at: LEARN.at, list: LEARN.list.slice(-3000), local: LEARN.local })); } catch (e) { } };
   const allLessons = () => { const ids = new Set(LEARN.list.map((l) => l.id)); return LEARN.list.concat(LEARN.local.filter((l) => !ids.has(l.id))); };
@@ -394,7 +400,7 @@
   }
 
   // ===================== NGHE TIN NHẮN THOẠI (Gemini) =====================
-  const AUD_KEY = 'tdgp_audio_v1'; const audMem = JSON.parse(localStorage.getItem(AUD_KEY) || '{}');
+  const AUD_KEY = 'tdgp_audio_v1'; const audMem = jp(AUD_KEY, {});
   async function transcribe(m) {
     const a = m.att.find((x) => x.type === 'audio' && x.url); if (!a) return '';
     if (audMem[m.id]) return audMem[m.id];
@@ -405,7 +411,7 @@
       const mime = /^audio\//.test(b.type) ? b.type : 'audio/aac';
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cfg.model || 'gemini-flash-lite-latest'}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Chép lại nguyên văn lời nói tiếng Việt trong đoạn ghi âm (khách hàng nhắn cho shop bán trầm hương). Chỉ trả về chữ, không giải thích.' }, { inline_data: { mime_type: mime, data } }] }], generationConfig: { maxOutputTokens: 400 } }) });
       const j = await r.json(); const t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || '').join('').trim();
-      if (t) { audMem[m.id] = t; const ks = Object.keys(audMem); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach((k) => delete audMem[k]); localStorage.setItem(AUD_KEY, JSON.stringify(audMem)); }
+      if (t) { audMem[m.id] = t; const ks = Object.keys(audMem); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach((k) => delete audMem[k]); try { localStorage.setItem(AUD_KEY, JSON.stringify(audMem)); } catch (e) { } }
       return t;
     } catch (e) { return ''; }
   }
@@ -643,7 +649,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   const aiBusyHere = () => S.busy && S.active && S.busyConv === S.active.convId;
   async function suggest(manual, extra) {
     const A = S.active; if (!A || !A.page) return;
-    if (S.busy) { if (manual) S.err = 'Bot đang soạn, đợi xíu'; render(); return; }
+    if (S.busy) { if (manual) S.err = 'Bot đang soạn, đợi xíu'; else S.queued = A.convId; render(); return; } // 1.4.1: khách mở lúc bot bận → soạn ngay khi bot rảnh
     if (!A.msgs) { try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 2); A.msgs = d.msgs; A.notes = d.notes; A.info = extractInfo(d.msgs, d.notes); } catch (e) { S.err = e.message; render(); return; } }
     if (!S.kb) await loadKB(false);
     if (S.sg[A.convId]) { compareSent(A); rememberDraft(A.convId, S.sg[A.convId]); }
@@ -665,7 +671,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       log(`Soạn xong (${out.sec}s, ${out.model})${out.handoff ? ' · nên chuyển người' : ''}`, 'ok', { conv: convId, opts: out.opts.map((o) => o.text), don: out.don });
       if (out.ck) ckStart(convId, out); else maybeAutoNote(convId, out);
     } catch (e) { S.err = e.message; log('Soạn lỗi: ' + e.message, 'err'); }
-    finally { S.busy = false; S.busyConv = ''; render(); }
+    finally { S.busy = false; S.busyConv = ''; render(); const q = S.queued; S.queued = ''; if (q && S.active && S.active.convId === q && !S.sg[q]) setTimeout(() => suggest(false), 300); }
   }
   // 1.3.2: KHÁCH BÁO ĐÃ CHUYỂN KHOẢN → đọc nhóm Lark "Tiền vào" (qua Apps Script), tìm khoản ĐÚNG số tiền trong ±10 phút.
   // Chưa thấy → câu chờ + tự kiểm tra lại mỗi ~1,5 phút tới khi quá 12 phút; thấy → ✓, đổi lại câu xác nhận, ô Thông tin "Thu cod: 0đ".
@@ -872,7 +878,8 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   const BGN_KEY = 'tdgp_bgnote_v1'; let BGN = {}; try { BGN = JSON.parse(localStorage.getItem(BGN_KEY) || '{}'); } catch (e) { BGN = {}; }
   const normBlock = (t) => norm(String(t || '').split('\n').filter((l) => !/^\s*(zalo|sđt|sdt)\s*(smh|thhx)\s*$/i.test(l)).join('\n')).replace(/[.,;:]+/g, '');
   async function bgNote(q, d) {
-    if (!cfg.autoNote || !q.cust || notCust[q.id]) return;
+    if (!cfg.autoNote || !q.cust || notCust[q.id] || !laTabChinh()) return; // 1.4.1: mỗi máy chỉ 1 tab ghi ô Thông tin ngầm
+    try { Object.assign(BGN, JSON.parse(localStorage.getItem(BGN_KEY) || '{}')); } catch (e) { }
     const short = PAGES[q.pid].short; const cut = Date.now() - 2 * 864e5;
     const blk = d.msgs.filter((m) => !m.k && m.text && isOrderBlock(m.text) && (Date.parse(m.t + 'Z') || 0) >= cut).pop(); if (!blk) return;
     if (BGN[blk.id]) return; // khung đơn này đã xử lý
@@ -908,10 +915,11 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (t && Date.now() - t.at < 30 * 60e3) return ''; await xlTim(x); return x.conv || ((S.xl.tim[x.tn] || {}).conv) || '';
   }
   async function shipTick() {
-    if (shipBusy || !cfg.hook) return; const h = new Date().getHours(); if (h < 7 || h >= 20) return;
+    if (shipBusy || !cfg.hook || !laTabChinh()) return; // 1.4.1: mỗi máy chỉ 1 tab Pancake tự gửi số shipper
+    try { Object.assign(SHIP, JSON.parse(localStorage.getItem(SHIP_KEY) || '{}')); } catch (e) { } const h = new Date().getHours(); if (h < 7 || h >= 20) return;
     if (Date.now() - shipAt < rnd(60, 100) * 1000) return; shipBusy = true; shipAt = Date.now();
     try {
-      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'shipper=1&t=' + Date.now())).json();
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'shipper=1&t=' + Date.now(), { signal: hetGio(45000) })).json();
       if (!j || !j.ok) throw new Error((j && j.error) || 'Apps Script lỗi');
       for (const x of j.ds || []) {
         const p = soShip(x.ship); const key = x.tn + '|' + p;
@@ -968,7 +976,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (!cfg.hook) { c.status = 'loi'; c.err = 'chưa có link Apps Script'; render(); return; }
     c.busy = true; c.tries++; const t0 = Date.now();
     try {
-      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + `tienvao=1&tu=${c.claim - 10 * 60e3}&den=${Math.min(Date.now(), c.claim + 10 * 60e3) + 60e3}&t=${Date.now()}`)).json();
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + `tienvao=1&tu=${c.claim - 10 * 60e3}&den=${Math.min(Date.now(), c.claim + 10 * 60e3) + 60e3}&t=${Date.now()}`, { signal: hetGio(45000) })).json();
       if (!j || !j.ok) throw new Error((j && j.error) || 'Apps Script chưa có phần tiền vào');
       const hit = (j.items || []).filter((it) => moneyIn(it.text).includes(c.amt));
       c.checkedAt = Date.now(); c.chat = j.chat;
@@ -976,7 +984,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       else if (Date.now() > c.deadline) { c.status = 'het'; log(`Hết 10 phút chưa thấy ${fmtVnd(c.amt)} trong nhóm "${j.chat}" (${c.tries} lần kiểm tra) → nhân viên kiểm tra tay`, 'warn', { conv: convId }); }
       else log(`Chưa thấy ${fmtVnd(c.amt)} trong nhóm "${j.chat}" (lần ${c.tries}, ${j.n} tin) – kiểm tra lại sau`, '', false);
     } catch (e) { c.err = e.message; log('Không đọc được nhóm Tiền vào: ' + e.message, 'warn', false); if (c.tries >= 3 || /LARK_APP|chưa ở trong nhóm|chưa có phần/.test(e.message)) c.status = 'loi'; }
-    finally { c.busy = false; render(); if (c.status === 'cho') setTimeout(() => ckCheck(convId), rnd(75, 105) * 1000); }
+    finally { c.busy = false; render(); if (c.status === 'cho' && CK[convId] === c) setTimeout(() => { if (CK[convId] === c) ckCheck(convId); }, rnd(75, 105) * 1000); } // 1.4.1: không chồng hẹn giờ khi soạn lại
   }
   function ckApply(convId, silent) {
     const c = CK[convId]; const sg = S.sg[convId]; if (!c || !sg) return;
@@ -1144,8 +1152,8 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   // Ghi chú đơn của khách = ghi chú có dạng tin tạo đơn mới nhất (bot hoặc nhân viên đều có thể đã viết)
   const noteT = (n) => Number(n.at) || Date.parse(n.at) || 0;
   const orderNoteOf = (A) => (A.notes || []).filter((n) => isOrderBlock(n.msg)).sort((a, b) => noteT(b) - noteT(a))[0] || null;
-  const NOTE_KEY = 'tdgp_notes_v1'; const noteMem = JSON.parse(localStorage.getItem(NOTE_KEY) || '{}');
-  function saveNoteMem() { const ks = Object.keys(noteMem); if (ks.length > 500) ks.sort((a, b) => noteMem[a].at - noteMem[b].at).slice(0, ks.length - 500).forEach((k) => delete noteMem[k]); localStorage.setItem(NOTE_KEY, JSON.stringify(noteMem)); }
+  const NOTE_KEY = 'tdgp_notes_v1'; const noteMem = jp(NOTE_KEY, {});
+  function saveNoteMem() { const ks = Object.keys(noteMem); if (ks.length > 500) ks.sort((a, b) => noteMem[a].at - noteMem[b].at).slice(0, ks.length - 500).forEach((k) => delete noteMem[k]); try { localStorage.setItem(NOTE_KEY, JSON.stringify(noteMem)); } catch (e) { console.warn('[TDG-pancake] không lưu được ghi chú: ' + e.message); } }
   // Một khách = một ghi chú đơn. 1.2.9: khách CHỐT là ghi ngay phần đã có (phần thiếu để trống); có thêm/đổi thông tin thì SỬA đúng dòng đó,
   // giữ nguyên các dòng nhân viên tự thêm/tự sửa; đơn đã Gửi Lark mà thông tin đổi → báo đỏ "bấm Gửi Lark lại".
   const F_KEYS = ['ma', 'ten', 'sdt', 'dc', 'viec', 'qua', 'thu'];
@@ -1358,7 +1366,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (!w) { S.err = ''; els.zst && (els.zst.textContent = 'Không còn khách nào đang chờ'); renderNav(); return; }
     await openConv(w.convId, w.name);
   }
-  async function prevConv() { const id = S.hist.pop(); if (!id) { S.err = 'Chưa có khách trước đó'; render(); return; } const name = (S.waiting.find((w) => w.convId === id) || {}).name || ''; await openConv(id, name); S.hist.pop(); }
+  async function prevConv() { const id = S.hist.pop(); if (!id) { S.err = 'Chưa có khách trước đó'; render(); return; } const name = (S.waiting.find((w) => w.convId === id) || {}).name || ''; if (await openConv(id, name)) { try { watchActive(); } catch (e) { } S.hist.pop(); } }
 
   // ===================== PHẢN HỒI 👍/👎 =====================
   function feedback(good, reason, note) {
@@ -1380,19 +1388,21 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   function hookSend(obj) { if (!cfg.hook) return false; HOOK_Q.push(obj); if (HOOK_Q.length > 300) HOOK_Q.splice(0, HOOK_Q.length - 300); flushHook(); return true; }
   async function flushHook() {
     if (flushing || !cfg.hook) return; flushing = true;
-    try { while (HOOK_Q.length) { const ok = await postHook(HOOK_Q[0]); if (!ok) { await sleep(rnd(20000, 40000)); continue; } HOOK_Q.shift(); await sleep(rnd(300, 800)); } } finally { flushing = false; }
+    // 1.4.1: 1 tin Apps Script từ chối 3 lần thì bỏ, không chặn mọi tin phía sau
+    try { while (HOOK_Q.length) { const it = HOOK_Q[0]; const ok = await postHook(it); if (!ok) { it.__thu = (it.__thu || 0) + 1; if (it.__thu >= 3) { if (HOOK_Q[0] === it) HOOK_Q.shift(); log('Apps Script không nhận tin "' + (it.action || '?') + '" sau 3 lần → bỏ qua tin này', 'warn', false); continue; } await sleep(rnd(20000, 40000)); continue; } if (HOOK_Q[0] === it) HOOK_Q.shift(); await sleep(rnd(300, 800)); } } finally { flushing = false; }
   }
   async function postHook(obj) {
-    try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) }); const j = await r.json().catch(() => null); return !!(j && j.ok); }
-    catch (e) { try { await fetch(cfg.hook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(obj) }); return true; } catch (x) { return false; } }
+    const body = JSON.stringify(obj, (k, v) => (k === '__thu' ? undefined : v));
+    try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, signal: hetGio(60000) }); const j = await r.json().catch(() => null); return !!(j && j.ok); }
+    catch (e) { if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) return false; try { await fetch(cfg.hook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return true; } catch (x) { return false; } }
   }
   async function hookPing() { if (!cfg.hook) return 'chưa có link'; try { const t = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'ping=1')).text(); return /TDG-pancake Apps Script/.test(t) ? 'kết nối được ✓' : 'link trả về lạ: ' + t.slice(0, 60); } catch (e) { return 'không kết nối được: ' + e.message; } }
 
   // ===================== ④ CÀO DỮ LIỆU =====================
   const DB = (() => {
     let dbp = null;
-    const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('tdg_pancake', 1); r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('conv', { keyPath: 'id' }); d.createObjectStore('kv'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
-    const tx = async (store, mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(store, mode); const out = fn(t.objectStore(store)); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
+    const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('tdg_pancake', 1); r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('conv', { keyPath: 'id' }); d.createObjectStore('kv'); }; r.onsuccess = () => { const d = r.result; d.onclose = () => { dbp = null; }; d.onversionchange = () => { try { d.close(); } catch (e) { } dbp = null; }; res(d); }; r.onerror = () => { dbp = null; rej(r.error); }; }));
+    const tx = async (store, mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(store, mode); const out = fn(t.objectStore(store)); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('IndexedDB bị huỷ')); }); };
     return { get: (s, k) => tx(s, 'readonly', (o) => o.get(k)), put: (s, v, k) => tx(s, 'readwrite', (o) => (k === undefined ? o.put(v) : o.put(v, k))), each: async (s, cb) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(s, 'readonly'); const c = t.objectStore(s).openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { cb(cur.value); cur.continue(); } }; t.oncomplete = res; t.onerror = () => rej(t.error); }); } };
   })();
   const userBusy = () => { const ta = chatBox(); return (ta && document.activeElement === ta && ta.value.trim()) || S.busy || S.sending; };
@@ -2532,7 +2542,8 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   setInterval(() => selfReviewTick(false), 10 * 60000 + rnd(0, 60000)); setTimeout(() => selfReviewTick(false), rnd(60000, 120000));
   setTimeout(checkUpdate, 20000); setInterval(checkUpdate, rnd(25, 35) * 60000); setTimeout(reportVersion, rnd(8000, 20000)); setInterval(verifyHen, rnd(4, 6) * 60000); setTimeout(verifyHen, rnd(30000, 60000)); setInterval(reportVersion, 6 * 3600e3);
   setInterval(() => { try { watchActive(); } catch (e) { } }, 1200);
-  setInterval(() => { if (S.busy) renderZone(); renderHead(); }, 1000);
+  setInterval(() => { if (S.busy && S.busyAt && Date.now() - S.busyAt > 180000) { S.busy = false; S.busyConv = ''; S.err = 'Bot soạn quá 3 phút không xong → đã dừng, bấm soạn lại'; log('Soạn quá 3 phút → tự dừng để bot không đứng', 'warn', false); } if (S.busy) renderZone(); renderHead(); }, 1000);
+  setInterval(() => { try { const l = JSON.parse(localStorage.getItem('tdgp_leader') || 'null'); if (l && l.id === TAB_ID) localStorage.setItem('tdgp_leader', JSON.stringify({ id: TAB_ID, at: Date.now() })); } catch (e) { } }, 5000); laTabChinh();
   setInterval(() => { refreshWaiting(); }, 15000); setTimeout(refreshWaiting, 3000);
   setTimeout(() => xlLoad(true), rnd(6000, 10000)); setInterval(() => xlLoad(false), 30000);
   setTimeout(() => { shipTick(); setInterval(shipTick, 20000); }, rnd(20000, 30000));
