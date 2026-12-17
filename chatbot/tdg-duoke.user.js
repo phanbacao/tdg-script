@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-duoke
 // @namespace    smh.duoke
-// @version      1.3.8
+// @version      1.3.9
 // @description  Bot gợi ý 3 phương án trả lời khách trong Duoke cho Sơn Mộc Hương & Trầm Hương Hà Xá – đọc kho tri thức từ Google Sheet, soạn câu trả lời theo giọng nhân viên, nhận đúng khách theo khung chat, ghi nhật ký đầy đủ và nhận phản hồi để sửa kho tri thức
 // @match        https://web.duoke.com/*
 // @match        https://ai.duoke.com/*
@@ -15,24 +15,26 @@
   'use strict';
   // (1.3.3) TỰ CẬP NHẬT KHÔNG CẦN CHỜ TAMPERMONKEY: có mã bản mới hơn đã tải sẵn (từ GitHub, dự phòng Sheet – 1.3.8) → chạy mã đó thay cho bản này
   {
-    const HV = '1.3.8', HED = 'full', HKEY = 'tdg_code_' + HED;
+    const HV = '1.3.9', HED = 'full', HKEY = 'tdg_code_' + HED;
     const vn = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0).concat([0, 0, 0]).slice(0, 3).reduce((a, x) => a * 1000 + x, 0);
     let c = null; try { c = JSON.parse(localStorage.getItem(HKEY) || 'null'); } catch (e) { c = null; }
-    if (c && c.code && vn(c.ver) > vn(HV) && !window.__TDG_HOT && !window.__TDG_LOADED) {
+    const BAD = 'tdg_code_bad_' + HED; let bad = ''; try { bad = localStorage.getItem(BAD) || ''; } catch (e) { } // (D2) nhớ bản tải sẵn đã chạy hỏng → không chạy/cất lại bản đó
+    const markBad = () => { try { localStorage.removeItem(HKEY); localStorage.setItem(BAD, c.ver); } catch (e) { } };
+    if (c && c.code && vn(c.ver) > vn(HV) && c.ver !== bad && !window.__TDG_HOT && !window.__TDG_LOADED) {
       window.__TDG_HOT = c.ver;
       try {
         const u = URL.createObjectURL(new Blob([c.code], { type: 'text/javascript' }));
-        const sc = document.createElement('script'); sc.src = u; (document.head || document.documentElement).appendChild(sc);
-        setTimeout(() => { if (!(window.TDG && window.TDG.VERSION === c.ver)) { try { localStorage.removeItem(HKEY); } catch (e) { } location.reload(); } }, 15000); // chạy bản mới lỗi → bỏ mã tải sẵn, tải lại trang chạy bản đang cài
+        const sc = document.createElement('script'); sc.src = u; sc.onerror = markBad; (document.head || document.documentElement).appendChild(sc);
+        setTimeout(() => { if (!(window.TDG && window.TDG.VERSION === c.ver)) { markBad(); location.reload(); } }, 15000); // chạy bản mới lỗi → đánh dấu bản hỏng, bỏ mã tải sẵn, tải lại trang chạy bản đang cài
         return;
-      } catch (e) { try { localStorage.removeItem(HKEY); } catch (x) { } window.__TDG_HOT = null; }
-    } else if (c && c.ver && vn(c.ver) <= vn(HV) && !window.__TDG_HOT) { try { localStorage.removeItem(HKEY); } catch (e) { } } // Tampermonkey đã cài bản mới hơn → bỏ mã cũ
+      } catch (e) { markBad(); window.__TDG_HOT = null; }
+    } else if (c && c.ver && (vn(c.ver) <= vn(HV) || c.ver === bad) && !window.__TDG_HOT) { try { localStorage.removeItem(HKEY); } catch (e) { } } // Tampermonkey đã cài bản mới hơn / bản đã hỏng → bỏ mã cũ
   }
   if (window.__TDG_LOADED) return;
   window.__TDG_LOADED = true;
 
   // ===================== CẤU HÌNH MẶC ĐỊNH =====================
-  const VERSION = '1.3.8';
+  const VERSION = '1.3.9';
   // (1.1.2) địa chỉ kiểm tra bản mới trên Sheet (Apps Script 2.7) – bot tự báo khi có bản mới hơn
   const UPDATE_URL = 'https://script.google.com/macros/s/AKfycbzvHuG_u0_S_bpsw4E9d4xX8zM5-JyKu40byNGFAJE3Wb_ykfdw5PzJ-z2js83oXUzQMQ/exec';
   const EDITION = 'full'; // 'full' = máy Cao (đầy đủ + quản trị) · 'chat' = máy nhân sự (đơn giản)
@@ -41,6 +43,17 @@
   // mật khẩu mở cấu hình ở bản nhân sự – lưu dạng mã băm, không ghi rõ chữ trong script
   const PW_H = '1qjy0ki';
   const pwHash = (s) => { let x = 5381; for (const ch of String(s)) x = ((x * 33) ^ ch.codePointAt(0)) >>> 0; return x.toString(36); };
+  // (1.3.9) MẬT KHẨU CẤU HÌNH MÁY NHÂN SỰ: máy Cao đặt mật khẩu mới trong ⚙ Cấu hình → bot ghi MÃ KHOÁ (PBKDF2-SHA256, có muối, không dò ngược được) vào Sheet tab ĐƯỜNG TRUYỀN.
+  // Máy nhân sự đọc mã khoá đó (nhớ bản gần nhất trên máy); có mã khoá thì chỉ nhận mật khẩu mới, chưa có thì vẫn nhận mật khẩu cũ.
+  const PW_ROW = 'Mã khoá cấu hình nhân sự', PW2_KEY = 'tdg_pw2';
+  const b64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(s + '='.repeat((4 - s.length % 4) % 4)), (c) => c.charCodeAt(0)); };
+  const pwValid = (c) => /^p2\$\d{5,7}\$[\w-]{16,}\$[\w-]{40,}$/.test(String(c || '').trim());
+  function pwCode() { let k = ''; try { k = (KB.route && KB.route.pw) || ''; } catch (e) { } if (pwValid(k)) { try { if (localStorage.getItem(PW2_KEY) !== k.trim()) localStorage.setItem(PW2_KEY, k.trim()); } catch (e) { } return k.trim(); } let c = ''; try { c = localStorage.getItem(PW2_KEY) || ''; } catch (e) { } return pwValid(c) ? c : ''; }
+  async function pbk(v, salt, it) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(v), 'PBKDF2', false, ['deriveBits']); return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: it }, k, 256)); }
+  async function pwMake(v) { const salt = crypto.getRandomValues(new Uint8Array(16)), it = 310000; return 'p2$' + it + '$' + b64u(salt) + '$' + b64u(await pbk(v, salt, it)); }
+  async function pwOkWith(v, c) { const [, it, salt, h] = c.split('$'); return b64u(await pbk(v, unb64u(salt), +it)) === h; }
+  async function pwOk(v) { const c = pwCode(); if (!c) return pwHash(v) === PW_H; const [, it, salt, h] = c.split('$'); return b64u(await pbk(v, unb64u(salt), +it)) === h; }
   const DEFAULTS = {
     geminiKey: '',
     claudeKey: '', claudeKeyAt: 0, claudeModel: 'claude-haiku-4-5', routeMain: 'gemini', claudeLim1: 300, claudeLim2: 1500, // (1.3.6)
@@ -67,7 +80,7 @@
     scanFollow: false,   // (2.6) MÁY QUÉT: quét 13 shop tìm khách cần chăm sóc lại + gửi thống kê khách trước mua (chỉ bật trên 1 máy)   // tự lưu câu hỏi mới vào bộ não (tắt = phải bấm "Lưu vào bộ não")
   };
   const CFG_KEY = 'tdg_cfg_v1', KB_KEY = 'tdg_kb_v1', LOG_KEY = 'tdg_log_v1';
-  const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(CFG_KEY) || '{}'));
+  const cfg = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}') || {}; } catch (e) { return {}; } })());
   cfg.auto = Object.assign({}, DEFAULTS.auto, cfg.auto || {});
   const saveCfg = () => localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
 
@@ -109,7 +122,7 @@
   }
   async function fetchOrders(ctx, buyerId) {
     try { const d = await dk('dk/unity/order/list', { method: 'POST', json: { shopId: ctx.shopId, buyerId, pageSize: 6, pageNo: 1, platform: ctx.platform, conversationId: ctx.conversationId } }); return (d && d.list) || []; }
-    catch (e) { return []; }
+    catch (e) { const a = []; a.err = String(e.message || e); return a; } // (A6) lỗi API ≠ chưa có đơn: mảng rỗng gắn .err
   }
   async function fetchConvInfo(ctx) {
     try { return await dk('im/conversation/getConversationByConversationId', { query: { shopId: ctx.shopId, conversationId: ctx.conversationId, platform: ctx.platform } }); } catch (e) { return null; }
@@ -261,24 +274,33 @@
     return { group, loai: loai.join(', '), unsure };
   }
   async function loadKB(force) {
-    const cached = JSON.parse(localStorage.getItem(KB_KEY) || 'null');
+    let cached = null; try { cached = JSON.parse(localStorage.getItem(KB_KEY) || 'null'); } catch (e) { cached = null; }
     if (!force && cached && Date.now() - cached.loadedAt < cfg.kbRefreshMin * 60000) { Object.assign(KB, cached); IDF = null; finishKB(); return KB; }
     const base = cfg.sheetPub.replace(/\/(pubhtml|pub).*$/, '');
-    const html = await (await fetch(base + '/pubhtml')).text();
-    const names = [...html.matchAll(/\{name: "([^"]+)", pageUrl: "[^"]*?gid=(\d+)/g)].map((m) => ({ name: m[1], gid: m[2] }));
-    if (!names.length) throw new Error('Không đọc được danh sách tab từ Sheet đã xuất bản');
-    const want = ['LỜI DẶN', 'ĐƯỜNG TRUYỀN', 'CLAUDE – NHẬT KÝ', 'SHOP', 'GIỌNG ĐIỆU', 'CHÍNH SÁCH', 'NHÓM SẢN PHẨM', 'SẢN PHẨM', 'HỎI–ĐÁP', 'HỎI–ĐÁP THẬT', 'HỘI THOẠI MẪU', 'KHUYẾN MÃI', 'CÂU ĐÃ DUYỆT', 'CẢNH BÁO', 'QUY TẮC', 'CÂU MẪU HỌC'];
     const tabs = {};
-    for (const w of want) {
-      const t = names.find((n) => norm(n.name).startsWith(norm(w)) && !(w === 'HỎI–ĐÁP' && /thật/i.test(n.name)));
-      if (!t) continue;
-      const csv = await (await fetch(base + '/pub?output=csv&gid=' + t.gid)).text();
-      tabs[w] = rowsToObjects(parseCSV(csv));
-      await sleep(150);
+    try {
+      const r0 = await fetch(base + '/pubhtml'); if (!r0.ok) throw new Error('Sheet trả lỗi HTTP ' + r0.status);
+      const html = await r0.text();
+      const names = [...html.matchAll(/\{name: "([^"]+)", pageUrl: "[^"]*?gid=(\d+)/g)].map((m) => ({ name: m[1], gid: m[2] }));
+      if (!names.length) throw new Error('Không đọc được danh sách tab từ Sheet đã xuất bản');
+      const want = ['LỜI DẶN', 'ĐƯỜNG TRUYỀN', 'CLAUDE – NHẬT KÝ', 'SHOP', 'GIỌNG ĐIỆU', 'CHÍNH SÁCH', 'NHÓM SẢN PHẨM', 'SẢN PHẨM', 'HỎI–ĐÁP', 'HỎI–ĐÁP THẬT', 'HỘI THOẠI MẪU', 'KHUYẾN MÃI', 'CÂU ĐÃ DUYỆT', 'CẢNH BÁO', 'QUY TẮC', 'CÂU MẪU HỌC'];
+      for (const w of want) {
+        const t = names.find((n) => norm(n.name).startsWith(norm(w)) && !(w === 'HỎI–ĐÁP' && /thật/i.test(n.name)));
+        if (!t) continue;
+        const r1 = await fetch(base + '/pub?output=csv&gid=' + t.gid); const csv = await r1.text();
+        if (!r1.ok || /^\s*<(!doctype|html|head|body)/i.test(csv)) throw new Error('tab ' + w + ' trả về ' + (r1.ok ? 'trang HTML thay vì CSV' : 'lỗi HTTP ' + r1.status));
+        tabs[w] = rowsToObjects(parseCSV(csv));
+        await sleep(150);
+      }
+    } catch (e) { // (A5) Sheet/mạng lỗi → giữ bộ đệm tốt, không ghi đè bằng dữ liệu hỏng
+      if (!cached || !cached.loadedAt) throw e;
+      if (!KB.loadedAt) { Object.assign(KB, cached); IDF = null; finishKB(); }
+      logLine('Không tải mới được kho tri thức (' + String(e.message || e).slice(0, 100) + ') → tạm dùng bản lưu lúc ' + fmtTime(cached.loadedAt), 'warn');
+      return KB;
     }
     KB.tabs = tabs; KB.loadedAt = Date.now();
-    { const rr = {}; (tabs['ĐƯỜNG TRUYỀN'] || []).forEach((o) => { rr[norm(col(o, 'mục'))] = col(o, 'giá trị'); }); KB.route = { chinh: rr['đường chính'] || '', claudeTT: rr['claude trạng thái'] || '', thuHoi: rr['thu hồi khoá lúc'] || '', lim1: rr['giới hạn mỗi máy/ngày'] || '', lim2: rr['giới hạn hệ thống/ngày'] || '' };
-      const td = dayStr(); KB.claudeToday = (tabs['CLAUDE – NHẬT KÝ'] || []).filter((o) => String(col(o, 'ngày')).slice(0, 10) === td).length; const u = cuGet(); u.nAtLoad = u.n; cuSet(u);
+    { const rr = {}; (tabs['ĐƯỜNG TRUYỀN'] || []).forEach((o) => { rr[norm(col(o, 'mục'))] = col(o, 'giá trị'); }); KB.route = { chinh: rr['đường chính'] || '', claudeTT: rr['claude trạng thái'] || '', thuHoi: rr['thu hồi khoá lúc'] || '', lim1: rr['giới hạn mỗi máy/ngày'] || '', lim2: rr['giới hạn hệ thống/ngày'] || '', pw: rr['mã khoá cấu hình nhân sự'] || rr['mã khóa cấu hình nhân sự'] || '' };
+      const td = dayStr(); KB.claudeDay = td; KB.claudeToday = (tabs['CLAUDE – NHẬT KÝ'] || []).filter((o) => String(col(o, 'ngày')).slice(0, 10) === td).length; const u = cuGet(); u.nAtLoad = u.n; cuSet(u);
       if (!IS_CHAT && !danAll().length) { const fromSheet = (tabs['LỜI DẶN'] || []).filter((o) => col(o, 'lời dặn') && !/xoá|xóa/i.test(col(o, 'trạng thái'))).map((o) => ({ id: col(o, 'mã'), at: col(o, 'thời gian'), pv: ({ 'tình huống': 'tinhhuong', 'sản phẩm': 'sanpham', 'khách': 'khach' })[norm(col(o, 'áp dụng cho'))] || 'moi', th: col(o, 'thương hiệu'), gd: col(o, 'giai đoạn'), chude: col(o, 'chủ đề'), spId: col(o, 'mã sp'), conv: col(o, 'mã hội thoại'), nd: col(o, 'lời dặn'), on: !/tắt/i.test(col(o, 'trạng thái')) })); if (fromSheet.length) danSave(fromSheet); }
       claudeRevokeCheck(); }
     KB.shops = (tabs['SHOP'] || []).map((o) => ({ ma: col(o, 'mã'), ten: col(o, 'thương hiệu'), gianhang: col(o, 'các gian hàng'), xung: col(o, 'xưng hô'), goi: col(o, 'gọi khách'), giong: col(o, 'giọng'), showroom: col(o, 'showroom'), gio: col(o, 'giờ'), phankhuc: col(o, 'phân khúc'), web: col(o, 'website') }));
@@ -387,14 +409,14 @@
     return { text: REV_RS[r.key] || REV_RS.khac, flag };
   }
   function orderState(orders) {
-    if (!orders.length) return 'chưa đặt';
+    if (!orders.length) return orders.err ? 'không rõ' : 'chưa đặt';
     const o = orders.slice().sort((a, b) => (b.platformCreateTime || 0) - (a.platformCreateTime || 0))[0];
     if (revInfo(o)) return 'huỷ-hoàn'; // (1.2.6) khách đã bấm trả hàng/hoàn tiền
     const st = norm((o.platformOrderStatus || '') + ' ' + (o.dkOrderStatus || '') + ' ' + (o.statuses || []).join(' '));
     if (/cancel|return|refund|huy|hoan/.test(st)) return 'huỷ-hoàn';
     if (/complete|delivered|to_confirm_receive|received|finish/.test(st)) return 'đã giao';
-    if (/ship|transit|deliver|pickup|in_transit|dispatch/.test(st) && !/ready_to_ship|pendingshipped/.test(st)) return 'đang giao';
-    if (/ready_to_ship|pending|unpaid|processed|to_ship|paid|awaiting/.test(st)) return 'đã đặt chưa giao';
+    if (/ship|transit|deliver|pickup|in_transit|dispatch/.test(st.replace(/ready_to_ship|pending[ _]?ship(ped)?|awaiting_shipment|awaiting_collection|to_ship|unshipped/g, ' '))) return 'đang giao';
+    if (/ready_to_ship|pending|unpaid|processed|to_ship|paid|awaiting|unshipped/.test(st)) return 'đã đặt chưa giao';
     return 'không rõ';
   }
   // đánh giá của khách trên từng sản phẩm trong đơn
@@ -411,6 +433,7 @@
     return { label: min + '★' + (rated.length < items.length ? ' (' + rated.length + '/' + items.length + ' SP)' : ''), rated: true, min, text };
   }
   function describeOrders(orders) {
+    if (orders.err && !orders.length) return '(KHÔNG ĐỌC ĐƯỢC ĐƠN HÀNG do lỗi kết nối Duoke – chưa biết khách đã đặt hay chưa: KHÔNG coi là khách mới, KHÔNG khẳng định khách chưa đặt/đã đặt)';
     return orders.slice(0, 4).map((o) => {
       const items = (o.productList || []).map((p) => { const st = starsOf(p); const rv = reviewTextOf(p); if (isGift(p)) return `[QUÀ TẶNG KÈM 0đ] ${p.productName || ''}${p.variation ? ' (' + p.variation + ')' : ''}`; return `${p.productName || ''}${p.variation ? ' (' + p.variation + ')' : ''} x${p.quantity || 1}${Number(p.price) > 0 ? ' ' + Number(p.price).toLocaleString('vi-VN') + 'đ' : ''} – ${st ? 'ĐÃ ĐÁNH GIÁ ' + st + '★' + (rv ? ' "' + rv.slice(0, 120) + '"' : '') : 'chưa đánh giá'}`; }).join('; ');
       return `- Đơn ${o.orderNumber || ''} | ${fmtTime(o.platformCreateTime)} | trạng thái: ${o.platformOrderStatus || o.dkOrderStatus || ''}${vanChuyenText(o)}${(() => { const r = revInfo(o); return r ? ' | KHÁCH ĐÃ BẤM TRẢ HÀNG/HOÀN TIỀN: ' + r.status + ', lý do: ' + r.label + (r.desc ? ' (khách ghi: ' + r.desc + ')' : '') : ''; })()} | ${items}${o.buyerNotes ? ' | ghi chú khách: ' + o.buyerNotes : ''}`;
@@ -421,7 +444,7 @@
   function pickQA(list, brand, group, state, queryText, limit, loai) {
     const kt = new Set(keyTokens(queryText));
     const scored = list.map((q) => {
-      if (q.th && q.th !== brand && !/cả hai/.test(q.th)) return null;
+      if (q.th && q.th !== brand && !/cả hai/i.test(q.th)) return null;
       let s = 0; const qt = keyTokens(q.hoi); qt.forEach((t) => { if (kt.has(t)) s += 1; });
       s = s / Math.sqrt(qt.length + 2);
       if (q.nhom && group && norm(q.nhom) === norm(group)) s += 0.35; else if (q.nhom && group && norm(q.nhom) !== norm(group) && q.nhom !== 'chung') s -= 0.3;
@@ -439,7 +462,7 @@
     [/zalo|facebook|\bfb\b|instagram|telegram|messenger|tiktok|shopee|lazada|website|\bweb\b|http|www\.|\.com|\.vn/i, 'nhắc nền tảng/kênh khác'],
     [/mua ngoài|ngoài sàn|chuyển khoản|\bstk\b|số tài khoản|ck trước|giao dịch ngoài|đặt ngoài|qua kênh khác/i, 'gợi ý giao dịch ngoài sàn'],
     [/địa chỉ|đ\.?c\b|sđt|số đt|số điện thoại|liên hệ|lien he/i, 'xin/cho thông tin liên hệ'],
-    [/h[,.]+[uủ]|l[,.]+i[eê]n|đ[,.]+[iị]a/i, 'viết méo chữ để lách bộ lọc'],
+    [/(?<!t)h[,.]+[uủ]|l[,.]+i[eê]n|đ[,.]+[iị]a/i, 'viết méo chữ để lách bộ lọc'],
   ];
   // (2.7.1) tự đổi chữ sau khi AI soạn: "bách xanh" → "bach xanh" (tránh vi phạm nền tảng); cụm thẻ bảo hành chuẩn = "chat với thẻ bảo hành"
   const TBH_RX = /(nhắn tin|nhắn|gửi|chat|liên hệ)((\s+(giúp|cho|lại|ngay|tin|trực tiếp))*)(\s+(Shop|shop))?((\s+(giúp|ngay|lại))*)\s+(qua|với|vào|tới|đến|bằng)\s+thẻ bảo hành/giu;
@@ -567,11 +590,11 @@
 
   // ===================== GỌI GEMINI =====================
   // Gọi Gemini kiểu "chạy đua": gọi model chính trước; nếu sau 12 giây chưa xong thì gọi thêm model dự phòng nhanh,
-  // sau 24 giây gọi thêm model nhẹ nhất. Câu nào về trước (hợp lệ) thì dùng, các câu còn lại huỷ. Tổng tối đa 60 giây.
+  // sau 24 giây gọi thêm model nhẹ nhất. Câu nào về trước (hợp lệ) thì dùng, các câu còn lại huỷ. Tổng tối đa 40 giây (callAI cắt ở 42 giây và huỷ hẳn).
   const GEMINI_RACE = [
     { model: null, delay: 0 },                                   // model trong ⚙ (mặc định gemini-flash-latest)
     { model: 'gemini-3.5-flash-lite', delay: 12000 },  // (1.3.5) thay gemini-2.5-flash đã bị Google ngừng
-    { model: 'gemini-flash-lite-latest', delay: 24000 },         // nhẹ nhất, dự phòng cuối
+    { model: 'gemini-flash-latest', delay: 24000 },              // (A10) dự phòng cuối – khác model mặc định gemini-flash-lite-latest để không bị gộp mất
   ];
   const OUT_SCHEMA = { type: 'OBJECT', properties: { reply_1: { type: 'STRING' }, kieu_1: { type: 'STRING' }, tu_suy_1: { type: 'BOOLEAN' }, reply_2: { type: 'STRING' }, kieu_2: { type: 'STRING' }, tu_suy_2: { type: 'BOOLEAN' }, reply_3: { type: 'STRING' }, kieu_3: { type: 'STRING' }, tu_suy_3: { type: 'BOOLEAN' }, nhom_san_pham: { type: 'STRING' }, tinh_huong_don: { type: 'STRING' }, chuyen_nguoi: { type: 'BOOLEAN' }, ly_do: { type: 'STRING' }, mo_ta_anh: { type: 'STRING' }, km_cau_hoi: { type: 'STRING' }, km_tra_loi: { type: 'STRING' }, km_mo_ta: { type: 'STRING' }, gui_the_sp: { type: 'BOOLEAN' }, sp_tim: { type: 'STRING' }, duyet_id: { type: 'STRING' }, chac_chan: { type: 'BOOLEAN' }, tu_dong_duoc: { type: 'BOOLEAN' } }, required: ['reply_1', 'reply_2', 'reply_3', 'tu_suy_1', 'tu_suy_2', 'tu_suy_3', 'chuyen_nguoi'] };
   async function callGemini(systemText, userText, opt) {
@@ -611,7 +634,8 @@
       }
     };
     let done = false;
-    const timeout = sleep(60000).then(() => { if (!done) throw new Error('quá 60 giây chưa có trả lời'); return new Promise(() => { }); });
+    if (opt.signal) opt.signal.addEventListener('abort', () => { done = true; ctrls.forEach((c) => { try { c.abort(); } catch (e) { } }); }, { once: true }); // (A4) callAI hết giờ → huỷ hẳn mọi model đang chạy/chờ
+    const timeout = sleep(40000).then(() => { if (!done) throw new Error('quá 40 giây chưa có trả lời'); return new Promise(() => { }); });
     try {
       return await Promise.race([Promise.any(plan.map(one)), timeout]);
     } catch (e) {
@@ -633,7 +657,7 @@
     const main = IS_CHAT ? (/claude/i.test(r.chinh || '') ? 'claude' : 'gemini') : (cfg.routeMain === 'claude' ? 'claude' : 'gemini');
     return { main, backup: main === 'gemini' ? 'claude' : 'gemini', lim1: Number(IS_CHAT ? r.lim1 : cfg.claudeLim1) || 300, lim2: Number(IS_CHAT ? r.lim2 : cfg.claudeLim2) || 1500, sheetLock: /khoá|khóa|khoa/i.test(r.claudeTT || ''), thuHoi: Number(r.thuHoi) || 0 };
   }
-  function cuGet() { let o; try { o = JSON.parse(localStorage.getItem(CU_KEY) || '{}'); } catch (e) { o = {}; } const d = dayStr(), m = d.slice(0, 7); if (o.day !== d) { o.day = d; o.n = 0; o.cost = 0; } if (o.month !== m) { o.month = m; o.mn = 0; o.mcost = 0; } o.rec = (o.rec || []).filter((t) => Date.now() - t < 600000); return o; }
+  function cuGet() { let o; try { o = JSON.parse(localStorage.getItem(CU_KEY) || '{}'); } catch (e) { o = {}; } const d = dayStr(), m = d.slice(0, 7); if (o.day !== d) { o.day = d; o.n = 0; o.cost = 0; o.nAtLoad = 0; } if (o.month !== m) { o.month = m; o.mn = 0; o.mcost = 0; } o.rec = (o.rec || []).filter((t) => Date.now() - t < 600000); return o; }
   const cuSet = (o) => { try { localStorage.setItem(CU_KEY, JSON.stringify(o)); } catch (e) { } };
   function sheetSet(muc, val) { postHook({ kind: 'feedback', nguoi: userLabel(), loaiPhanHoi: 'Đường truyền AI (tự ghi)', ghiChu: muc + ' = ' + val, action: 'editCell', tab: 'ĐƯỜNG TRUYỀN', matchCol: 'Mục', matchText: muc, setCol: 'Giá trị', value: String(val) }); }
   // khoá bị thu hồi trên máy Cao → máy nào có khoá dán trước lúc thu hồi thì xoá
@@ -644,7 +668,7 @@
     const ri = routeInfo(), u = cuGet();
     if (ri.sheetLock || u.lock) return 'Claude đang bị khoá' + (u.lockWhy ? ' (' + u.lockWhy + ')' : '') + ' – chờ Cao mở lại';
     if (u.n >= ri.lim1) return 'máy này đã dùng đủ ' + ri.lim1 + ' lượt Claude hôm nay';
-    if ((KB.claudeToday || 0) + (u.n - (u.nAtLoad || 0)) >= ri.lim2) return 'cả hệ thống đã dùng đủ ' + ri.lim2 + ' lượt Claude hôm nay';
+    if ((KB.claudeDay === dayStr() ? (KB.claudeToday || 0) : 0) + (u.n - (u.nAtLoad || 0)) >= ri.lim2) return 'cả hệ thống đã dùng đủ ' + ri.lim2 + ' lượt Claude hôm nay';
     if (u.rec.length >= 60) { u.lock = true; u.lockWhy = 'quá 60 lượt trong 10 phút lúc ' + fmtTime(Date.now()).slice(11, 16); cuSet(u); sheetSet('Claude trạng thái', 'khoá – ' + u.lockWhy + ' (máy ' + userLabel() + ')'); logLine('Claude tự khoá: ' + u.lockWhy, 'err'); return 'Claude vừa tự khoá vì dùng bất thường'; }
     return '';
   }
@@ -656,12 +680,12 @@
     const content = (opt.images || []).map((p) => p && p.inline_data ? { type: 'image', source: { type: 'base64', media_type: p.inline_data.mime_type, data: p.inline_data.data } } : null).filter(Boolean).concat([{ type: 'text', text: userText }]);
     const model = cfg.claudeModel || 'claude-haiku-4-5';
     if (opt.onModel) opt.onModel(model);
-    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 45000);
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 40000); if (opt.signal) opt.signal.addEventListener('abort', () => ac.abort(), { once: true });
     let j, r;
     try {
       r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-api-key': cfg.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model, max_tokens: 1500, temperature: 0.7, system: systemText, messages: [{ role: 'user', content }], tools: [{ name: 'tra_loi', description: 'Trả về các phương án trả lời khách theo đúng cấu trúc', input_schema: toJS(OUT_SCHEMA) }], tool_choice: { type: 'tool', name: 'tra_loi' } }) });
       j = await r.json();
-    } catch (e) { throw new Error(e.name === 'AbortError' ? 'Claude quá 45 giây' : 'không kết nối được Claude'); } finally { clearTimeout(tm); }
+    } catch (e) { throw new Error(e.name === 'AbortError' ? 'Claude quá 40 giây' : 'không kết nối được Claude'); } finally { clearTimeout(tm); }
     if (!r.ok) { const m = (j && j.error && j.error.message) || ('HTTP ' + r.status); if (r.status === 401) throw new Error('khoá Claude sai hoặc đã bị xoá'); throw new Error('Claude lỗi: ' + m); }
     const tu = (j.content || []).find((c) => c.type === 'tool_use'); const out = tu && tu.input;
     if (!out || !String(out.reply_1 || '').trim()) throw new Error('Claude trả về rỗng');
@@ -677,14 +701,14 @@
     const ri = routeInfo(); const rt = rtGet(); const now = Date.now();
     const swapped = rt.until && now < rt.until; // đường chính lỗi 3 lần liền → dùng dự phòng làm chính 30 phút
     const order = swapped ? [ri.backup, ri.main] : [ri.main, ri.backup];
-    const call = (p) => p === 'claude' ? callClaude(systemText, userText, opt) : callGemini(systemText, userText, opt);
+    const call = (p, signal) => { const o = Object.assign({}, opt, { signal }); return p === 'claude' ? callClaude(systemText, userText, o) : callGemini(systemText, userText, o); };
     let firstErr = null;
     for (let i = 0; i < order.length; i++) {
       const p = order[i];
       if (p === 'gemini' && !cfg.geminiKey) { if (!firstErr) firstErr = new Error('chưa nhập khoá Gemini'); if (p === ri.main) rtFail(ri, 'chưa nhập khoá Gemini'); continue; }
       if (p === 'claude' && i > 0 && claudeGuard()) { if (!firstErr) firstErr = new Error('dự phòng Claude: ' + claudeGuard()); continue; }
       try {
-        const out = await withTimeout(call(p), 30000, RT_NAME[p]);
+        const ac = new AbortController(); const out = await withTimeout(call(p, ac.signal), 42000, RT_NAME[p]).catch((e) => { ac.abort(); throw e; }); // (A4) 42 giây > hạn riêng 40 giây của Gemini/Claude → chỉ là lưới an toàn, hết giờ thì huỷ hẳn
         if (p === ri.main) { const r2 = rtGet(); if (r2.err || r2.fails || r2.until) rtSet({}); } else out._backup = true;
         return out;
       } catch (e) {
@@ -796,11 +820,11 @@
     if (!c) return {};
     const os = (c.orders || []).slice().sort((a, b) => (b.platformCreateTime || 0) - (a.platformCreateTime || 0)); const o = os[0];
     const st = c.state || (o ? orderState(os) : 'chưa đặt');
-    const gd = !o || /chưa đặt/.test(st) ? 'trước bán' : /đã giao/.test(st) ? 'sau bán' : /chưa giao|đang giao/.test(st) ? 'đang giao' : /hoàn/.test(st) ? 'đơn đóng-hoàn' : 'không rõ';
+    const gd = (c.orders && c.orders.err && !o) ? 'không rõ (không đọc được đơn)' : !o || /chưa đặt/.test(st) ? 'trước bán' : /đã giao/.test(st) ? 'sau bán' : /chưa giao|đang giao/.test(st) ? 'đang giao' : /hoàn/.test(st) ? 'đơn đóng-hoàn' : 'không rõ';
     const L = (o && o.logistics) || {}; const ps = String((o && (o.platformOrderStatus || o.dkOrderStatus)) || '').toUpperCase();
     const giaoTs = msTs(L.deliveryTime) || (/COMPLETE|TO_CONFIRM|DELIVERED/.test(ps) ? (o.completeTime || o.platformUpdateTime) : 0);
     const nDone = os.filter((x) => /COMPLETE/i.test(x.platformOrderStatus || '')).length;
-    return { giaiDoan: gd, tinhHuong: st, sauDat: o ? dayDiff(o.platformCreateTime) : null, sauGiao: giaoTs ? dayDiff(giaoTs) : null, buoi: buoiOf(new Date(custTs(c))), gio: fmtTime(custTs(c)).slice(11, 16), san: c.platform || '', khach: (os.length >= 2 || nDone >= 1) ? 'khách cũ' : os.length ? 'khách mới (1 đơn)' : 'khách mới', loaiTin: c.att ? Object.keys(c.att).join('+') : '' };
+    return { giaiDoan: gd, tinhHuong: st, sauDat: o ? dayDiff(o.platformCreateTime) : null, sauGiao: giaoTs ? dayDiff(giaoTs) : null, buoi: buoiOf(new Date(custTs(c))), gio: fmtTime(custTs(c)).slice(11, 16), san: c.platform || '', khach: (os.length >= 2 || nDone >= 1) ? 'khách cũ' : os.length ? 'khách mới (1 đơn)' : (c.orders && c.orders.err) ? 'chưa rõ khách cũ/mới' : 'khách mới', loaiTin: c.att ? Object.keys(c.att).join('+') : '' };
   }
   const boiCanhText = (b) => [b.giaiDoan, b.tinhHuong, b.sauDat != null ? b.sauDat + ' ngày sau đặt' : '', b.sauGiao != null ? b.sauGiao + ' ngày sau giao' : '', b.buoi ? b.buoi + (b.gio ? ' (khách nhắn ' + b.gio + ')' : '') : '', b.san, b.khach, b.loaiTin ? 'khách gửi ' + b.loaiTin : ''].filter(Boolean).join(' · ');
   // (1.2.1) SỐ NỤ MỖI HỘP – Cao chốt 25/11 (đối chiếu tên phân loại trên sàn)
@@ -915,7 +939,9 @@
   const TD_SIZE = { 13: '6li 25 hạt', 14: '8li 21 hạt (thích hạt nhỏ) hoặc 10li 18 hạt', 15: '8li 21 hạt (thích hạt nhỏ) hoặc 10li 18 hạt', 16: '8li 22 hạt (thích hạt nhỏ) hoặc 10li 19 hạt', 17: '12li 17 hạt', 18: '12li 18 hạt', 19: '14li 15 hạt hoặc 16li 14 hạt', 20: '14li 15 hạt hoặc 16li 14 hạt' };
   function wristCm(ctx) {
     const txt = norm(((ctx.msgs || []).filter((m) => m.from === 1).slice(-8).map((m) => m.text)).join(' . '));
-    const m = txt.match(/(\d{2}(?:[.,]\d)?)\s*(?:cm|phân|centi|xen)/) || txt.match(/(?:cổ tay|co tay|tay)[^\d]{0,12}(\d{2}(?:[.,]\d)?)(?!\s*(?:kg|ký|ki|li|ly|hạt|tuổi|k\b))/);
+    const all = [...txt.matchAll(/(?<![\d.,])(\d{2}(?:[.,]\d)?)\s*(?:cm|phân|centi|xen)/g)].map((x) => parseFloat(x[1].replace(',', '.'))).filter((v) => v >= 10 && v <= 24); // (A9) lấy số đo MỚI NHẤT, không cắt đuôi số dài (cao 160cm)
+    if (all.length) return all[all.length - 1];
+    const m = txt.match(/(?:cổ tay|co tay|tay)[^\d]{0,12}(\d{2}(?:[.,]\d)?)(?!\s*(?:kg|ký|ki|li|ly|hạt|tuổi|k\b))/);
     const cm = m ? parseFloat(m[1].replace(',', '.')) : 0;
     return cm >= 10 && cm <= 24 ? cm : 0;
   }
@@ -971,7 +997,8 @@
     let ent = all[key];
     if (!ent || Date.now() - ent.at > 12 * 3600000) {
       const list = [];
-      for (let pg = 1; pg <= 4; pg++) { const d = await dk('dk/unity/product/list', { method: 'POST', json: { platform: ctx.platform, shopId: ctx.shopId, pageSize: 100, pageNo: pg } }); const L = (d && d.list) || []; list.push(...L); if (L.length < 100) break; }
+      try { for (let pg = 1; pg <= 4; pg++) { const d = await dk('dk/unity/product/list', { method: 'POST', json: { platform: ctx.platform, shopId: ctx.shopId, pageSize: 100, pageNo: pg } }); const L = (d && d.list) || []; list.push(...L); if (L.length < 100) break; } }
+      catch (e) { return (ent && ent.p) || []; } // (1.3.9) lỗi mạng → dùng bảng size cũ thay vì bỏ cả khối size
       if (!list.length) return (ent && ent.p) || [];
       ent = { at: Date.now(), p: list.filter((p) => !/BANNED|DELETED|UNLIST|DRAFT/i.test(p.platformProductStatus || '')).map((p) => ({ n: String(p.productName || '').slice(0, 100), it: (p.items || []).filter((i) => i.itemSku || i.attribute).map((i) => [String((i.attribute || '') + ' ' + (i.itemSku || '')).slice(0, 90), Number(i.stock) || 0]) })) };
       all[key] = ent; try { localStorage.setItem(LS_KEY, JSON.stringify(all)); } catch (e) { }
@@ -1023,7 +1050,7 @@
     if (/CANCEL|RETURN|REFUND/.test(s)) t = 'đơn đã đóng hoặc đang hoàn trả';
     else if (/TO_CONFIRM_RECEIVE|DELIVERED/.test(s)) t = 'shipper ĐÃ GIAO, khách chưa bấm xác nhận đã nhận hàng';
     else if (/COMPLETE|CONFIRMED/.test(s)) t = 'đã giao, đơn hoàn tất';
-    else if (/IN_TRANSIT|TRANSIT/.test(s) || (/SHIPPED/.test(s) && !/PENDING[ _]?SHIP/.test(s))) t = 'đã bàn giao đơn vị vận chuyển, đang trung chuyển trên đường giao';
+    else if (/IN_TRANSIT|TRANSIT/.test(s) || (/(?<![A-Z])SHIPPED/.test(s) && !/PENDING[ _]?SHIP/.test(s))) t = 'đã bàn giao đơn vị vận chuyển, đang trung chuyển trên đường giao';
     else if (/AWAITING_COLLECTION|READY_TO_SHIP|PROCESSED|TO_SHIP|AWAITING_SHIPMENT|AWAITING|UNSHIPPED|PENDING/.test(s)) t = 'khách đã đặt, Shop chưa giao cho đơn vị vận chuyển (có thể CHƯA đóng gói – không nói đã đóng gói xong)' + (L.shipByDate ? ', hạn gửi ' + fmtTime(msTs(L.shipByDate)).slice(0, 10) : '');
     else if (/UNPAID/.test(s)) t = 'khách chưa thanh toán';
     const parts = [t, L.logisticsServiceName || '', L.collectionTime ? 'lấy hàng ' + fmtTime(msTs(L.collectionTime)) : '', L.deliveryTime ? 'giao ' + fmtTime(msTs(L.deliveryTime)) : '', L.shippingStatus ? 'mã trạng thái: ' + L.shippingStatus : ''].filter(Boolean);
@@ -1284,7 +1311,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     })();
     // ẢNH khách gửi sau tin Shop cuối (tối đa 2 ảnh gần nhất)
     let images = [], imageCount = 0;
-    const imgMsgs = pendingCust.filter((m) => m.img).slice(-4);
+    const imgMsgs = pendingCust.filter((m) => m.img).slice(-2); // (1.3.9) đúng cấu hình: tối đa 2 ảnh
     imageCount = imgMsgs.length;
     if (imgMsgs.length && cfg.readImages && opt.images !== false) images = (await Promise.all(imgMsgs.map((m) => imagePart(m.img)))).filter(Boolean);
     const kindOf = (m) => m.img || /^\[Ảnh\]/.test(m.text) ? 'ảnh' : /^\[Sản phẩm\]/.test(m.text) ? 'thẻ SP' : /^\[Đơn hàng\]/.test(m.text) ? 'thẻ đơn' : /^\[Sticker\]/.test(m.text) ? 'sticker' : /^\[Video\]/.test(m.text) ? 'video' : 'chữ';
@@ -1377,15 +1404,16 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   })();
   async function nickOfConv(c) {
     if (S.nickOf[c.conversationId] !== undefined) return S.nickOf[c.conversationId];
-    const info = await fetchConvInfo(c); const nick = (info && (info.buyerNick || (info.conversation && info.conversation.buyerNick))) || '';
+    const info = await fetchConvInfo(c); if (!info) return ''; // (1.3.9) lỗi mạng → không lưu tên rỗng vĩnh viễn
+    const nick = (info.buyerNick || (info.conversation && info.conversation.buyerNick)) || '';
     S.nickOf[c.conversationId] = nick; return nick;
   }
   function setActive(conv, raw) {
     const prevId = activeId();
-    if (prevId === conv.conversationId) return;
+    if (prevId === String(conv.conversationId)) return;
     if (prevId && S.activeRaw) {
-      if (!S.navBack) { if (!S.hist.length || S.hist[S.hist.length - 1].conversationId !== prevId) S.hist.push(S.activeRaw); if (S.hist.length > 30) S.hist.shift(); }
-      const w = S.waiting.find((x) => x.convId === prevId); if (w && !(S.repliedAt[prevId] > w.since)) S.skipped[prevId] = Date.now(); // rời đi khi khách vẫn đang chờ → xếp cuối
+      if (!S.navBack) { if (!S.hist.length || String(S.hist[S.hist.length - 1].conversationId) !== prevId) S.hist.push(S.activeRaw); if (S.hist.length > 30) S.hist.shift(); }
+      const w = S.waiting.find((x) => String(x.convId) === prevId); if (w && !(S.repliedAt[prevId] > w.since)) S.skipped[prevId] = Date.now(); // rời đi khi khách vẫn đang chờ → xếp cuối
     }
     // (1.0) Alt+W sau Alt+Q quay lại đúng khách vừa rời; mở khách khác bằng tay thì bỏ ghi nhớ đó
     if (S.fwd && !S.navBack && !S.navFwd && String(conv.conversationId) !== String(S.fwd.conversationId)) S.fwd = null;
@@ -1397,9 +1425,11 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     S.err = ''; S.fb = null; S.waitNote = 'Đang đọc hội thoại…'; render();
     setTimeout(() => checkActive(true), 250);
   }
+  let resolveFail = { nick: '', at: 0 }; // (1.3.9) lần xác định khách thất bại gần nhất → giãn 15 giây, không gọi API mỗi 0,7 giây
   async function resolveActive(force) {
     const d = domChat(); if (!d || !d.nick) return;
     if (!force && S.active && sameNick(d.nick, S.activeNick)) return;
+    if (!force && sameNick(d.nick, resolveFail.nick) && Date.now() - resolveFail.at < 15000) return;
     if (S.resolving) return; S.resolving = true;
     try {
       let found = null, raw = null;
@@ -1407,15 +1437,16 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       for (const c of recent) { if (sameNick(await nickOfConv(c), d.nick)) { found = c; break; } }
       const r = await dk('im/conversation/queryConversationList', { method: 'POST', json: { shopIdList: [], filterGroups: [], size: 100, offset: 0, sortModel: '' } });
       const list = (r && r.list) || [];
-      if (found) raw = list.find((x) => x.conversationId === found.conversationId) || null;
+      if (found) raw = list.find((x) => String(x.conversationId) === String(found.conversationId)) || null;
       else {
         const hits = list.filter((x) => sameNick(x.buyerNick, d.nick));
         raw = hits.find((x) => d.shop && sameNick(x.shopName, d.shop)) || hits[0] || null;
         if (raw) found = raw;
       }
-      if (!found) { S.err = 'Chưa xác định được hội thoại của "' + d.nick + '" – bấm lại vào khách bên trái'; render(); return; }
+      if (!found) { resolveFail = { nick: d.nick, at: Date.now() }; S.err = 'Chưa xác định được hội thoại của "' + d.nick + '" – bấm lại vào khách bên trái'; render(); return; }
       setActive({ shopId: found.shopId, conversationId: found.conversationId, platform: found.platform || '', buyerId: raw && raw.buyerId, buyerNick: (raw && raw.buyerNick) || d.nick, shopName: raw && raw.shopName }, raw);
-    } catch (e) { S.err = 'Lỗi xác định khách: ' + e.message; render(); }
+      resolveFail = { nick: '', at: 0 }; S.activeNick = d.nick; // (1.3.9) setActive thoát sớm khi trùng id → vẫn ghi tên trên khung chat để khỏi dò lại
+    } catch (e) { resolveFail = { nick: d.nick, at: Date.now() }; S.err = 'Lỗi xác định khách: ' + e.message; render(); }
     finally { S.resolving = false; }
   }
   function watchActive() {
@@ -1590,26 +1621,38 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     });
     if (hotQ.size && !hotT) hotT = setTimeout(processHot, 250);
   }
+  let hotRun = false; // (1.3.9) chặn 2 processHot chạy song song (trùng mục S.waiting)
   async function processHot() {
-    hotT = null;
+    hotT = null; if (hotRun) { hotT = setTimeout(processHot, 400); return; }
+    hotRun = true; try {
     const items = [...hotQ.values()].slice(0, 6); items.forEach((c) => hotQ.delete(c.conversationId));
     let changed = false;
     for (const c of items) {
       const id = c.conversationId;
-      if (id === activeId()) { setTimeout(() => checkActive(false), 50); }
+      if (String(id) === activeId()) { setTimeout(() => checkActive(false), 50); }
       try {
         const msgs = realMsgs(await fetchMessages(c, 20));
         const info = waitInfo(msgs); const lmt = Number(c.lastMessageTimestamp) || 0;
         S.wcache.set(id, { lmt, info });
-        const idx = S.waiting.findIndex((w) => w.convId === id);
+        const idx = S.waiting.findIndex((w) => String(w.convId) === String(id));
         if (idx >= 0) S.waiting.splice(idx, 1);
-        if (info && !(S.repliedAt[id] && S.repliedAt[id] >= info.lastTs)) { S.waiting.push(waitEntry(c, Number(c.unReadCount) > 0, info)); if (id !== activeId()) logLine('⏳ Khách vừa nhắn: ' + (c.buyerNick || ''), 'warn'); }
+        if (info && !(S.repliedAt[id] && S.repliedAt[id] >= info.lastTs)) { S.waiting.push(waitEntry(c, Number(c.unReadCount) > 0, info)); if (String(id) !== activeId()) logLine('⏳ Khách vừa nhắn: ' + (c.buyerNick || ''), 'warn'); }
         changed = true;
       } catch (e) { }
     }
     if (changed) { sortWaiting(S.waiting); render(); setTimeout(bgTick, 100); }
-    if (hotQ.size) hotT = setTimeout(processHot, 400);
+    } finally { hotRun = false; }
+    if (hotQ.size && !hotT) hotT = setTimeout(processHot, 400);
   }
+  // (1.3.9) dọn các bảng nhớ chỉ thêm không bớt – mỗi giờ, mỗi bảng giữ khoảng 500 khoá mới nhất
+  function pruneTables() {
+    const K = 500;
+    const trimObj = (o, byVal) => { if (!o) return; const ks = Object.keys(o); if (ks.length <= K) return; if (byVal) ks.sort((a, b) => (Number(o[a]) || 0) - (Number(o[b]) || 0)); ks.slice(0, ks.length - K).forEach((k) => { delete o[k]; }); };
+    ['lastSeenShopMsg', 'otherSeen', 'bgTried', 'nickOf', 'lastSuggestedMsgId'].forEach((k) => trimObj(S[k]));
+    trimObj(S.repliedAt, true); // giá trị là thời điểm trả lời → giữ 500 mốc mới nhất
+    if (lmtSeen.size > K) [...lmtSeen.entries()].sort((a, b) => a[1] - b[1]).slice(0, lmtSeen.size - K).forEach(([k]) => lmtSeen.delete(k));
+  }
+  setInterval(() => { if (!DEAD_REF.dead) { try { pruneTables(); } catch (e) { } } }, 3600000);
   (function hookStore() {
     const st = vuexStore(); if (!st || !st.subscribe) return setTimeout(hookStore, 1500);
     st.subscribe((m) => {
@@ -1620,7 +1663,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     });
     scanSessions();
   })();
-  const waitOthers = () => S.waiting.filter((w) => w.convId !== activeId() && !w.promo && !(S.repliedAt[w.convId] && S.repliedAt[w.convId] >= w.since));
+  const waitOthers = () => S.waiting.filter((w) => String(w.convId) !== activeId() && !w.promo && !(S.repliedAt[w.convId] && S.repliedAt[w.convId] >= w.since));
 
   // ===================== CHUYỂN KHÁCH: Alt+W tiếp theo / Alt+Q quay lại =====================
   async function openConv(raw, nick) {
@@ -1648,7 +1691,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   }
   async function prevConv() {
     if (S.navBusy) return;
-    while (S.hist.length && S.hist[S.hist.length - 1].conversationId === activeId()) S.hist.pop();
+    while (S.hist.length && String(S.hist[S.hist.length - 1].conversationId) === activeId()) S.hist.pop();
     const raw = S.hist.pop();
     if (!raw) { S.waitNote = 'Chưa có khách trước để quay lại.'; render(); return; }
     S.fwd = S.activeRaw || null; // (1.0) nhớ khách đang rời để Alt+W quay lại
@@ -1771,12 +1814,14 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     if (issues.length) {
       logLine('Câu soạn chưa đạt (' + issues.join(', ') + ') → soạn lại', issues.some((x) => !/mình|tự nhiên|để mộc|quá dài|dấu chấm/.test(x)) ? 'err' : 'warn');
       addLog({ loai: 'LỖI', platform: ctx.platform, shop: ctx.shopName, buyer: ctx.buyerNick, botSoan: [1, 2, 3].map((k) => k + ': ' + R(out, k)).join('\n'), ghiChu: 'Bot soạn chưa đạt (quy định sàn / giọng điệu): ' + issues.join(', ') });
-      out = await callAI(sys, user + `\n\nLẦN TRƯỚC BỊ TỪ CHỐI vì: ${issues.join(', ')}. Soạn lại cả 3 phương án, tuyệt đối không mắc lỗi đó.`, gopt);
+      try { out = await callAI(sys, user + `\n\nLẦN TRƯỚC BỊ TỪ CHỐI vì: ${issues.join(', ')}. Soạn lại cả 3 phương án, tuyệt đối không mắc lỗi đó.`, gopt); }
+      catch (e) { logLine('Soạn lại lỗi (' + String(e.message || e).slice(0, 80) + ') → giữ phương án lần 1', 'warn'); } // (1.3.9) lỗi soạn lại không làm mất lần 1, bên dưới vẫn bỏ câu lỗi / về câu dự phòng
       if (ctx.modifyCancel) out.gui_the_sp = true;
       dropBad(out);
       if (!R(out, 1) && !R(out, 2) && !R(out, 3)) { out.reply_1 = SAFE_FALLBACK; out.chuyen_nguoi = true; out.ly_do = 'Bot soạn vi phạm quy định sàn 2 lần'; }
     }
     // Tối đa 1 phương án là câu "ghi nhận / chuyển bộ phận": nếu ít hơn 2 phương án cụ thể thì xin AI soạn thêm câu cụ thể bot tự nghĩ
+    const r1AI = R(out, 1); // (1.3.9) câu reply_1 mà cờ chac_chan của AI nói tới
     const concrete = () => [1, 2, 3].filter((k) => R(out, k) && !isFallbackText(R(out, k)));
     if (concrete().length < 2 && !ctx.social && !promo && !ws0) {
       try {
@@ -1806,7 +1851,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     const sa = !promo && !ws0 && !ra ? shipAnswer(ctx) : null;
     if (/chưa giao/.test(ctx.state || '')) { const DONE_PACK = /(đóng gói|chuẩn bị|soạn)( hàng| đơn)? (xong|sẵn sàng|hoàn tất)|đã (đóng gói|đóng đơn|chuẩn bị (xong|hàng))/i; const k = opts.filter((o) => o.fixed || !DONE_PACK.test(o.text)); if (k.length < opts.length) { logLine('Bỏ phương án nói đã đóng gói/chuẩn bị xong (đơn chờ lấy hàng)', 'warn'); opts = k; } } // (1.2.8) // (1.2.1) khách hỏi đơn ở đâu → phương án 1 = câu Cao chốt
     const f5 = !promo && !ws0 && !ra && !sa ? fixed135(ctx) : null; // (1.3.5)
-    if (f5) { const t = /^(anh|chị)$/.test(ctx.customerPronoun || '') ? pron(f5.text, ctx) : f5.text; opts = [{ kieu: f5.kieu, tuSuy: false, fixed: true, text: t, sent: false }, ...opts.filter((o) => similarity(o.text, t) < 0.85)]; }
+    if (f5) { const t = /^(anh|chị)$/.test(ctx.customerPronoun || '') ? pron(f5.text, ctx) : f5.text; opts = [{ kieu: f5.kieu, tuSuy: false, fixed: true, text: t, sent: false }, ...opts.filter((o) => similarity(o.text, t) < 0.85)].slice(0, 3); }
     const fa = !promo && !ws0 && !ra && !sa && !f5 ? fitAnswer(ctx) : null; // (1.3)
     if (fa) { const t = /^(anh|chị)$/.test(ctx.customerPronoun || '') ? pron(fa.text, ctx) : fa.text; opts = [{ kieu: 'đã nhận – rộng/chật', tuSuy: false, fixed: true, text: t, sent: false }, ...opts.filter((o) => similarity(o.text, t) < 0.85 && !/\d\s*(li|ly)\b|dự phòng|tháo|size/i.test(o.text))].slice(0, 3); }
     if (sa) opts = [{ kieu: 'hành trình đơn', tuSuy: false, fixed: true, text: pron(sa.text, ctx), sent: false }, ...opts.filter((o) => similarity(o.text, sa.text) < 0.85 && !(ctx.ship.st === 'cho' && /đóng gói xong|đã đóng gói|đóng đơn rồi|đã đóng đơn/i.test(o.text)))].slice(0, 3);
@@ -1834,7 +1879,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       nhom, tinhHuong: ov.state || ctx.state || out.tinh_huong_don, at: Date.now(), convId, nick: ctx.buyerNick, model: out._model || '', secs,
       forMsgId: ctx.wait ? ctx.wait.lastId : (ctx.lastCustomer ? ctx.lastCustomer.id : 'manual'), social: ctx.social, bg: !!opt.bg, shown: false, flash: true,
       ctx: { ...ctxLite, orders: orders.slice(0, 4), images: [] }, note: ov.note || '', km, card, followUp: ctx.followUp || null, shipFlag: (ra && ra.flag) || (sa && sa.flag) || (ctx.ship && ctx.ship.hoan ? 'Hành trình báo đơn đang hoàn – kiểm tra đơn' : ''),
-      duyetId: apText ? ap.id : '', chacChan: !!apText || (out.chac_chan === true && opts[0] && !opts[0].tuSuy), tuDongDuoc: out.tu_dong_duoc !== false,
+      duyetId: apText ? ap.id : '', chacChan: !!apText || (out.chac_chan === true && opts[0] && !opts[0].tuSuy && (opts[0].fixed || opts[0].text === r1AI)), // (1.3.9) cờ chỉ áp khi phương án 1 đúng là reply_1 (hoặc câu cố định) tuDongDuoc: out.tu_dong_duoc !== false,
     };
   }
   // hoàn thiện câu: "nguyên mộc" → "để mộc"; bỏ dấu . ? ! ở cuối câu (Cao 13/10)
@@ -1929,13 +1974,15 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
 
   async function suggest(manual) {
     if (!S.active) { S.err = 'Chưa mở hội thoại nào'; render(); return; }
-    if (S.busy && Date.now() - S.busyAt < 90000) return;
+    if (S.busy && Date.now() - S.busyAt < 90000) { if (manual) { S.redoAfter = S.active.conversationId; logLine('AI đang soạn – xong sẽ soạn lại', ''); } return; }
     const convId = S.active.conversationId, nickAtStart = S.activeNick, activeAtStart = { ...S.active };
+    const tok = S.busyTok = (S.busyTok || 0) + 1, noteAtStart = ovOf(convId).note;
     S.busy = true; S.busyAt = Date.now(); S.err = ''; S.fb = null; S.stage = 'read'; S.aiModel = ''; render();
     S.busyConv = convId;
     clearOurFill(convId); // khách nhắn thêm → xoá câu cũ bot đã điền trong ô chat (không đụng chữ nhân viên tự gõ)
     try {
-      if (S.bgConv === convId && S.bgPromise) { S.stage = 'bg'; render(); try { await S.bgPromise; } catch (e) { } const dr = S.drafts[convId]; if (!manual && dr && !dr.shown) { S.busy = false; showDraft(dr); return; } }
+      if (S.bgConv === convId && S.bgPromise) { S.stage = 'bg'; render(); try { await Promise.race([S.bgPromise, sleep(70000)]); } catch (e) { } if (activeId() !== convId) return; const dr = S.drafts[convId];
+        if (!manual && dr && !dr.shown) { let wi = null; try { wi = waitInfo(realMsgs(await fetchMessages(activeAtStart, 20))); } catch (e) { } if (wi && wi.lastId === dr.forMsgId) { if (S.busyTok === tok) S.busy = false; showDraft(dr); return; } } }
       S.stage = 'read'; render();
       const ctx = applyOverride(await buildContext(activeAtStart));
       if (!ctx.lastCustomer && !manual) return;
@@ -1948,7 +1995,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       if (activeId() === convId) S.ctx = ctx;
       S.stage = 'ai'; render();
       const sg = await draftFor(ctx, convId, { bg: false });
-      ovOf(convId).note = ''; saveOv();
+      { const o = ovOf(convId); if (o.note === noteAtStart) o.note = ''; } saveOv();
       S.drafts[convId] = sg; trimDrafts();
       noteNewKnowledge(sg);
       addLog({ loai: 'SOẠN', platform: ctx.platform, shop: ctx.shopName, buyer: ctx.buyerNick, group: sg.nhom, state: sg.tinhHuong, khachHoi: ctx.lastCustomerText, botSoan: botSoanText(sg), ai: `${sg.model} · ${sg.secs}s`, chuyenNguoi: sg.chuyenNguoi ? 1 : 0, ghiChu: [sg.duyetId ? 'PA1 = câu đã duyệt ' + sg.duyetId : '', ctx.followUp ? 'NHẮC LẠI khách (' + ctx.followUp.label + ', lần ' + ctx.followUp.n + ')' : '', sg.note ? 'theo góp ý: ' + sg.note : '', sg.chuyenNguoi ? 'đề nghị chuyển người: ' + sg.lyDo : '', ctx.products[0] ? 'SP: ' + (ctx.products[0].tenngan || ctx.products[0].ten) : '', ctx.imageCount ? 'ảnh: ' + (sg.moTaAnh || ctx.imageCount + ' ảnh') : '', sg.social ? 'tin xã giao' : ''].filter(Boolean).join(' | ') });
@@ -1958,8 +2005,10 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       logLine(`SOẠN 3 phương án · ${sg.secs}s · ${sg.model} · ${ctx.buyerNick} · ${sg.nhom || 'chưa rõ nhóm'} · ${sg.tinhHuong}${sg.chuyenNguoi ? ' · NÊN CHUYỂN NGƯỜI' : ''}`, sg.chuyenNguoi ? 'warn' : 'ok');
     } catch (e) { S.err = e.message; logLine('Lỗi: ' + e.message, 'err'); addLog({ loai: 'LỖI', buyer: nickAtStart, ghiChu: e.message.slice(0, 300) }); }
     finally {
-      S.busy = false; render();
-      if (activeId() && activeId() !== convId) setTimeout(() => checkActive(true), 200); // đã chuyển khách trong lúc soạn → kiểm tra khách mới
+      const mine = S.busyTok === tok; if (mine) S.busy = false; render(); // (C9) lượt cũ quá hạn không tắt cờ bận của lượt mới
+      const ra = mine ? S.redoAfter : null; if (mine) S.redoAfter = null;
+      if (ra && ra === activeId()) setTimeout(resuggest, 50); // bấm soạn lại lúc đang bận → soạn lại ngay khi xong, nếu vẫn đúng khách
+      else if (activeId() && activeId() !== convId) setTimeout(() => checkActive(true), 200); // đã chuyển khách trong lúc soạn → kiểm tra khách mới
     }
   }
   function resuggest() { if (!S.active) return; const id = S.active.conversationId; S.lastSuggestedMsgId[id] = null; delete S.drafts[id]; S.suggestion = null; suggest(true); }
@@ -1985,7 +2034,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       if (activeId() === cand.convId && !S.busy) { const raw = await fetchMessages(S.active, 20); const wi = waitInfo(realMsgs(raw)); if (wi && wi.lastId === sg.forMsgId) showDraft(sg); }
     })();
     S.bgPromise = job;
-    try { await job; } catch (e) { logLine('Soạn nền lỗi (' + cand.nick + '): ' + e.message, 'err'); }
+    try { await Promise.race([job, sleep(120000).then(() => { throw new Error('quá 120 giây'); })]); } catch (e) { logLine('Soạn nền lỗi (' + cand.nick + '): ' + e.message, 'err'); }
     finally { S.bgBusy = false; S.bgConv = null; S.bgPromise = null; render(); setTimeout(bgTick, rnd(3000, 8000)); }
   }
 
@@ -2000,7 +2049,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   }
   function sendButton() { const ic = document.querySelector('.icon_send_chatbox'); const b = ic && ic.closest('button'); if (b && b.offsetParent) return b; return [...document.querySelectorAll('.el-button--primary, .dk-button--primary, .composer_send_translate_control__primary')].find((x) => x.offsetParent && x.querySelector('.icon_send_chatbox')); }
   // (1.2.9) TỪ NHẠY CẢM – đúng danh sách "Từ nhạy cảm" trên Duoke (Cao chốt 07/12); có chữ này trong tin thì KHÔNG cho gửi
-  const SENS_WORDS = ['huỷ', 'chó', 'link', 'thể loại', 'con lạy mẹ', 'liên hệ', 'sdt', 'địa chỉ', 'thông tin nhận hàng', 'xin thông tin', 'chuyển khoản', 'dép lào', 'Zalo', 'Sđt', 'số điện thoại', 'web', 'website', 'Số đt', 'Tiktok', 'Shopee', 'Tiki', 'Lazada'];
+  const SENS_WORDS = ['huỷ', 'hủy', 'chó', 'link', 'thể loại', 'con lạy mẹ', 'liên hệ', 'sdt', 'địa chỉ', 'thông tin nhận hàng', 'xin thông tin', 'chuyển khoản', 'dép lào', 'Zalo', 'Sđt', 'số điện thoại', 'web', 'website', 'Số đt', 'Tiktok', 'Shopee', 'Tiki', 'Lazada'];
   const SENS_LC = SENS_WORDS.map((w) => w.normalize('NFC').toLowerCase());
   function sensHits(t) { const s = String(t || '').normalize('NFC').toLowerCase(); if (!s) return []; const out = []; SENS_LC.forEach((w, k) => { if (s.includes(w) && !out.includes(SENS_WORDS[k])) out.push(SENS_WORDS[k]); }); return out; }
   function sensWarn(hits, where) {
@@ -2059,26 +2108,42 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   // ===================== CHUYỂN NGƯỜI =====================
   let TAGS = null;
   async function escalate() {
-    if (!S.active) return;
+    if (!S.active || S.escalating) return;
+    const act = { ...S.active }, nick = S.activeNick, ctx = S.ctx && S.ctx.conversationId === act.conversationId ? S.ctx : null, sgE = S.suggestion && S.suggestion.convId === act.conversationId ? S.suggestion : null;
     S.escalating = true; render();
     try {
-      if (!TAGS) { const r = await dk('user/tag/getTagList', { method: 'POST', json: {} }); TAGS = Array.isArray(r) ? r : (r && (r.list || r.data)) || []; }
+      if (!TAGS || !TAGS.length) { const r = await dk('user/tag/getTagList', { method: 'POST', json: {} }); TAGS = Array.isArray(r) ? r : (r && (r.list || r.data)) || []; }
       const tag = TAGS.find((t) => norm(t.tagName || t.name) === norm(cfg.escalateTag));
       if (!tag) throw new Error('Không có thẻ "' + cfg.escalateTag + '" trong Duoke (sửa tên thẻ ở ⚙)');
-      await dk('user/tag/updateConversationTag', { method: 'POST', json: { conversationId: S.active.conversationId, shopId: S.active.shopId, tagIdList: [tag.tagId || tag.id] } });
-      try { await dk('im/conversation/markUnreadConversation/v2', { method: 'POST', json: { conversationId: S.active.conversationId, shopId: S.active.shopId, platform: S.active.platform } }); } catch (e) { }
-      const pend = S.pendingLog[S.active.conversationId]; if (pend) pend.chuyenNguoi = true;
-      addLog({ loai: 'CHUYỂN NGƯỜI', platform: S.active.platform, shop: S.ctx && S.ctx.shopName, buyer: S.activeNick, khachHoi: S.ctx && S.ctx.lastCustomerText, botSoan: S.suggestion && botSoanText(S.suggestion), ghiChu: 'gắn thẻ ' + cfg.escalateTag });
-      logLine('CHUYỂN NGƯỜI: gắn thẻ "' + cfg.escalateTag + '" + đánh chưa đọc – ' + S.activeNick, 'warn');
+      await dk('user/tag/updateConversationTag', { method: 'POST', json: { conversationId: act.conversationId, shopId: act.shopId, tagIdList: [tag.tagId || tag.id] } });
+      try { await dk('im/conversation/markUnreadConversation/v2', { method: 'POST', json: { conversationId: act.conversationId, shopId: act.shopId, platform: act.platform } }); } catch (e) { }
+      const pend = S.pendingLog[act.conversationId]; if (pend) pend.chuyenNguoi = true;
+      addLog({ loai: 'CHUYỂN NGƯỜI', platform: act.platform, shop: ctx && ctx.shopName, buyer: nick, khachHoi: ctx && ctx.lastCustomerText, botSoan: sgE && botSoanText(sgE), ghiChu: 'gắn thẻ ' + cfg.escalateTag });
+      logLine('CHUYỂN NGƯỜI: gắn thẻ "' + cfg.escalateTag + '" + đánh chưa đọc – ' + nick, 'warn');
     } catch (e) { S.err = e.message; logLine('Chuyển người lỗi: ' + e.message, 'err'); }
-    S.escalating = false; render();
+    finally { S.escalating = false; render(); }
   }
   // ===================== PHẢN HỒI =====================
   function postHook(obj) {
     if (!cfg.logWebhook) return false;
-    fetch(cfg.logWebhook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(obj) }).catch(() => { });
+    const body = JSON.stringify(obj);
+    fetch(cfg.logWebhook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }).then(() => hookFlush()).catch(() => hookQ(body));
     return true;
   }
+  // hàng chờ webhook: gửi lỗi mạng → giữ lại (tối đa 200), gửi lại khi mạng có lại / mỗi 2 phút
+  function hookQGet() { try { const q = JSON.parse(localStorage.getItem('tdg_hookq') || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
+  function hookQ(body) { try { const q = hookQGet(); q.push(body); localStorage.setItem('tdg_hookq', JSON.stringify(q.slice(-200))); } catch (e) { } }
+  async function hookFlush() {
+    if (hookFlush.on || !cfg.logWebhook) return; const q = hookQGet(); if (!q.length) return;
+    hookFlush.on = true;
+    try {
+      for (const body of q) {
+        try { await fetch(cfg.logWebhook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); } catch (e) { break; } // vẫn lỗi → giữ lại, lần sau gửi tiếp
+        const cur = hookQGet(); const k = cur.indexOf(body); if (k >= 0) { cur.splice(k, 1); try { localStorage.setItem('tdg_hookq', JSON.stringify(cur)); } catch (e) { } }
+      }
+    } finally { hookFlush.on = false; }
+  }
+  setInterval(hookFlush, 120000);
   function rateGood() {
     const sg = S.suggestion; if (!sg) return;
     S.rated[sg.at] = 'tốt'; const pend = S.pendingLog[sg.convId]; if (pend) pend.danhGia = 'tốt' + (sg.chosen ? ' (' + sg.chosen.toUpperCase() + ')' : '');
@@ -2096,7 +2161,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   }
   function openFb(type) { S.fb = { type, pick: '', reasons: [], scope: 'conv', note: '', saveQA: true }; render(); setTimeout(() => { const el = panel.querySelector('.fbx'); if (el) el.scrollIntoView({ block: 'nearest' }); }, 120); }
   async function submitFb(alsoRedo) {
-    const fb = S.fb; const c = S.ctx; if (!fb || !S.active) return;
+    const fb = S.fb; const c = S.ctx && S.active && S.ctx.conversationId === S.active.conversationId ? S.ctx : null; if (!fb || !S.active) return; // S.ctx của khách khác → không dùng (tránh setGroup nhầm SP)
     const convId = S.active.conversationId, ov = ovOf(convId), sg = S.suggestion;
     const base = { kind: 'feedback', nguoi: userLabel(), buyer: S.activeNick, shop: c && c.shopName, khachHoi: c && c.lastCustomerText, ghiChu: fb.note };
     const prod = c && c.products && c.products[0];
@@ -2141,7 +2206,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       const answer = fb.note.trim(); const saveQA = fb.saveQA && answer.length > 5 && c && c.lastCustomerText;
       if (saveQA) {
         const q = { th: c.brand, nhom: (sg && sg.nhom) || c.group || '', don: '', hoi: c.lastCustomerText, dap: answer, duyet: 'từ phản hồi', loai: '' };
-        const f = loadFix(); f.qa.unshift(q); f.qa = f.qa.slice(0, 200); saveFix(f); KB.faq.unshift(q);
+        const f = loadFix(); f.qa.unshift(q); f.qa = f.qa.slice(0, 300); saveFix(f); KB.faq.unshift(q);
       }
       sheetMsg = postHook({ ...base, loaiPhanHoi: 'Câu trả lời sai: ' + fb.reasons.join(', '), botNoi: sg ? botSoanText(sg) : '', dung: answer, action: saveQA ? 'addQA' : '', brand: c && c.brand, group: (sg && sg.nhom) || (c && c.group) || '', state: '', question: c && c.lastCustomerText, answer }) && saveQA ? ' → đã thêm vào HỎI–ĐÁP' : '';
       addLog({ loai: 'PHẢN HỒI', platform: S.active.platform, shop: c && c.shopName, buyer: S.activeNick, group: sg && sg.nhom, state: sg && sg.tinhHuong, khachHoi: c && c.lastCustomerText, botSoan: sg && botSoanText(sg), danhGia: 'sai: ' + fb.reasons.join(', '), ghiChu: answer ? 'Câu đúng: ' + answer : '' });
@@ -2158,7 +2223,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   function addLog(row) {
     row = { time: fmtTime(Date.now()), nguoi: userLabel(), account: myAccount(), ...row };
     if (window.__TDG_TEST) row.ghiChu = '[THỬ NGHIỆM] ' + (row.ghiChu || '');
-    try { const arr = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); arr.push(row); if (arr.length > 3000) arr.splice(0, arr.length - 3000); localStorage.setItem(LOG_KEY, JSON.stringify(arr)); } catch (e) { }
+    try { const arr = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); arr.push(row); if (arr.length > 3000) arr.splice(0, arr.length - 3000); localStorage.setItem(LOG_KEY, JSON.stringify(arr)); } catch (e) { try { const arr = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); arr.push(row); localStorage.setItem(LOG_KEY, JSON.stringify(arr.slice(Math.floor(arr.length / 2)))); } catch (e2) { } } // bộ nhớ đầy → bỏ nửa cũ rồi ghi lại
     postHook(row);
   }
   // (2.7) tài khoản Duoke đang đăng nhập (để báo cáo tách theo tài khoản)
@@ -2169,11 +2234,11 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     return cfg.myAccount || '';
   }
   function exportLog() {
-    const arr = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+    let arr = []; try { arr = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { } if (!Array.isArray(arr)) arr = [];
     const head = ['Thời gian', 'Loại', 'Người dùng', 'Sàn', 'Shop', 'Khách', 'Nhóm SP', 'Tình huống đơn', 'Câu khách hỏi', 'Bot soạn', 'Nhân viên gửi thật', '% giống', 'Phương án', 'Đánh giá', 'AI', 'Ghi chú'];
-    const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }; // chặn Excel chạy ô như công thức
     const rows = [head.join(',')].concat(arr.map((r) => [r.time, r.loai || 'GỬI', r.nguoi, r.platform, r.shop, r.buyer, r.group, r.state, r.khachHoi, r.botSoan, r.nhanVienGui, r.sim, r.phuongAn, r.danhGia, r.ai, r.ghiChu].map(cell).join(',')));
-    const blob = new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tdg-duoke-nhat-ky-' + fmtTime(Date.now()).replace(/[^0-9]/g, '').slice(0, 12) + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1500);
+    const blob = new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tdg-duoke-nhat-ky-' + fmtTime(Date.now()).replace(/[^0-9]/g, '').slice(0, 12) + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 1500);
   }
 
   // ===================== GỘP NHÓM (Claude dùng để lập kế hoạch, Cao duyệt trong chat rồi mới gửi lên Sheet) =====================
@@ -2448,7 +2513,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       </div>
       <div class="cfg" id="tdg-cfg">
         <div class="ch2"><span>⚙ Cấu hình ${TITLE}</span><button class="x" id="tdg-cfgx" title="Đóng (Alt+K)">✕</button></div>
-        <div class="lock" id="tdg-lock" style="display:none"><div>Nhập mật khẩu để mở cấu hình</div><input type="password" id="tdg-pw" inputmode="numeric" autocomplete="off"><div class="no" id="tdg-pwno"></div><div class="row" style="justify-content:center"><button class="b p" id="tdg-pwok" style="flex:0 0 140px">Mở</button></div></div>
+        <div class="lock" id="tdg-lock" style="display:none"><div>Nhập mật khẩu để mở cấu hình</div><input type="password" id="tdg-pw" autocomplete="off"><div class="no" id="tdg-pwno"></div><div class="row" style="justify-content:center"><button class="b p" id="tdg-pwok" style="flex:0 0 140px">Mở</button></div></div>
         <div class="cb2" id="tdg-cb2">
           <label class="ck"><input type="checkbox" id="tdg-auto"> Tự soạn tiếp khi khách đang mở nhắn thêm (mở khách lần đầu và soạn nền vẫn soạn)</label>
           <label class="ck"><input type="checkbox" id="tdg-autofill"> Tự điền phương án 1 vào ô chat</label>
@@ -2473,6 +2538,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
           <label>Mô hình Claude</label><input id="tdg-cmodel">
           ${IS_CHAT ? '' : '<label>Giới hạn Claude: mỗi máy / cả hệ thống (lượt/ngày)</label><div style="display:flex;gap:6px"><input id="tdg-clim1" type="number" min="1"><input id="tdg-clim2" type="number" min="1"></div>'}
           <div id="tdg-cstat" style="font-size:11.5px;margin-top:5px"></div></div>
+          ${IS_CHAT ? '' : '<div class="npw" id="tdg-npw" style="margin-top:8px;padding:6px;border:1px solid #6366f1;border-radius:8px;background:#eef2ff"><b>Mật khẩu cấu hình máy nhân sự (1.3.9)</b><div style="font-size:11px;color:#6b7280">Gõ mật khẩu mới 2 lần (ít nhất 8 ký tự, có chữ và số). Bot chỉ gửi MÃ KHOÁ lên Sheet tab ĐƯỜNG TRUYỀN, không gửi mật khẩu.</div><input type="password" id="tdg-npw1" autocomplete="new-password" placeholder="mật khẩu mới"><input type="password" id="tdg-npw2" autocomplete="new-password" placeholder="gõ lại mật khẩu mới" style="margin-top:4px"><div class="row" style="margin-top:4px"><button type="button" class="b" id="tdg-npwok">Đặt mật khẩu mới</button></div><div id="tdg-npwst" style="font-size:11.5px;margin-top:4px"></div></div>'}
           ${IS_CHAT ? '' : '<div style="margin-top:8px"><b>Lời dặn của Cao</b><div style="font-size:11px;color:#6b7280">Ưu tiên hơn mọi thứ bot tự học. Lưu trên máy này + Sheet tab LỜI DẶN.</div><div class="dnl" id="tdg-danlist"></div></div>'}
           <label>Cỡ bảng popup (50%–120%)</label><div style="display:flex;align-items:center;gap:8px"><button type="button" id="tdg-szm" style="width:34px">−</button><b id="tdg-szv" style="min-width:48px;text-align:center"></b><button type="button" id="tdg-szp" style="width:34px">+</button></div>
           <div class="adm">
@@ -2502,7 +2568,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     };
     fillCfg();
     const cfgOpen = () => els.cfg.classList.contains('show');
-    const cfgShow = (on) => { els.cfg.classList.toggle('show', on); const b = $('tdg-cfgbtn'); if (b) b.classList.toggle('on', on); if (on) { fillCfg(); els.lock.style.display = IS_CHAT && !S.cfgUnlocked ? '' : 'none'; els.cb2.style.display = els.cf2.style.display = IS_CHAT && !S.cfgUnlocked ? 'none' : ''; if (IS_CHAT && !S.cfgUnlocked) { $('tdg-pw').value = ''; $('tdg-pwno').textContent = ''; setTimeout(() => $('tdg-pw').focus(), 50); } } };
+    const cfgShow = (on) => { if (!on && IS_CHAT) S.cfgUnlocked = false; if (on && !IS_CHAT) { const st = $('tdg-npwst'); if (st && !st.dataset.busy) st.textContent = 'Máy nhân sự đang dùng: ' + (pwCode() ? 'mật khẩu mới (mã khoá trên Sheet)' : 'mật khẩu cũ'); } els.cfg.classList.toggle('show', on); const b = $('tdg-cfgbtn'); if (b) b.classList.toggle('on', on); if (on) { fillCfg(); els.lock.style.display = IS_CHAT && !S.cfgUnlocked ? '' : 'none'; els.cb2.style.display = els.cf2.style.display = IS_CHAT && !S.cfgUnlocked ? 'none' : ''; if (IS_CHAT && !S.cfgUnlocked) { $('tdg-pw').value = ''; $('tdg-pwno').textContent = ''; setTimeout(() => $('tdg-pw').focus(), 50); } } };
     const applyCfg = () => {
       rtApply();
       const was = { scan: !!cfg.scanFollow, bg: !!cfg.bgDraft, kb: !!cfg.autoSaveKB };
@@ -2525,7 +2591,8 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     $('tdg-reload').onclick = () => reloadKB(true);
     if ($('tdg-export')) $('tdg-export').onclick = exportLog;
     const cfgBtn = $('tdg-cfgbtn'); if (cfgBtn) cfgBtn.onclick = toggleCfg;
-    const tryPw = () => { const v = $('tdg-pw').value.trim(); if (pwHash(v) === PW_H) { S.cfgUnlocked = true; logLine('Đã mở cấu hình (có mật khẩu)', ''); cfgShow(true); } else { $('tdg-pwno').textContent = 'Mật khẩu chưa đúng'; $('tdg-pw').value = ''; $('tdg-pw').focus(); } };
+    const tryPw = async () => { const now = Date.now(); if ((S.pwWait || 0) > now) { $('tdg-pwno').textContent = 'Nhập sai nhiều lần, chờ ' + Math.ceil((S.pwWait - now) / 1000) + ' giây rồi thử lại'; return; } const v = $('tdg-pw').value.trim(); let ok = false; try { ok = await pwOk(v); } catch (e) { ok = false; } if (ok) { S.pwBad = 0; S.cfgUnlocked = true; logLine('Đã mở cấu hình (có mật khẩu)', ''); cfgShow(true); } else { S.pwBad = (S.pwBad || 0) + 1; if (S.pwBad >= 5) { S.pwBad = 0; S.pwWait = Date.now() + 60000; } $('tdg-pwno').textContent = S.pwWait > Date.now() ? 'Nhập sai 5 lần, chờ 60 giây rồi thử lại' : 'Mật khẩu chưa đúng'; $('tdg-pw').value = ''; $('tdg-pw').focus(); } }; // (1.3.9) mã khoá PBKDF2 từ Sheet; sai 5 lần thì chờ 60 giây
+    if (!IS_CHAT) { const npw = $('tdg-npw'); ['input', 'change'].forEach((ev) => npw.addEventListener(ev, (e) => e.stopPropagation())); $('tdg-npwok').onclick = async () => { const st = $('tdg-npwst'), a = $('tdg-npw1').value.trim(), b = $('tdg-npw2').value.trim(); if (a.length < 8 || !/\p{L}/u.test(a) || !/\d/.test(a)) { st.textContent = 'Mật khẩu cần ít nhất 8 ký tự, có cả chữ và số'; return; } if (a !== b) { st.textContent = 'Hai lần gõ chưa giống nhau'; return; } if (!cfg.logWebhook) { st.textContent = 'Chưa có Webhook Apps Script nên chưa ghi lên Sheet được'; return; } st.dataset.busy = '1'; st.textContent = 'Đang tạo mã khoá…'; try { const code = await pwMake(a); if (!(await pwOkWith(a, code))) throw new Error('mã khoá tạo ra không khớp'); sheetSet(PW_ROW, code); KB.route = { ...(KB.route || {}), pw: code }; try { localStorage.setItem(PW2_KEY, code); } catch (e) { } $('tdg-npw1').value = $('tdg-npw2').value = ''; st.textContent = '✓ Đã gửi mã khoá lên Sheet (tab ĐƯỜNG TRUYỀN, dòng "' + PW_ROW + '"). Máy nhân sự đổi sang mật khẩu mới khi tải lại trang hoặc tự tải lại kho (tối đa 30 phút).'; logLine('Đã đặt mật khẩu cấu hình mới cho máy nhân sự (mã khoá gửi lên Sheet)', 'ok'); } catch (e) { st.textContent = 'Lỗi tạo mã khoá: ' + e.message; } delete st.dataset.busy; }; }
     $('tdg-pwok').onclick = tryPw; $('tdg-pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryPw(); } });
     S.toggleCfg = toggleCfg;
     // thu gọn: bấm nút hoặc bấm vào cả thanh để mở lại; panel luôn ở góc phải dưới
@@ -2541,9 +2608,10 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     hd.addEventListener('click', (e) => { if (panel.classList.contains('min') && e.target !== els.min && e.target !== els.wb && !e.target.closest('#tdg-ap') && !e.target.closest('#tdg-apd')) toggleMin(); });
     // (1.0) kéo mép trái để co giãn độ rộng
     const rz = $('tdg-rz'); let rs = null;
-    rz.addEventListener('mousedown', (e) => { rs = { x: e.clientX, w: panel.getBoundingClientRect().width }; rz.classList.add('on'); document.body.style.userSelect = 'none'; e.preventDefault(); });
-    window.addEventListener('mousemove', (e) => { if (!rs) return; const w = Math.max(PW_MIN, Math.min(pwMax(), rs.w + (rs.x - e.clientX))); panel.style.width = w + 'px'; });
-    window.addEventListener('mouseup', () => { if (!rs) return; rs = null; rz.classList.remove('on'); document.body.style.userSelect = ''; cfg.panelW = Math.round(panel.getBoundingClientRect().width); saveCfg(); });
+    const zf = () => Number(panel.style.zoom) || 1; // (applyScale) panel có zoom = cfg.panelScale → đổi px màn hình sang px CSS của panel
+    rz.addEventListener('mousedown', (e) => { rs = { x: e.clientX, z: zf(), w: parseFloat(panel.style.width) || panel.getBoundingClientRect().width / zf() }; rz.classList.add('on'); document.body.style.userSelect = 'none'; e.preventDefault(); });
+    window.addEventListener('mousemove', (e) => { if (!rs) return; const w = Math.max(PW_MIN, Math.min(pwMax(), rs.w + (rs.x - e.clientX) / rs.z)); panel.style.width = w + 'px'; });
+    window.addEventListener('mouseup', () => { if (!rs) return; rs = null; rz.classList.remove('on'); document.body.style.userSelect = ''; cfg.panelW = Math.round(parseFloat(panel.style.width) || panel.getBoundingClientRect().width / zf()); saveCfg(); });
     if (els.detbtn) els.detbtn.onclick = () => { els.det.classList.toggle('show'); els.detbtn.textContent = els.det.classList.contains('show') ? 'thu gọn ▴' : 'chi tiết ▾'; render(); };
     els.redo.onclick = () => { if (S.active) resuggest(); else { S.err = 'Chưa mở hội thoại nào'; render(); } };
     els.cardbtn.onclick = toggleCard;
@@ -2630,7 +2698,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   }
   function renderDanList() {
     const el = pq('tdg-danlist'); if (!el) return; const a = danAll().slice().reverse();
-    el.innerHTML = a.length ? a.map((d) => `<div class="dr ${d.on ? '' : 'off'}"><div style="display:flex;justify-content:space-between"><span class="tg">${esc_(PV_LABEL[d.pv] || d.pv)}${d.pv === 'moi' ? '' : ': ' + esc_(danScopeText(d.pv, d).replace(/^[^:]+:\s*/, ''))}</span><span style="color:#6b7280;font-size:10.5px">${esc_(String(d.at || '').slice(5, 16))}</span></div><div style="margin:4px 0">${esc_(d.nd)}</div><div class="bt"><a data-dn="tog" data-id="${d.id}">${d.on ? '● Đang bật' : '○ Đang tắt'}</a><a data-dn="edit" data-id="${d.id}">Sửa</a><a data-dn="del" data-id="${d.id}" style="color:#b91c1c;border-color:#fca5a5">Xoá</a></div></div>`).join('') : '<div style="font-size:11.5px;color:#6b7280;margin-top:4px">Chưa có lời dặn nào.</div>';
+    el.innerHTML = a.length ? a.map((d) => `<div class="dr ${d.on ? '' : 'off'}"><div style="display:flex;justify-content:space-between"><span class="tg">${esc_(PV_LABEL[d.pv] || d.pv)}${d.pv === 'moi' ? '' : ': ' + esc_(danScopeText(d.pv, d).replace(/^[^:]+:\s*/, ''))}</span><span style="color:#6b7280;font-size:10.5px">${esc_(String(d.at || '').slice(5, 16))}</span></div><div style="margin:4px 0">${esc_(d.nd)}</div><div class="bt"><a data-dn="tog" data-id="${esc_(d.id)}">${d.on ? '● Đang bật' : '○ Đang tắt'}</a><a data-dn="edit" data-id="${esc_(d.id)}">Sửa</a><a data-dn="del" data-id="${esc_(d.id)}" style="color:#b91c1c;border-color:#fca5a5">Xoá</a></div></div>`).join('') : '<div style="font-size:11.5px;color:#6b7280;margin-top:4px">Chưa có lời dặn nào.</div>';
     el.onclick = (e) => { const b = e.target.closest('[data-dn]'); if (!b) return; e.preventDefault(); const id = b.dataset.id, act = b.dataset.dn;
       if (act === 'tog') danUpd(id, (d) => { d.on = !d.on; });
       else if (act === 'edit') { const cur = danAll().find((x) => x.id === id); const t = cur && prompt('Sửa lời dặn:', cur.nd); if (t && t.trim()) danUpd(id, (d) => { d.nd = t.trim(); }); else return; }
@@ -2662,7 +2730,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       danAdd(pv, t); pq('tdg-dantx').value = ''; pq('tdg-danbox').style.display = 'none'; renderDanList(); const skip = S.danNoRedo; S.danNoRedo = false; if (!skip && S.active) resuggest(); };
   }
 
-  function esc_(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function esc_(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   // AI đang soạn cho ĐÚNG khách đang mở (soạn tay hoặc soạn nền) → khoá 3 nút Gửi, hiện khung chờ
   const aiBusyHere = () => !!S.active && ((S.busy && S.busyConv === activeId()) || (S.bgBusy && S.bgConv === activeId()));
   const curSg = () => (S.suggestion && S.active && S.suggestion.convId === S.active.conversationId ? S.suggestion : null);
@@ -2743,7 +2811,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
         <label>Thêm vào mô tả sản phẩm (để trống nếu không cần)</label><textarea data-k="mota">${esc_(km.mota)}</textarea>
         <div class="row" style="margin-top:4px"><button class="b p" data-act="kmsave">✓ Lưu vào bộ não</button><button class="b" style="flex:0 0 90px" data-act="kmskip">Bỏ qua</button></div></div>`;
     }
-    const key = html.length + ':' + (km ? km.saved + ':' + km.open + ':' + km.skipped : '') + (L ? L.saved : '');
+    const key = (sg ? sg.at : '') + ':' + (km ? km.saved + ':' + km.open + ':' + km.skipped : '') + ':' + (L ? L.sim + ':' + L.saved : '');
     if (els.km.dataset.k === key && document.activeElement && els.km.contains(document.activeElement)) return;
     if (els.km.dataset.k !== key) { els.km.dataset.k = key; els.km.innerHTML = html; els.km.querySelectorAll('textarea').forEach((ta) => { ta.oninput = () => { km[ta.dataset.k] = ta.value.trim(); }; }); }
   }
@@ -2961,7 +3029,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   const isOurCardMsg = (convId, m) => m.from === 2 && /item|goods|product/.test(m.type || '') && (S.cardsSent[convId] || []).some((x) => { const c = parseContent(m.raw && m.raw.messageContent); return String(c.itemId || '') === String(x.id) && m.ts >= x.ts - 120000; });
   async function sendCard(i) {
     const card = cardOf(); const it = card && card.list && card.list[i];
-    if (!it || it.sent || card.sending >= 0) return false;
+    if (!it || (it.sent && !it.unsure) || card.sending >= 0) return false; // (D4) thẻ chưa xác nhận được bấm "Gửi lại"
     const sg = curSg(); const convId = activeId();
     // KHOÁ AN TOÀN: chỉ gửi khi khách đang mở trên Duoke đúng là khách của khung thẻ này
     const sc = storeChat(); const d = domChat(); const st = vuexStore();
@@ -2971,7 +3039,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     }
     const conv = sc.raw || {}; const p = it.p;
     card.sending = i; S.err = ''; render();
-    const t0 = Date.now(); (S.cardsSent[convId] = S.cardsSent[convId] || []).push({ id: String(p.productId), ts: t0 });
+    const t0 = Date.now(); const rec = { id: String(p.productId), ts: t0 }; (S.cardsSent[convId] = S.cardsSent[convId] || []).push(rec);
     try {
       await st.dispatch('Chat/send-message', { msg: { conversationId: sc.conversationId, shopId: sc.shopId, groupId: conv.groupId, platform: conv.platform || card.platform, content: { itemId: p.productId, iconUrl: p.productImage, title: p.productName, price: p.productMinPrice || p.productMaxPrice, skuValue: p.productSku, quantity: p.productStock, currency: p.productCurrency || 'VND', actionUrl: p.productUrl, isPreOrder: p.preSale }, contentType: 'product' } });
       // kiểm tra lại trên Duoke: thẻ đã thật sự nằm trong hội thoại chưa (2 lần)
@@ -2981,11 +3049,11 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
         try { const raw = await fetchMessages({ shopId: sc.shopId, conversationId: sc.conversationId, platform: conv.platform || card.platform }, 10); ok = raw.map(normMsg).some((m) => m.from === 2 && /item|goods|product/.test(m.type || '') && String(parseContent(m.raw.messageContent).itemId || '') === String(p.productId) && m.ts >= t0 - 60000); } catch (e) { }
         if (ok) break;
       }
-      if (ok) { it.sent = true; logLine('Đã gửi thẻ SP cho ' + nick + ': ' + String(p.productName).slice(0, 50), 'ok'); }
+      if (ok) { it.sent = true; it.unsure = false; logLine('Đã gửi thẻ SP cho ' + nick + ': ' + String(p.productName).slice(0, 50), 'ok'); }
       else { it.sent = true; it.unsure = true; S.err = 'Đã bấm gửi thẻ nhưng chưa thấy thẻ trên Duoke – nhìn khung chat, nếu chưa có thì bấm "Gửi lại"'; logLine('Gửi thẻ SP: chưa xác nhận được trên Duoke – ' + nick, 'warn'); }
       addLog({ loai: 'GỬI THẺ SP', platform: card.platform, shop: (S.ctx && S.ctx.shopName) || '', buyer: nick, group: card.group, khachHoi: (S.ctx && S.ctx.lastCustomerText) || '', nhanVienGui: '[Thẻ SP] ' + p.productName, ghiChu: '#' + p.productId + ' · ' + it.why + (ok ? '' : ' · CHƯA XÁC NHẬN') });
       return ok;
-    } catch (e) { S.err = 'Gửi thẻ lỗi: ' + e.message; logLine('Gửi thẻ lỗi: ' + e.message, 'err'); return false; }
+    } catch (e) { const a = S.cardsSent[convId] || []; if (a.indexOf(rec) >= 0) a.splice(a.indexOf(rec), 1); S.err = 'Gửi thẻ lỗi: ' + e.message; logLine('Gửi thẻ lỗi: ' + e.message, 'err'); return false; } // (D9) gửi lỗi → bỏ mục đã ghi để không che cảnh báo "người khác vừa trả lời"
     finally { card.sending = -1; render(); }
   }
   const money = (v) => { const n = Math.round(Number(v)); return n > 0 ? n.toLocaleString('vi-VN') + 'đ' : ''; };
@@ -3004,7 +3072,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
           const p = x.p; const mn = Number(p.productMinPrice), mx = Number(p.productMaxPrice);
           const price = mn && mx && mx > mn ? 'từ ' + money(mn) : money(mn || mx);
           const best = i === 0 && card.sure;
-          const btn = x.sent ? (x.unsure ? `<button class="gb o" data-act="cardsend" data-val="${i}">Gửi lại</button>` : `<button class="gb done" disabled>✓ Đã gửi</button>`) : card.sending === i ? `<button class="gb" disabled>Đang gửi…</button>` : `<button class="gb${best ? '' : ' o'}" data-act="cardsend" data-val="${i}" ${card.sending >= 0 ? 'disabled' : ''}>Gửi thẻ${i === 0 ? '<small>Alt+4</small>' : ''}</button>`;
+          const btn = x.sent ? (x.unsure ? `<button class="gb o" data-act="cardsend" data-val="${i}">Gửi lại</button>` : `<button class="gb done" disabled>✓ Đã gửi</button>`) : card.sending === i ? `<button class="gb" disabled>Đang gửi…</button>` : `<button class="gb${best ? '' : ' o'}" data-act="cardsend" data-val="${i}" ${card.sending >= 0 ? 'disabled' : ''}>Gửi thẻ${i === 0 ? '<small>Alt+5</small>' : ''}</button>`;
           return `<div class="ci${best ? ' best' : ''}${x.sent && !x.unsure ? ' sent' : ''}">${p.productImage ? `<img src="${esc_(p.productImage)}" alt="">` : '<span class="ni">📦</span>'}<div class="tx"><b title="${esc_(p.productName)}">${esc_(p.productName)}</b><s>${esc_(String(p.productSku || '').slice(0, 40))}${p.productSku && price ? ' · ' : ''}</s><span class="pr">${esc_(price)}</span><br><span class="why${/^✓/.test(x.why) ? '' : ' g'}">${esc_(x.why)}</span></div>${btn}</div>`;
         }).join('')
         + (card.err ? `<div class="ce e">${esc_(card.err)}</div>` : (!card.loading && !L.length ? '<div class="ce">Bot chưa tìm ra sản phẩm – gõ tên hoặc mã SP vào ô dưới</div>' : ''))
@@ -3084,7 +3152,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     const verb = /(dat|mua|ghe|nhan|lay|chot|order|xem|inbox|ib)/.test(c);
     if (verb) {
       if (/ tuần sau /.test(c0)) return { kase: 'hen_ro', label: 'khách hẹn tuần sau', due: at(lastCust.ts, 7, 9), max: 2, win: 9 * DAY };
-      if (/ cuối tuần /.test(c0)) { const d = new Date(lastCust.ts); const add = (6 - d.getDay() + 7) % 7 || 7; return { kase: 'hen_ro', label: 'khách hẹn cuối tuần', due: at(lastCust.ts, add, 9), max: 2, win: 8 * DAY }; }
+      if (/ cuối tuần /.test(c0)) { const g = new Date(lastCust.ts).getDay(); const add = g === 6 ? 1 : g === 0 ? 6 : 6 - g; /* (D10) thứ Bảy → Chủ nhật; Chủ nhật → thứ Bảy tuần sau; còn lại → thứ Bảy này */ return { kase: 'hen_ro', label: 'khách hẹn cuối tuần', due: at(lastCust.ts, add, 9), max: 2, win: 8 * DAY }; }
       if (/ chiều mai /.test(c0)) return { kase: 'hen_ro', label: 'khách hẹn chiều mai', due: at(lastCust.ts, 1, 15), max: 2 };
       if (/ tối mai /.test(c0)) return { kase: 'hen_ro', label: 'khách hẹn tối mai', due: at(lastCust.ts, 1, 19, 30), max: 2 };
       if (/ (ngày mai|sáng mai|mai) /.test(c0)) return { kase: 'hen_ro', label: 'khách hẹn ngày mai', due: at(lastCust.ts, 1, 9), max: 2 };
@@ -3176,6 +3244,13 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     } catch (err) { S.fuStatus = 'lỗi quét: ' + err.message; logLine('Quét chăm sóc lại lỗi: ' + err.message, 'err'); }
     finally { S.fuScanning = false; render(); }
   }
+  // (D8) đọc ngày giờ từ Sheet (giờ máy): "2026-12-17 9:00[:00]" hoặc "17/12/2026 9:00[:00] [SA/CH]" → ms; không đọc được → NaN
+  function sheetTime(s) {
+    s = String(s || '').trim(); let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*(AM|PM|SA|CH)?/i), y, mo, d;
+    if (m) { y = m[1]; mo = m[2]; d = m[3]; } else if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*(AM|PM|SA|CH)?/i))) { y = m[3]; mo = m[2]; d = m[1]; } else return NaN;
+    let h = +(m[4] || 0); const ap = String(m[7] || '').toUpperCase(); if ((ap === 'PM' || ap === 'CH') && h < 12) h += 12; else if ((ap === 'AM' || ap === 'SA') && h === 12) h = 0;
+    return new Date(+y, +mo - 1, +d, h, +(m[5] || 0), +(m[6] || 0)).getTime();
+  }
   // máy thường: đọc danh sách từ Sheet (tab CHĂM SÓC LẠI đã xuất bản)
   let fuGid = null;
   async function fuLoadShared() {
@@ -3184,7 +3259,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       const base = cfg.sheetPub.replace(/\/(pubhtml|pub).*$/, '');
       if (!fuGid) { const html = await (await fetch(base + '/pubhtml')).text(); const m = [...html.matchAll(/\{name: "([^"]+)", pageUrl: "[^"]*?gid=(\d+)/g)].find((x) => norm(x[1]) === norm('CHĂM SÓC LẠI')); if (!m) { S.fuStatus = 'chưa có danh sách (chưa có máy quét)'; render(); return; } fuGid = m[2]; }
       const rows = rowsToObjects(parseCSV(await (await fetch(base + '/pub?output=csv&gid=' + fuGid + '&t=' + Date.now())).text()));
-      S.fuItems = rows.map((o) => ({ conv: col(o, 'mã hội thoại'), shopId: col(o, 'shopid'), platform: col(o, 'sàn'), nick: col(o, 'khách'), shop: col(o, 'shop'), buyerId: col(o, 'buyerid'), label: col(o, 'tình huống'), due: new Date(String(col(o, 'đến hạn')).replace(' ', 'T')).getTime(), n: Number(col(o, 'lần nhắc')) || 1, max: Number(col(o, 'tối đa')) || 1, lastShopTs: new Date(String(col(o, 'tin shop cuối')).replace(' ', 'T')).getTime(), khach: col(o, 'khách nói cuối') })).filter((x) => x.conv && !isNaN(x.due));
+      S.fuItems = rows.map((o) => ({ conv: col(o, 'mã hội thoại'), shopId: col(o, 'shopid'), platform: col(o, 'sàn'), nick: col(o, 'khách'), shop: col(o, 'shop'), buyerId: col(o, 'buyerid'), label: col(o, 'tình huống'), due: sheetTime(col(o, 'đến hạn')), n: Number(col(o, 'lần nhắc')) || 1, max: Number(col(o, 'tối đa')) || 1, lastShopTs: sheetTime(col(o, 'tin shop cuối')), khach: col(o, 'khách nói cuối') })).filter((x) => x.conv && !isNaN(x.due));
       S.fuStatus = 'tải lúc ' + nowStr().slice(0, 5);
     } catch (e) { S.fuStatus = 'không tải được danh sách: ' + e.message; }
     render();
@@ -3475,14 +3550,24 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   S.newVer = '';
   // (1.3.3) tải mã bản mới từ Sheet, lưu vào máy để lần tải trang sau chạy luôn bản mới
   const CODE_KEY = 'tdg_code_' + EDITION;
+  // (D2) bản tải sẵn từng chạy hỏng trên máy này (đầu file ghi lại) → không cất mã, không bật khung che ô chat
+  const BAD_KEY = 'tdg_code_bad_' + EDITION;
+  const isBadVer = (v) => { try { return !!v && localStorage.getItem(BAD_KEY) === v; } catch (e) { return false; } };
+  // (D3) cất mã bản mới; đầy bộ nhớ → xoá đệm kho tri thức rồi thử lại; vẫn lỗi → báo
+  function saveCode(ver, code) {
+    const v = JSON.stringify({ ver, code, at: Date.now() });
+    try { localStorage.setItem(CODE_KEY, v); return true; } catch (e) { }
+    try { localStorage.removeItem(KB_KEY); localStorage.setItem(CODE_KEY, v); return true; } catch (e) { logLine('Không cất được mã bản ' + ver + ' (bộ nhớ trình duyệt đầy): ' + e.message, 'err'); return false; }
+  }
   async function prefetchCode() {
-    if (!S.newVer) return false;
+    if (!S.newVer || isBadVer(S.newVer)) return false;
     try { const c = JSON.parse(localStorage.getItem(CODE_KEY) || 'null'); if (c && c.ver === S.newVer && c.code) return true; } catch (e) { }
-    const r = await fetch(UPDATE_URL + '?action=script&ed=' + EDITION + '&t=' + Date.now(), { cache: 'no-store' });
-    const code = await r.text();
+    let code = '', src = 'GitHub';
+    try { const g = await ghLatest(); if (g.ver === S.newVer) code = g.code; } catch (e) { } // (D1) GitHub trước, lỗi/khác bản thì Sheet
+    if (!code) { src = 'Sheet'; const r = await fetch(UPDATE_URL + '?action=script&ed=' + EDITION + '&t=' + Date.now(), { cache: 'no-store' }); code = await r.text(); }
     if (!code || code.length < 50000 || !code.includes("const VERSION = '" + S.newVer + "'")) throw new Error('mã tải về không đúng bản ' + S.newVer);
-    localStorage.setItem(CODE_KEY, JSON.stringify({ ver: S.newVer, code, at: Date.now() }));
-    logLine('Đã tải sẵn bản ' + S.newVer + ' – tải lại trang là chạy bản mới', 'ok'); return true;
+    if (!saveCode(S.newVer, code)) throw new Error('bộ nhớ trình duyệt đầy, không cất được mã');
+    logLine('Đã tải sẵn bản ' + S.newVer + ' từ ' + src + ' – tải lại trang là chạy bản mới', 'ok'); return true;
   }
   // (1.3.8) NGUỒN CHÍNH LÀ GITHUB (kho tdg-script, thư mục chatbot). GitHub lỗi/chậm → hỏi Sheet như cũ (phương án B).
   const GH_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/' + (IS_CHAT ? 'tdg-duoke-chat' : 'tdg-duoke') + '.user.js';
@@ -3499,6 +3584,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     } finally { clearTimeout(to); }
   }
   async function checkUpdate() {
+    if (DEAD_REF.dead) return; // (D11) bot đã tắt
     let ver = '', src = '';
     try {
       const g = await ghLatest(); src = 'GitHub'; S.ghVer = g.ver;
@@ -3506,7 +3592,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       if (verNum(g.ver) > verNum(VERSION)) {
         ver = g.ver;
         let have = false; try { const c = JSON.parse(localStorage.getItem(CODE_KEY) || 'null'); have = !!(c && c.ver === g.ver && c.code); } catch (e) { }
-        if (!have) { try { localStorage.setItem(CODE_KEY, JSON.stringify({ ver: g.ver, code: g.code, at: Date.now() })); logLine('Đã tải sẵn bản ' + g.ver + ' từ GitHub – tải lại trang là chạy bản mới', 'ok'); } catch (e) { } }
+        if (!have && !isBadVer(g.ver) && saveCode(g.ver, g.code)) logLine('Đã tải sẵn bản ' + g.ver + ' từ GitHub – tải lại trang là chạy bản mới', 'ok'); // (D2) bản hỏng thì không cất · (D3) đầy bộ nhớ thì xoá đệm kho rồi thử lại
       }
     } catch (e) {
       if (!S.ghErr) logLine('Không kiểm được bản mới trên GitHub (' + e.message + ') → dùng Sheet dự phòng', 'warn');
@@ -3538,6 +3624,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     let st = {}; try { st = JSON.parse(localStorage.getItem(MAY_KEY) || '{}') || {}; } catch (e) { st = {}; }
     const who = userLabel() || '';
     if (st.ver === VERSION && st.who === who && Date.now() - (st.at || 0) < 6 * 3600000) return;
+    try { const lk = Number(localStorage.getItem(MAY_KEY + '_lock')) || 0; if (Date.now() - lk < 120000) return; localStorage.setItem(MAY_KEY + '_lock', String(Date.now())); } catch (e) { } // (D7) 2 tab cùng lúc → chỉ 1 tab ghi, tránh dòng trùng
     const id = mayId(), now = fmtTime(Date.now());
     const val = [VERSION, EDITION, now, who || '(chưa đặt tên)', window.__TDG_HOT ? 'mã tải sẵn' : 'Tampermonkey'].join(' | ');
     let has = !!(st.added && Date.now() - st.added < 3 * 3600000); // vừa thêm dòng → Sheet xuất bản chưa kịp hiện
@@ -3559,7 +3646,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   function renderMay() {
     if (IS_CHAT || !els || !els.may) return;
     const latest = mayLatest(), now = Date.now(), me = mayId();
-    const list = (S.mays || []).map((m) => { const t = new Date(String(m.at).replace(' ', 'T')).getTime() || 0; return { ...m, t, cu: verNum(m.ver) < verNum(latest), lau: !t || now - t > 2 * DAY }; })
+    const list = (S.mays || []).map((m) => { const t = sheetTime(m.at) || 0; return { ...m, t, cu: verNum(m.ver) < verNum(latest), lau: !t || now - t > 2 * DAY }; })
       .filter((m) => m.t && now - m.t < 14 * DAY).sort((a, b) => (b.cu - a.cu) || (a.lau - b.lau) || (b.t - a.t));
     const cu = list.filter((m) => m.cu && !m.lau);
     const nm = (m) => (m.who || m.id) + (m.ed === 'chat' ? ' (nhân sự)' : ' (máy Cao)');
@@ -3582,9 +3669,9 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   // (1.3) CÓ BẢN MỚI → khung nhấp nháy che kín ô soạn tin của Duoke, bấm vào là tải lại trang (bắt buộc cập nhật)
   function updOverlay() {
     let ov = document.getElementById('tdg-updov');
-    if (!S.newVer || DEAD_REF.dead) { if (ov) ov.remove(); return; }
+    if (!S.newVer || DEAD_REF.dead || isBadVer(S.newVer)) { if (ov) ov.remove(); return; } // (D2) bản đã chạy hỏng trên máy này → không che ô chat
     if (!document.getElementById('tdg-updov-css')) { const st = document.createElement('style'); st.id = 'tdg-updov-css'; st.textContent = '#tdg-updov{position:fixed;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#b91c1c;color:#fff;border-radius:10px;cursor:pointer;font:800 22px/1.25 -apple-system,Segoe UI,Roboto,Arial,sans-serif;text-align:center;box-shadow:0 0 0 4px #fecaca,0 10px 30px rgba(0,0,0,.25);animation:tdgUpd 1s ease-in-out infinite;user-select:none}#tdg-updov .t2{font-size:18px;background:#fff;color:#b91c1c;border-radius:8px;padding:6px 18px}@keyframes tdgUpd{50%{background:#f97316;box-shadow:0 0 0 8px #fed7aa,0 10px 30px rgba(0,0,0,.25)}}'; document.head.appendChild(st); }
-    if (!ov) { ov = document.createElement('div'); ov.id = 'tdg-updov'; ov.innerHTML = '<div class="t1"></div><div class="t2">BẤM VÀO ĐÂY ĐỂ CẬP NHẬT</div>'; ov.addEventListener('click', async (e) => { e.preventDefault(); e.stopPropagation(); if (ov.dataset.busy) return; ov.dataset.busy = '1'; const t2 = ov.querySelector('.t2'); t2.textContent = 'ĐANG TẢI BẢN MỚI…'; try { const ta0 = chatBox(); const t = ta0 && String(ta0.value || ''); if (t && t.trim()) localStorage.setItem(KEEP_KEY, JSON.stringify({ t, conv: activeId(), at: Date.now() })); } catch (x) { } try { await prefetchCode(); location.reload(); } catch (x) { t2.textContent = 'LỖI TẢI – BẤM LẠI ĐỂ THỬ'; delete ov.dataset.busy; logLine('Tải bản mới lỗi: ' + (x && x.message), 'err'); } }, true); /* (1.3.1) lưu chữ đang gõ dở */ document.body.appendChild(ov); }
+    if (!ov) { ov = document.createElement('div'); ov.id = 'tdg-updov'; ov.innerHTML = '<div class="t1"></div><div class="t2">BẤM VÀO ĐÂY ĐỂ CẬP NHẬT</div>'; ov.addEventListener('click', async (e) => { e.preventDefault(); e.stopPropagation(); if (ov.dataset.busy) return; ov.dataset.busy = '1'; const t2 = ov.querySelector('.t2'); t2.textContent = 'ĐANG TẢI BẢN MỚI…'; try { const ta0 = chatBox(); const t = ta0 && String(ta0.value || ''); if (t && t.trim()) localStorage.setItem(KEEP_KEY, JSON.stringify({ t, conv: activeId(), at: Date.now() })); } catch (x) { } try { await prefetchCode(); location.reload(); } catch (x) { t2.textContent = 'LỖI TẢI – ĐANG TẢI LẠI TRANG…'; logLine('Tải bản mới lỗi: ' + (x && x.message) + ' → tải lại trang để Tampermonkey cập nhật', 'err'); setTimeout(() => location.reload(), 3000); } }, true); /* (1.3.1) lưu chữ đang gõ dở */ document.body.appendChild(ov); }
     const t1 = 'CÓ BẢN MỚI ' + S.newVer; if (ov.firstChild.textContent !== t1) ov.firstChild.textContent = t1;
     const ta = chatBox(); let box = ta;
     if (ta) { const sb = sendButton(); let p = ta; for (let i = 0; i < 8 && p.parentElement; i++) { p = p.parentElement; if (sb && p.contains(sb)) { box = p; break; } } }
@@ -3606,7 +3693,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     }, 2000);
   })();
   setTimeout(checkUpdate, 20000);
-  setInterval(checkUpdate, (10 + Math.floor(Math.random() * 5)) * 60 * 1000); // (1.3) kiểm bản mới 10–15 phút/lần
+  const UPD_IV = setInterval(checkUpdate, (10 + Math.floor(Math.random() * 5)) * 60 * 1000); // (1.3) kiểm bản mới 10–15 phút/lần
 
   let rt = null, tick = null;
   function waitStats() {
@@ -3691,19 +3778,22 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     MW_TARGET = t; mwAt = Date.now();
     if (!same || !mwBox || !document.contains(mwBox)) mwPaint();
   }
+  let kbBusy = false, kbErrAt = 0; // (D6) không tải kho song song; tải lỗi → vòng lặp chờ 2 phút mới thử lại
   async function reloadKB(force) {
+    if (kbBusy) return; kbBusy = true;
     S.kbStatus = 'đang tải…'; render();
-    try { await loadKB(force); applyLocalFixes(); logLine('Kho tri thức: ' + kbSummary(), 'ok'); if (!KB.groups.length) logLine('Sheet chưa có dữ liệu nhóm sản phẩm – kiểm tra lại link xuất bản', 'err'); }
-    catch (e) { S.kbStatus = 'lỗi: ' + e.message; logLine('Không tải được kho tri thức: ' + e.message, 'err'); }
+    try { await loadKB(force); applyLocalFixes(); kbErrAt = 0; logLine('Kho tri thức: ' + kbSummary(), 'ok'); if (!KB.groups.length) logLine('Sheet chưa có dữ liệu nhóm sản phẩm – kiểm tra lại link xuất bản', 'err'); }
+    catch (e) { kbErrAt = Date.now(); S.kbStatus = 'lỗi: ' + e.message; logLine('Không tải được kho tri thức: ' + e.message, 'err'); }
+    finally { kbBusy = false; }
     render();
   }
 
   // ===================== KHỞI ĐỘNG =====================
   let DEAD = false;
-  async function loop() { while (!DEAD) { await sleep(cfg.pollSec * 1000 * (0.6 + Math.random() * 0.8)); if (DEAD) break; try { await checkActive(false); } catch (e) { } if (Date.now() - KB.loadedAt > cfg.kbRefreshMin * 60000) reloadKB(false); } }
+  async function loop() { while (!DEAD) { await sleep(cfg.pollSec * 1000 * (0.6 + Math.random() * 0.8)); if (DEAD) break; try { await checkActive(false); } catch (e) { } if (!kbBusy && Date.now() - kbErrAt > 120000 && Date.now() - KB.loadedAt > cfg.kbRefreshMin * 60000) reloadKB(false); } }
   async function waitLoop() { await sleep(2500); while (!DEAD) { await refreshWaiting(); await sleep(rnd(45000, 75000)); } }
   setInterval(() => { if (!DEAD && panel) render(); }, 30000); // cập nhật số phút chờ
-  window.__killTDG = () => { DEAD = true; DEAD_REF.dead = true; try { panel && panel.remove(); document.getElementById('tdg-style')?.remove(); window.removeEventListener('keydown', onKey, true); } catch (e) { } window.__TDG_LOADED = false; };
+  window.__killTDG = () => { DEAD = true; DEAD_REF.dead = true; try { clearInterval(UPD_IV); if (mwObs) mwObs.disconnect(); panel && panel.remove(); document.getElementById('tdg-style')?.remove(); window.removeEventListener('keydown', onKey, true); } catch (e) { } window.__TDG_LOADED = false; };
   // trạng thái cho TDG-học việc biết để nhường (không tranh gọi Duoke khi bot đang bận / có khách chờ)
   const status = () => ({ busy: !!(S.busy || S.bgBusy), waiting: waitOthers().length, oldestMin: waitStats().oldest, version: VERSION });
   window.TDG = { prefetchCode, spareIssue, rec108, fitAnswer, updOverlay, draftFor, sensHits, sensGuard, measureBlock, liveSizeBlock, mwPaint, finishPend, revInfo, lastRev, returnAnswer, msTs, sizeBlock, menhBlock, wristCm, khoName, realMsgs: (r) => realMsgs(r), fuHasOrder, shipAnswer, enrichTracking, nuCountBlock, shipStage, isPromo, isWholesale, fixNatural, fixNightShip, fuDue, boiCanhOf, noWristForIncense, vanChuyenText, checkUpdate, autoPlan, autoTick, autoSend, activePending, inWindow, topicBlock, pickApproved, approvedText, myAccount, fixReview, reviewState, userLabel, fixWords, markWaitingRows, EDITION, S, KB, cfg, VERSION, status, suggest, resuggest, buildContext, buildPrompt, loadKB: reloadKB, exportLog, checkSafety, splitLines, sendOpt, pickOpt, refreshWaiting, nextWaiting, prevConv, openConv, escalate, render, resolveActive, domChat, storeChat, openFb, submitFb, bgTick, saveKnowledge, fuScan, fuLoadShared, fuOpen, classifyFollow, fixMinh, styleIssues, sendCard, prepCards, searchCards, makeCard, toggleCard, regroupPlan, applyRegroup, mapGroup, productNewGroup, groupFromText, brandOf, waitInfo, realMsgs, finishText };
