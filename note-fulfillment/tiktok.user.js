@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Note fulfillment tiktok
 // @namespace    sonmochuong.ntt
-// @version      1.0
+// @version      1.0.1
 // @description  PC in đơn — TikTok Shop: banner cảnh báo giữa-trên màn hình (hoả tốc, Note khách, Note shop, SL nhiều, giá trị cao) + tô màu và dải Note trên bảng đơn + đèn trạng thái + số đơn trên tên tab. Không in, không có nút Báo lỗi.
 // @match        https://seller-vn.tiktok.com/*
 // @run-at       document-start
@@ -11,14 +11,17 @@
 // @grant        none
 // ==/UserScript==
 
-/* Lưu ý cài đặt: mỗi bản có TÊN RIÊNG ("Note fulfillment tiktok 1.3", "1.4"...), Tampermonkey coi là
-   script khác nhau -> cài bản mới xong phải TẮT/XOÁ bản cũ. Quên tắt thì bản khởi động
-   sau sẽ tự tắt và hiện dòng đỏ nhắc. */
+/* Lưu ý cài đặt: tên script cố định "Note fulfillment tiktok", Tampermonkey tự cập nhật qua GitHub.
+   Nếu máy còn sót bản cũ tên khác thì bản khởi động sau sẽ tự tắt và hiện dòng đỏ nhắc.
+   1.0.1 (17/12/2026): lệch số đếm với sàn thì giữ đúng các dòng của lần đọc TRƯỚC (bản 1.0 lỡ
+   giữ dòng của chính lần đọc vừa bỏ, và giữ cả khi lần đọc lại đã khớp); vòng đọc bị "gỡ kẹt"
+   không còn ghi đè vòng mới, lệnh của vòng cũ không bị nhầm là "trang vừa tải" (từng xoá sạch banner); mở đơn từ "Xem ngay" đợi trang dựng xong mới chạy; nút 📋 copy
+   đủ nhật ký (kể cả dòng chưa kịp lưu). */
 
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0';
+  const PHIEN_BAN = '1.0.1';
   const TEN_SCRIPT = 'Note fulfillment tiktok';
 
   if (window.__NOTE_FULFILLMENT_TIKTOK) {
@@ -152,7 +155,15 @@
   let nghiToi = 0;          // đang tạm dừng đọc tới lúc nào
   let lyDoNghi = '';
   let loiLienTiep = 0;
-  const tuGui = new Set();  // nội dung các lệnh do CHÍNH script gửi (để không nhầm với lệnh của trang)
+  // Nội dung các lệnh do CHÍNH script gửi (để không nhầm với lệnh của trang).
+  // 1.0.1: đếm số lệnh đang bay theo nội dung (2 lệnh giống hệt nhau cùng bay thì lệnh xong trước
+  // không được xoá dấu của lệnh xong sau — bản 1.0 dùng Set nên lệnh sau bị coi là lệnh của trang).
+  const tuGui = {
+    m: new Map(),
+    add(k) { this.m.set(k, (this.m.get(k) || 0) + 1); },
+    delete(k) { const n = (this.m.get(k) || 0) - 1; if (n > 0) this.m.set(k, n); else this.m.delete(k); },
+    has(k) { return this.m.has(k); }
+  };
 
   function tamDung(lyDo) {
     nghiToi = Date.now() + NGHI_KHI_BI_CHAN;
@@ -320,6 +331,7 @@
   let du = null;
   let duCu = null;               // dữ liệu lần trước (lưu trong trình duyệt) — chỉ dùng khi đọc lỗi
   let dangDoc = false, canDocLai = false, lanDocCuoi = 0, mocDoc = 0, henDocId = null;
+  let luotDoc = 0;               // 1.0.1: số thứ tự vòng đọc — vòng cũ bị "gỡ kẹt" không được ghi đè vòng mới
   let dangChay = false;          // đang chạy quy trình in (chỉ bản In đơn dùng)
   let trangThai = null;          // { muc:'canh'|'hong', chu } — tự kiểm tra
   let loiCuoi = null;            // { chu, matDN, ts }
@@ -350,6 +362,7 @@
   let coKhoDu = false;     // đã có 1 lần đọc đầy đủ trong phiên trang này chưa
 
   // Dựng dữ liệu hiển thị từ danh sách đơn "Cần gửi" (dù lấy từ lệnh riêng hay từ trang).
+  // giuDongCu: mảng các dòng banner của lần đọc TRƯỚC cần giữ lại (1.0.1), hoặc false.
   function xuLyKetQua(ds, giuDongCu) {
     khoTho = new Map();
     coKhoDu = true;
@@ -359,9 +372,9 @@
     const da = don.filter((o) => !o.chuaXL && o.daXL);
     let canhBao = chua.map(xetCanhBao).filter(coCanhBao);
     // Lần đọc chưa trọn vẹn: GIỮ các dòng cũ của đơn lần này không thấy (không xoá bừa)
-    if (giuDongCu && du && du.canhBao) {
+    if (Array.isArray(giuDongCu) && giuDongCu.length) {
       const thay = new Set(don.map((o) => o.id));
-      du.canhBao.forEach((o) => { if (!thay.has(o.id)) canhBao.push(o); });
+      giuDongCu.forEach((o) => { if (o && !thay.has(o.id)) canhBao.push(o); });
     }
     canhBao.sort((a, b) => (b.ht ? 1 : 0) - (a.ht ? 1 : 0));
     const treBG = da.filter((o) => quaHanBG(o.luc))
@@ -399,11 +412,15 @@
     dangDoc = true;
     canDocLai = false;
     mocDoc = Date.now();
+    const luot = ++luotDoc;
     ve();
     const t0 = Date.now();
     try {
       kiemTraShop();
+      // 1.0.1: chụp các dòng đang hiện TRƯỚC khi đọc, để lần đọc lệch số còn giữ được dòng cũ
+      const dongTruoc = du && Array.isArray(du.canhBao) ? du.canhBao.slice() : [];
       let [kq, dem] = await Promise.all([docCanGui(), demCuaSan()]);
+      if (luot !== luotDoc) { log('Vòng đọc cũ (đã bị gỡ kẹt) xong muộn — bỏ kết quả'); return; }
       let r = xuLyKetQua(kq.ds, false);
       // TỰ KIỂM TRA: số đơn đọc được phải khớp số đếm của sàn. Thiếu -> đợi 4 giây đọc lại
       // 1 lần (phòng đơn đang chuyển trạng thái); vẫn thiếu -> báo cam, giữ dòng cũ.
@@ -412,8 +429,12 @@
         log('Lệch số đếm: đọc ' + r.chua.length + '/' + r.da.length + ', sàn báo ' + dem.cho + '/' + dem.lay + ' — đọc lại');
         await sleep(4000);
         [kq, dem] = await Promise.all([docCanGui(), demCuaSan()]);
-        r = xuLyKetQua(kq.ds, true);
-        if (dem.cho !== null && r.chua.length < dem.cho) thieu = { san: dem.cho, doc: r.chua.length };
+        if (luot !== luotDoc) { log('Vòng đọc cũ (đã bị gỡ kẹt) xong muộn — bỏ kết quả'); return; }
+        r = xuLyKetQua(kq.ds, false);
+        if (dem.cho !== null && r.chua.length < dem.cho) {
+          thieu = { san: dem.cho, doc: r.chua.length };
+          r = xuLyKetQua(kq.ds, dongTruoc);   // vẫn thiếu -> giữ dòng cũ của đơn lần này không thấy
+        }
       }
       trangThai = thieu
         ? { muc: 'canh', chu: '⚠ Sàn báo ' + thieu.san + ' đơn chờ vận chuyển, script mới đọc được ' + thieu.doc + ' — kiểm tra tay' }
@@ -424,6 +445,7 @@
       log('Đọc xong (' + lyDo + ') sau ' + (Date.now() - t0) + 'ms — chờ vận chuyển ' + du.tongCho +
           ' (⚡' + du.soHT + '), chờ lấy hàng ' + du.cho.n + ', banner ' + du.canhBao.length + ' đơn');
     } catch (e) {
+      if (luot !== luotDoc) return;   // vòng cũ đã bị gỡ kẹt: không ghi trạng thái
       loiLienTiep++;
       loiCuoi = { chu: e.message, matDN: !!e.matDN, ts: Date.now() };
       log('Đọc lỗi (lần ' + loiLienTiep + '): ' + e.message);
@@ -441,10 +463,12 @@
                       chu: '⚠ Chưa đọc được đơn mới — đang hiện tạm dữ liệu lúc ' + hhmm(duCu._ts) };
       }
     } finally {
-      dangDoc = false;
-      lanDocCuoi = Date.now();
-      ve();
-      if (canDocLai) { canDocLai = false; henDoc(500); }
+      if (luot === luotDoc) {
+        dangDoc = false;
+        lanDocCuoi = Date.now();
+        ve();
+        if (canDocLai) { canDocLai = false; henDoc(500); }
+      }
     }
   }
 
@@ -954,6 +978,7 @@
     throw new Error('quá ' + Math.round(ms / 1000) + ' giây chưa thấy ' + ten);
   }
   function xnBao(chu, mau) {
+    if (!document.body) return;   // 1.0.1: chạy từ document-start, trang chưa có body thì bỏ qua
     let t = document.getElementById(XN.P + '-xn-tb');
     if (!t) {
       t = document.createElement('div'); t.id = XN.P + '-xn-tb';
@@ -1189,6 +1214,7 @@
     } catch (e) { /* TikTok chặn kết nối ra ngoài -> bỏ qua */ }
   }
   function tcNut() {
+    if (!document.body) return;
     const cu = tcCu();
     let b = document.getElementById(TAT.P + '-cn');
     if (!cu) { if (b) b.remove(); return; }
@@ -1292,7 +1318,8 @@
   }
   (function cho2(n) {
     let j = null; try { j = JSON.parse(localStorage.getItem(XN2.KEY) || 'null'); } catch (e) {}
-    if (j && j.ma && Date.now() - j.t < 90000) { setTimeout(function () { xn2Chay(j.ma); }, 1500); return; }
+    // 1.0.1: script chạy từ document-start -> đợi có document.body rồi mới tìm đơn (xnBao cần body)
+    if (j && j.ma && Date.now() - j.t < 90000 && document.body) { setTimeout(function () { xn2Chay(j.ma); }, 1500); return; }
     if (n > 0) setTimeout(function () { cho2(n - 1); }, 1000);
   })(20);
 
@@ -1307,7 +1334,8 @@
       b.style.cssText = 'all:unset;cursor:pointer;font-size:11px;line-height:1;padding:0 2px';
       b.onclick = function (ev) {
         ev.preventDefault(); ev.stopPropagation();
-        let a = []; try { a = JSON.parse(localStorage.getItem('ntt_LOG_V1') || '[]'); } catch (e) {}
+        try { clearTimeout(henLuuLog); luuLog(); } catch (e) {}   // 1.0.1: ghi nốt các dòng nhật ký đang chờ
+        let a = []; try { a = JSON.parse(localStorage.getItem(KEY.log) || '[]'); } catch (e) {}
         const chu = '[' + document.title + '] ' + location.href.split('?')[0] + ' · bản ' + PHIEN_BAN + '\n' + a.slice(-300).join('\n');
         const xong = function () { b.textContent = '✔'; setTimeout(function () { b.textContent = '📋'; }, 1500); };
         try { navigator.clipboard.writeText(chu).then(xong, function () { chepTay(chu, xong); }); } catch (e) { chepTay(chu, xong); }

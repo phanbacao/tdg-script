@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cao - In don tiktok
 // @namespace    sonmochuong.ctt
-// @version      1.0
+// @version      1.0.1
 // @description  Máy Cao — TikTok Shop: bảng in đơn một chạm (⚡ Hoả tốc in riêng, GHN, ĐVVC khác, J&T; đơn thường xếp tổng giá cao trước), tự bật hộp in, banner cảnh báo (hoả tốc, Note khách, Note shop, SL nhiều, giá trị cao), tô màu + dải Note trên bảng đơn, đèn trạng thái, số đơn trên tên tab, nút Báo lỗi
 // @match        https://seller-vn.tiktok.com/*
 // @run-at       document-start
@@ -18,7 +18,10 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0';
+  // Bản 1.0.1: tính hạn theo giờ Việt Nam dù máy đặt múi giờ khác; đổi Shop thì không hiện nhầm
+  // dữ liệu Shop cũ; lần đọc lệch số đếm giữ đúng các dòng cảnh báo CŨ (trước vòng đọc);
+  // dọn file nhãn PDF cũ trong bộ nhớ sau mỗi lần in.
+  const PHIEN_BAN = '1.0.1';
   const TEN_SCRIPT = 'Cao - In don tiktok';
 
   if (window.__CAO_IN_DON_TIKTOK) {
@@ -113,20 +116,22 @@
     } catch (e) {}
   };
 
-  /* ---------- Hạn xử lý ---------- */
-  const laChuNhat = (d) => d.getDay() === 0;
-  function ngayLamViec(y, thang, ngay) {
-    const d = new Date(y, thang, ngay);
-    while (laChuNhat(d)) d.setDate(d.getDate() + 1);
-    return d;
-  }
-  function datGio(d, gio) {
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(gio), Math.round((gio % 1) * 60), 0);
+  /* ---------- Hạn xử lý ----------
+     Bản 1.0.1: tính theo GIỜ VIỆT NAM (UTC+7, không đổi giờ mùa hè). Trước đây dùng giờ của máy
+     -> máy nào lỡ đặt sai múi giờ thì báo quá hạn sai giờ. Chủ nhật không tính. */
+  const LECH_VN = 7 * 3600000;
+  function mocVN(y, thang, ngay, gio) {
+    return new Date(Date.UTC(y, thang, ngay, Math.floor(gio), Math.round((gio % 1) * 60), 0) - LECH_VN);
   }
   function tinhHan(luc, gioTrongNgay, gioHomSau) {
-    if (!luc) return null;
-    if (luc.getHours() < 18 && !laChuNhat(luc)) return datGio(luc, gioTrongNgay);
-    return datGio(ngayLamViec(luc.getFullYear(), luc.getMonth(), luc.getDate() + 1), gioHomSau);
+    if (!luc || isNaN(luc.getTime())) return null;
+    const vn = new Date(luc.getTime() + LECH_VN);   // đọc bằng getUTC* = giờ Việt Nam
+    if (vn.getUTCHours() < 18 && vn.getUTCDay() !== 0) {
+      return mocVN(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), gioTrongNgay);
+    }
+    const d = new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate() + 1));
+    while (d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1);
+    return mocVN(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), gioHomSau);
   }
   const quaHanXL = (luc) => { const h = tinhHan(luc, HAN_XL_TRONG_NGAY, HAN_XL_HOM_SAU); return !!h && Date.now() > h.getTime(); };
   const quaHanBG = (luc) => { const h = tinhHan(luc, HAN_BG_TRONG_NGAY, HAN_BG_HOM_SAU); return !!h && Date.now() > h.getTime(); };
@@ -341,7 +346,10 @@
       try { localStorage.setItem(KEY.shop, sid); } catch (e) {}
       if (cu) {
         log('Đổi Shop TikTok — xoá dữ liệu của Shop cũ');
-        du = null; trangThai = null;
+        // Bản 1.0.1: xoá cả dữ liệu dự phòng (duCu) và kho đơn trong phiên — trước đây duCu
+        // đã đọc từ trước nên lần đọc đầu lỗi vẫn hiện tạm Note/đơn của Shop CŨ.
+        du = null; duCu = null; trangThai = null;
+        khoTho = new Map(); coKhoDu = false;
         try { localStorage.removeItem(KEY.so); } catch (e) {}
       }
     }
@@ -402,7 +410,8 @@
   let coKhoDu = false;     // đã có 1 lần đọc đầy đủ trong phiên trang này chưa
 
   // Dựng dữ liệu hiển thị từ danh sách đơn "Cần gửi" (dù lấy từ lệnh riêng hay từ trang).
-  function xuLyKetQua(ds, giuDongCu) {
+  // giu: (tuỳ chọn) các dòng cảnh báo cũ cần GIỮ nếu lần này không thấy đơn đó.
+  function xuLyKetQua(ds, giu) {
     khoTho = new Map();
     coKhoDu = true;
     ds.forEach((m) => { if (m && m.main_order_id) khoTho.set(String(m.main_order_id), m); });
@@ -411,9 +420,10 @@
     const da = don.filter((o) => !o.chuaXL && o.daXL);
     let canhBao = chua.map(xetCanhBao).filter(coCanhBao);
     // Lần đọc chưa trọn vẹn: GIỮ các dòng cũ của đơn lần này không thấy (không xoá bừa)
-    if (giuDongCu && du && du.canhBao) {
+    if (Array.isArray(giu) && giu.length) {
       const thay = new Set(don.map((o) => o.id));
-      du.canhBao.forEach((o) => { if (!thay.has(o.id)) canhBao.push(o); });
+      const daCo = new Set(canhBao.map((o) => o.id));
+      giu.forEach((o) => { if (o && o.id && !thay.has(o.id) && !daCo.has(o.id)) { canhBao.push(o); daCo.add(o.id); } });
     }
     canhBao.sort((a, b) => (b.ht ? 1 : 0) - (a.ht ? 1 : 0));
     const treBG = da.filter((o) => quaHanBG(o.luc))
@@ -455,17 +465,24 @@
     const t0 = Date.now();
     try {
       kiemTraShop();
+      // Bản 1.0.1: nhớ các dòng cảnh báo TRƯỚC vòng đọc này. Trước đây lần đọc thứ nhất đã ghi
+      // đè "du" nên bước "giữ dòng cũ" bên dưới chỉ giữ được dòng của chính lần đọc thứ nhất.
+      const dongTruoc = (du && du.canhBao) ? du.canhBao.slice() : [];
       let [kq, dem] = await Promise.all([docCanGui(), demCuaSan()]);
-      let r = xuLyKetQua(kq.ds, false);
+      let r = xuLyKetQua(kq.ds, null);
       // TỰ KIỂM TRA: số đơn đọc được phải khớp số đếm của sàn. Thiếu -> đợi 4 giây đọc lại
       // 1 lần (phòng đơn đang chuyển trạng thái); vẫn thiếu -> báo cam, giữ dòng cũ.
       let thieu = null;
       if ((dem.cho !== null && r.chua.length < dem.cho) || (dem.lay !== null && r.da.length < dem.lay)) {
         log('Lệch số đếm: đọc ' + r.chua.length + '/' + r.da.length + ', sàn báo ' + dem.cho + '/' + dem.lay + ' — đọc lại');
+        const dongLan1 = du.canhBao.slice();
         await sleep(4000);
         [kq, dem] = await Promise.all([docCanGui(), demCuaSan()]);
-        r = xuLyKetQua(kq.ds, true);
-        if (dem.cho !== null && r.chua.length < dem.cho) thieu = { san: dem.cho, doc: r.chua.length };
+        r = xuLyKetQua(kq.ds, null);
+        if (dem.cho !== null && r.chua.length < dem.cho) {
+          thieu = { san: dem.cho, doc: r.chua.length };
+          r = xuLyKetQua(kq.ds, dongTruoc.concat(dongLan1));   // vẫn thiếu -> giữ dòng cũ
+        }
       }
       trangThai = thieu
         ? { muc: 'canh', chu: '⚠ Sàn báo ' + thieu.san + ' đơn chờ vận chuyển, script mới đọc được ' + thieu.doc + ' — kiểm tra tay' }
@@ -548,7 +565,7 @@
     if (tab === '101' && Object.keys(cl).length === 1 && Number(b.offset) === 0 &&
         typeof d.total_count === 'number' && ds.length >= d.total_count) {
       // Trang vừa tải ĐỦ mục "Cần gửi" -> dùng luôn làm lần đọc đầy đủ
-      xuLyKetQua(ds, false);
+      xuLyKetQua(ds, null);
       trangThai = null;
       lanDocCuoi = Date.now();
       log('Dùng luôn danh sách trang vừa tải (' + ds.length + ' đơn Cần gửi) — không gửi thêm lệnh');
@@ -566,7 +583,7 @@
                      ds.length >= d.total_count;
       if (laCho1) {
         const choCu = (du && du.cho) || (duCu && duCu.cho) || { n: 0, qh: 0, ds: [] };
-        xuLyKetQua(ds, false);
+        xuLyKetQua(ds, null);
         coKhoDu = false;
         khoTho = new Map();
         du.cho = choCu;
@@ -590,7 +607,7 @@
     });
     if (doi) {
       const giuTrangThai = trangThai;
-      xuLyKetQua([...khoTho.values()], false);
+      xuLyKetQua([...khoTho.values()], null);
       trangThai = giuTrangThai;
       ve();
     }
@@ -1473,11 +1490,16 @@
       if (blob.size < 800) throw new Error('file nhãn trống (' + blob.size + ' byte)');
       await doiCho(() => document.body, 10000, 'trang');
       const cu = document.getElementById('ctt-inpdf');
-      if (cu) cu.remove();
+      if (cu) {
+        // Bản 1.0.1: trả lại bộ nhớ của file nhãn lần in trước (trước đây giữ mãi tới khi đóng tab)
+        try { if (cu.dataset.blob) URL.revokeObjectURL(cu.dataset.blob); } catch (e) {}
+        cu.remove();
+      }
       const f = document.createElement('iframe');
       f.id = 'ctt-inpdf';
       f.style.cssText = 'position:fixed;right:0;bottom:0;width:10px;height:10px;opacity:0;border:0;pointer-events:none';
       f.src = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+      f.dataset.blob = f.src;
       document.body.appendChild(f);
       await new Promise((ok) => { f.onload = ok; setTimeout(ok, 8000); });
       await sleep(700);

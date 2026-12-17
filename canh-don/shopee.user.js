@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn Shopee 🟠
 // @namespace    sonmochuong
-// @version      1.1.3
+// @version      1.1.4
 // @description  1 bản cho cả 2 shop Shopee (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn + chưa in nhãn → nơi tổng → Lark. Tab Shopee đóng/treo thì chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -35,6 +35,21 @@
    CANH ĐƠN SHOPEE — 1 BẢN CHO CẢ 2 SHOP (Sơn Mộc Hương = SMH, Trầm Hương Hà Xá = THHX)
    Cài 1 lần vào Tampermonkey của mỗi profile, KHÔNG cần sửa gì: script tự biết profile đang đăng
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH 🟠" và "Canh đơn THHX" (tắt 2 bản cũ sau khi cài).
+
+   ---------------------------------------------------------------------------
+   MỚI Ở BẢN 1.1.4 (17/12/2026) — tổng kiểm tra, sửa lỗi
+   - Máy Main (máy Cao) đang chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn, Lazada, Facebook,
+     Gmail) cũng có menu Tampermonkey "Mở ghép máy mới (15 phút)", "Đặt mã dự phòng (máy Cao)", "Mở trang
+     nơi tổng", "Cấu hình máy này" (trước chỉ tab Shopee có). Máy phụ chạy ké vẫn không hiện menu.
+   - SỬA: hàng chờ tin Lark dùng chung giữa các tab / trang mượn — trang nào cũng đọc kho chung trước khi
+     ghi, không còn ghi đè làm mất tin trang khác vừa xếp.
+   - SỬA: nhân bản tab Shopee (hoặc mở đơn sang tab mới) không còn sinh 2 tab cùng canh (hỏi sàn gấp đôi,
+     báo trùng, nhắc size nhắn khách 2 lần). Tải lại trang vẫn giành lại khoá ngay.
+   - SỬA: GitHub có bản mới thì chỉ tab đang canh tự tải lại; tab phụ nhân sự đang làm việc không bị
+     chuyển trang.
+   - SỬA: trang đăng nhập Shopee không tự chuyển trang khi đang có người gõ (3 phút gần nhất).
+   - Trang mượn đã nối nơi tổng thì 6 giờ mới đăng ký lại 1 lần (trước mỗi lần tải trang mượn), đỡ gọi nơi tổng.
+   - Hẹn đẩy hàng chờ chỉ giữ 1 cái (trước chồng nhiều hẹn khi có tin lỗi đang hoãn).
 
    ---------------------------------------------------------------------------
    MỚI Ở BẢN 1.1 (17/12/2026)
@@ -523,7 +538,7 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' 🟠';   // bản 9.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '1.1.3'; // 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.1.4'; // 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#f60;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 9.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -697,6 +712,7 @@
   let lanChayCuoi = 0;
   let dangGui = false;
   let soTinTonDong = 0;
+  let henDayHangCho = 0;          // 1.1.4: hẹn đẩy hàng chờ (chỉ 1 cái)
   // Các mốc thời gian cho lớp tự kiểm (xem hàm giamSat)
   let lanTienTrien = Date.now();   // lần gần nhất vòng kiểm tra còn "nhúc nhích"
   let lanXongVong = Date.now();    // lần gần nhất một vòng kiểm tra chạy xong
@@ -766,10 +782,19 @@
   // SỬA Ở BẢN MỚI: hàng chờ cũng giữ 1 bản trong bộ nhớ trang. Trước đây nếu
   // bộ nhớ trình duyệt đầy (không ghi được) thì hàng chờ luôn rỗng -> KHÔNG
   // tin nào được gửi, kể cả tin báo đơn, mà không có dấu hiệu gì.
+  // SỬA Ở BẢN 1.1.4: hàng chờ nay nằm ở kho chung (tab Shopee, tab phụ, trang mượn cùng ghi). Trước đây
+  // trang nào đã ghi 1 lần thì cứ đọc bản cũ trong bộ nhớ trang của mình rồi ghi đè lên kho chung -> tin
+  // trang khác vừa xếp (vd tin báo đơn) có thể bị xoá mất. Nay luôn đọc kho chung trước; chỉ dùng bản trong
+  // bộ nhớ trang khi kho chung không ghi/đọc được (phương án B như cũ).
   function docHangCho() {
+    if (!khoDay) {
+      try {
+        const raw = KHO.getItem(KEY_HANG_CHO);
+        if (raw !== null) { const a = JSON.parse(raw); if (Array.isArray(a)) return a; }
+      } catch (e) {}
+    }
     if (hangChoBoNho) return JSON.parse(JSON.stringify(hangChoBoNho));
-    try { const a = JSON.parse(KHO.getItem(KEY_HANG_CHO) || '[]'); return Array.isArray(a) ? a : []; }
-    catch (e) { return []; }
+    return [];
   }
   function luuHangCho(a) {
     hangChoBoNho = JSON.parse(JSON.stringify(a.slice(-50)));
@@ -1046,9 +1071,12 @@
       }, 15000);
   }
   // 1.1.1: máy Main mở cửa ghép 15 phút -> máy mới chỉ cần đặt tên là tự vào nơi tổng, không cần mã.
+  // 1.1.4: trang mượn (chạy ké) có thể mở trước khi tab Shopee nối xong nơi tổng -> đọc lại mã máy đã cất
+  function hubDocLaiToken() { if (!HUB.token) { try { HUB.token = String(GM_getValue('hub_token', '') || ''); } catch (e) {} } return HUB.token; }
   function moGhepMayMoi(xong) {
     const bao = xong || function (t) { alert(t); };
     if (!coHub()) { bao('Máy này chưa cài link nơi tổng.'); return; }
+    hubDocLaiToken();
     if (!HUB.token) { bao('Máy này chưa nối nơi tổng nên chưa mở ghép được. Cần nối máy này trước (mã ghép hoặc máy Main khác mở ghép).'); return; }
     hubGoi({ loai: 'mo_ghep', token: HUB.token }, function (j) {
       if (j && j.ok) bao('Đã mở ghép tới ' + new Date(j.het).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '. Trên máy mới: cài script, đặt tên máy, bấm Lưu. Máy đó tự nối trong 1–2 phút.');
@@ -1058,6 +1086,7 @@
   // 1.1.2: máy Main đặt/đổi mã dự phòng cố định. Mã do Cao tự gõ, chỉ gửi lên nơi tổng (nơi tổng cất bản băm).
   function datMaDuPhong() {
     if (!coHub()) { alert('Máy này chưa cài link nơi tổng.'); return; }
+    hubDocLaiToken();
     if (!HUB.token) { alert('Máy này chưa nối nơi tổng nên chưa đặt mã được.'); return; }
     const ma = String(prompt('Mã dự phòng mới (6–12 chữ số). Máy mới gõ mã này vào ô "Mã ghép" là vào. Mã cũ sẽ hết dùng được.', '') || '').replace(/\D/g, '');
     if (!ma) return;
@@ -1067,8 +1096,16 @@
       else alert(j && j.loi === 'chi_may_cao' ? 'Chỉ máy Main (máy Cao) mới đặt được mã dự phòng.' : 'Chưa đặt được mã (' + (j ? j.loi : 'mạng') + '). Thử lại sau ít phút.');
     });
   }
+  // 1.1.4: chạy ké trên máy Main (máy Cao) cũng có menu nơi tổng (trước chỉ tab sàn có, Cao đang ở trang
+  // mượn thì không mở được "Mở ghép máy mới" / "Đặt mã dự phòng"). Máy phụ chạy ké vẫn không hiện menu.
+  function laMayMain() {
+    if (MAY.cao) return true;
+    try { const m = JSON.parse(GM_getValue('may_canh', '{}') || '{}') || {}; if (m.cao) { MAY = m; return true; } } catch (e) {}
+    return false;
+  }
   function hubMenu() {
-    if (KE || HUB.menu) return;
+    if (HUB.menu) return;
+    if (KE && !laMayMain()) return;
     HUB.menu = true;
     try {
       GM_registerMenuCommand('Mở trang nơi tổng', function () { GM_openInTab(HUB_URL, { active: true }); });
@@ -1082,8 +1119,17 @@
     hubMenu();
     try {
       if (!MAY.ten) { if (!KE) setTimeout(function () { moCauHinhMay(true); }, 1500); return; }
-      hubDangKy();
+      // 1.1.4: trang mượn tải lại rất thường (Facebook, Gmail…) -> đã có mã máy thì 6 giờ mới đăng ký lại 1 lần,
+      // đỡ gọi nơi tổng. Nơi tổng báo "cần đăng ký" thì hubSong tự đăng ký lại ngay (phương án B).
+      if (KE && HUB.token && Date.now() - Number(GM_getValue('hub_dk_ke_luc', 0) || 0) < 6 * 3600000) return;
+      hubDangKy().then(function (j) { if (KE && j && j.ok) { try { GM_setValue('hub_dk_ke_luc', Date.now()); } catch (e) {} } });
     } catch (e) { log('nơi tổng: khởi động lỗi', e); }
+  }
+  // 1.1.4: trang mượn hiện menu ngay khi mở (không chờ 20–40 giây khởi động chạy ké). Máy vừa được tick
+  // "hiện bảng đầy đủ" ở tab Shopee thì trang mượn đang mở tự thêm menu trong vòng 1 phút.
+  if (KE) {
+    hubMenu();
+    if (!HUB.menu) { let soLan = 0; const hen = setInterval(function () { hubMenu(); if (HUB.menu || ++soLan > 720) clearInterval(hen); }, 60000); }
   }
 
   // ---------- chấm nhỏ góc trái dưới (máy không hiện bảng) ----------
@@ -1239,7 +1285,8 @@
       }
       break;
     }
-    if (iG >= a.length) { setTimeout(dayHangCho, 30000); return; }
+    // 1.1.4: chỉ giữ 1 hẹn chờ (trước mỗi lần gọi lại hẹn thêm 1 cái, các hẹn chồng lên nhau)
+    if (iG >= a.length) { if (!henDayHangCho) henDayHangCho = setTimeout(function () { henDayHangCho = 0; dayHangCho(); }, 30000); return; }
     dangGui = true;
     lanBatDauGui = Date.now();
     const m = a[iG];
@@ -2473,13 +2520,21 @@
   // ----- mỗi shop chỉ MỘT tab canh -----
   // Lỡ mở thêm tab cùng sàn trên máy canh (vd. mở chi tiết 1 đơn) thì trước
   // đây cả 2 tab cùng canh: hỏi sàn gấp đôi (dễ bị bắt xác minh), dễ báo trùng.
-  const ID_TAB = (function () {
-    const k = '__hoatoc_tab_' + CAU_HINH.VIET_TAT;
+  // SỬA Ở BẢN 1.1.4: mã tab mới mỗi lần tải trang. Trước đây mã nằm trong sessionStorage — Chrome "Nhân bản
+  // tab" (hoặc mở đơn sang tab mới) chép luôn sessionStorage -> 2 tab cùng mã, cả 2 tưởng mình là tab chính:
+  // hỏi sàn gấp đôi, báo trùng, nhắc size có thể nhắn khách 2 lần. Để tải lại trang vẫn giành lại khoá
+  // ngay (không phải chờ 3 phút), lúc rời trang ghi mã cũ vào sessionStorage; tab nhân bản chép được mã cũ
+  // của lần tải TRƯỚC, không trùng mã tab gốc đang giữ khoá nên không giành nhầm.
+  const ID_TAB = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const ID_TAB_TRUOC = (function () {
+    const k = '__hoatoc_tab_truoc_' + CAU_HINH.VIET_TAT, kCu = '__hoatoc_tab_' + CAU_HINH.VIET_TAT;
+    let v = '';
     try {
-      let id = sessionStorage.getItem(k);
-      if (!id) { id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); sessionStorage.setItem(k, id); }
-      return id;
-    } catch (e) { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+      v = sessionStorage.getItem(k) || sessionStorage.getItem(kCu) || '';   // kCu: mã của bản 1.1.3 trở về trước
+      sessionStorage.removeItem(kCu);
+      window.addEventListener('pagehide', function () { try { sessionStorage.setItem(k, ID_TAB); } catch (e) {} });
+    } catch (e) {}
+    return v;
   })();
   function docTabChinh() {
     try { return JSON.parse(KHO.getItem(KEY_TAB_CHINH) || 'null'); } catch (e) { return null; }
@@ -2487,6 +2542,7 @@
   function coTabChinhKhac() {
     const c = docTabChinh();
     if (!(c && c.id !== ID_TAB && Date.now() - c.t < CAU_HINH.GIU_TAB_CHINH_GIAY * 1000)) return false;
+    if (ID_TAB_TRUOC && c.id === ID_TAB_TRUOC) return false;   // khoá của chính tab này trước khi tải lại
     if (!KE && c.ke) return false;   // bản 1.1: tab Shopee giành lại từ trang mượn
     return true;
   }
@@ -2658,8 +2714,16 @@
   }
 
   // Đang ở trang đăng nhập: 5 phút sau thử quay về trang đơn (an toàn, có mạng mới đi)
+  // SỬA Ở BẢN 1.1.4: không rời trang đăng nhập khi người (hoặc script giữ đăng nhập) đang gõ / bấm trên trang
+  // trong 3 phút qua — trước đây đúng phút thứ 5 là chuyển trang, mất phần đang gõ (tài khoản, mã OTP…).
   function henQuayVeTrangDon() {
+    let lanDung = 0;
+    ['keydown', 'input', 'mousedown', 'touchstart', 'paste'].forEach(function (ev) {
+      try { document.addEventListener(ev, function () { lanDung = Date.now(); }, true); } catch (e) {}
+    });
+    const dangGo = function () { return Date.now() - lanDung < 3 * 60000; };
     setTimeout(function thu() {
+      if (dangGo()) { log('trang đăng nhập đang có người gõ — hoãn quay lại trang đơn 1 phút'); setTimeout(thu, 60000); return; }
       taiLaiAnToan('thử quay lại trang đơn').then(function (ok) { if (!ok) setTimeout(thu, 60000); });
     }, 5 * 60000);
   }
@@ -3595,7 +3659,10 @@
               tinHeThong('⚠ GitHub đã có bản ' + ban + ' hơn 8 tiếng mà máy này vẫn chạy bản ' + PHIEN_BAN + '. Cần mở Tampermonkey trên máy này → Kiểm tra cập nhật.');
             }
             const lan = Number(GM_getValue('cn_tai_lai', 0) || 0);
-            if (Date.now() - lan > 60 * 60000 && !dangChay) {
+            // 1.1.4: chỉ tab đang canh mới tự tải lại. Trước đây cả tab phụ (nhân sự đang mở chi tiết đơn / chat)
+            // cũng bị chuyển về trang danh sách đơn mỗi giờ khi GitHub có bản mới.
+            const cTab = docTabChinh();
+            if (Date.now() - lan > 60 * 60000 && !dangChay && cTab && cTab.id === ID_TAB && !cTab.nhuong) {
               GM_setValue('cn_tai_lai', Date.now());
               taiLaiAnToan('nạp bản mới ' + ban + ' (nếu Tampermonkey đã cài xong)');
             }

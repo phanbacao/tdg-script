@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smh in don shopee
 // @namespace    sonmochuong.print
-// @version      1.0
+// @version      1.0.1
 // @description  Bảng in đơn Shopee (in hoả tốc riêng, ghi theo tên phân loại) + banner cảnh báo giữa-trên màn hình + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab + nút Báo lỗi
 // @match        https://banhang.shopee.vn/*
 // @run-at       document-idle
@@ -14,6 +14,11 @@
 (function () {
   'use strict';
 
+  // Bản 1.0.1: sửa dòng nhắc trùng bản ghi nhầm "8.6"; tính hạn theo giờ Việt Nam dù máy đặt
+  // múi giờ khác; "👁 Xem ngay" có dự phòng khi Shopee đổi khung lọc và không báo nhầm
+  // "không còn đơn hoả tốc"; bỏ nút "Xem ngay" ở dòng chưa đọc được mã đơn.
+  const PHIEN_BAN   = '1.0.1';
+
   // Chặn chạy nhiều bản cùng lúc: nếu lỡ cài 2 bản trong Tampermonkey,
   // bản thứ hai sẽ tự tắt thay vì nhân đôi mọi bộ đếm giờ và khung ẩn.
   // Từ bản 7.0 mỗi bản có TÊN RIÊNG ("Smh in don shopee 7.0", "... 7.1"...), nên
@@ -22,8 +27,8 @@
   // bản cũ, để không ai tưởng mình đang dùng bản mới trong khi bản cũ đang chạy.
   if (window.__SMH_IN_DON) {
     const banKia = window.__SMH_IN_DON === true ? 'bản cũ' : 'bản ' + window.__SMH_IN_DON;
-    console.log('%c[Smh in don shopee 8.6]', 'color:#ee4d2d;font-weight:bold',
-      'Đã có ' + banKia + ' đang chạy — bản 8.6 tự tắt.');
+    console.log('%c[Smh in don shopee ' + PHIEN_BAN + ']', 'color:#ee4d2d;font-weight:bold',
+      'Đã có ' + banKia + ' đang chạy — bản ' + PHIEN_BAN + ' tự tắt.');
     const nhac = () => {
       if (!document.body || document.getElementById('smh-trung-ban')) return;
       const d = document.createElement('div');
@@ -31,14 +36,14 @@
       d.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483647;background:#c62828;' +
         'color:#fff;font:800 13px system-ui,sans-serif;padding:8px 12px;border-radius:8px;' +
         'box-shadow:0 4px 14px rgba(0,0,0,.3);max-width:420px;line-height:1.4';
-      d.textContent = '⚠ Đang có 2 bản In Đơn cùng cài: ' + banKia + ' đang chạy nên bản 8.6 KHÔNG chạy. ' +
+      d.textContent = '⚠ Đang có 2 bản In Đơn cùng cài: ' + banKia + ' đang chạy nên bản ' + PHIEN_BAN + ' KHÔNG chạy. ' +
         'Vào Tampermonkey tắt/xoá bản cũ rồi tải lại trang.';
       document.body.appendChild(d);
     };
     if (document.body) nhac(); else document.addEventListener('DOMContentLoaded', nhac);
     return;
   }
-  window.__SMH_IN_DON = '1.0';
+  window.__SMH_IN_DON = PHIEN_BAN;
 
 
   /* ===================================================================
@@ -86,7 +91,6 @@
 
   /* =================================================================== */
 
-  const PHIEN_BAN   = '1.0';
   const KEY_SHOP    = 'SMH_SHOP_V1';
   const TRANG_GHL   = '/portal/sale/mass/ship';
   const KEY_JOB     = 'SMH_JOB_V21';
@@ -254,32 +258,28 @@
     return ds.length ? ds : null;
   }
 
-  // Quá hạn = phát sinh ngày N, đã qua GIỜ_CẢNH_BÁO của ngày N+1
-  const laChuNhat = (d) => d.getDay() === 0;
-
-  // Dời tới ngày làm việc gần nhất — chủ nhật Shop không làm nên bỏ qua
-  function ngayLamViec(y, thang, ngay) {
-    const d = new Date(y, thang, ngay);
-    while (laChuNhat(d)) d.setDate(d.getDate() + 1);
-    return d;
-  }
-
-  function datGio(d, gio) {
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate(),
-                    Math.floor(gio), Math.round((gio % 1) * 60), 0);
-  }
-
   // Hạn của một đơn, tính từ giờ đơn phát sinh:
-  //   Trước 18h ngày n -> phải bàn giao TRONG NGÀY n  (18h30 / 20h)
+  //   Trước 18h ngày n -> phải bàn giao TRONG NGÀY n  (18h30 / 19h)
   //   Từ 18h đến 23h59 -> bàn giao TRƯỚC 12H TRƯA ngày n+1 (10h / 11h30)
   //   Chủ nhật không tính, dời sang thứ Hai.
+  // Bản 1.0.1: tính theo GIỜ VIỆT NAM (UTC+7, không đổi giờ mùa hè). Trước đây dùng giờ của
+  // máy -> máy nào lỡ đặt sai múi giờ thì báo quá hạn sai giờ.
+  const LECH_VN = 7 * 3600000;
+  function mocVN(y, thang, ngay, gio) {
+    return new Date(Date.UTC(y, thang, ngay, Math.floor(gio), Math.round((gio % 1) * 60), 0) - LECH_VN);
+  }
   function tinhHan(luc, gioTrongNgay, gioHomSau) {
-    if (!luc) return null;
+    if (!luc || isNaN(luc.getTime())) return null;
+    const vn = new Date(luc.getTime() + LECH_VN);   // đọc bằng getUTC* = giờ Việt Nam
     // Đơn phát sinh TRƯỚC 18h là đơn của chính ngày hôm đó -> hạn trong ngày,
     // kể cả đơn đặt lúc rạng sáng.
-    if (luc.getHours() < 18 && !laChuNhat(luc)) return datGio(luc, gioTrongNgay);
-    // Từ 18h, hoặc đơn phát sinh chủ nhật: hạn trưa ngày làm việc kế tiếp
-    return datGio(ngayLamViec(luc.getFullYear(), luc.getMonth(), luc.getDate() + 1), gioHomSau);
+    if (vn.getUTCHours() < 18 && vn.getUTCDay() !== 0) {
+      return mocVN(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), gioTrongNgay);
+    }
+    // Từ 18h, hoặc đơn phát sinh chủ nhật: hạn trưa ngày làm việc kế tiếp (bỏ chủ nhật)
+    const d = new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate() + 1));
+    while (d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1);
+    return mocVN(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), gioHomSau);
   }
 
   function quaHanXL(luc) {
@@ -2473,30 +2473,39 @@
     if (!l.classList.contains('checked')) { l.click(); await xnCho(function () { return l.classList.contains('checked'); }, 8000, 'lựa chọn "' + ten + '" được chọn'); await xnNghi(1200); }
   }
   const xnSo = (l) => Number((/\((\d+)\)/.exec(l.textContent) || [])[1] || 0);
+  // Bản 1.0.1: dự phòng — không thấy khung lọc kiểu "radio-group" thì dùng khối lọc
+  // ".mass-ship-filter-item" theo tên (cùng cách nút in đang dùng).
   async function xnChonHoaToc() {
-    const gLoai = await xnCho(function () { return xnNhom(/^Đơn Ho[aả]\s*T[oốộ]c/i); }, 20000, 'bộ lọc "Đơn Hoả Tốc"');
+    const gLoai = await xnCho(function () { return xnNhom(/^Đơn Ho[aả]\s*T[oốộ]c/i) || khoiLoc(document, 'Loại Đơn hàng'); }, 20000, 'bộ lọc "Đơn Hoả Tốc"');
     const lHT = [...gLoai.querySelectorAll('label')].find(function (l) { return /^Đơn Ho[aả]\s*T[oốộ]c/i.test(l.textContent.trim()); });
-    if (!xnSo(lHT)) return 0;
+    if (!lHT) throw new Error('không thấy ô "Đơn Hoả Tốc"');
+    const soHT = xnSo(lHT);
+    if (!soHT) return 0;
     await xnBamRadio(gLoai, /^Đơn Ho[aả]\s*T[oốộ]c/i, 'Đơn Hoả Tốc');
-    const gHan = await xnCho(function () { return xnNhom(/^Quá hạn giao hàng/); }, 8000, 'bộ lọc Hạn giao hàng');
+    const gHan = await xnCho(function () { return xnNhom(/^Quá hạn giao hàng/) || khoiLoc(document, 'Hạn giao hàng'); }, 8000, 'bộ lọc Hạn giao hàng');
     await xnBamRadio(gHan, /^Tất cả/, 'Tất cả');
     // ĐVVC: Shopee chỉ cho giao loạt 1 ĐVVC mỗi lần -> giữ ĐVVC đang chọn nếu có đơn, không thì chọn ĐVVC đầu tiên có đơn
-    const gVC = [...document.querySelectorAll('.eds-radio-group, [class*=radio-group]')].find(function (g) { return g !== gLoai && g !== gHan && [...g.querySelectorAll('label')].every(function (l) { return /\(\d+\)/.test(l.textContent); }); });
+    const gVC = [...document.querySelectorAll('.eds-radio-group, [class*=radio-group]')].find(function (g) { return g !== gLoai && g !== gHan && [...g.querySelectorAll('label')].every(function (l) { return /\(\d+\)/.test(l.textContent); }); }) ||
+                khoiLoc(document, 'Đơn vị vận chuyển');
     if (gVC) {
-      const ds = [...gVC.querySelectorAll('label')];
+      const ds = [...gVC.querySelectorAll('label')].filter(function (l) { return /\(\d+\)/.test(l.textContent); });
       const dang = ds.find(function (l) { return l.classList.contains('checked'); });
       if (!dang || !xnSo(dang)) { const co = ds.find(function (l) { return xnSo(l) > 0; }); if (co) { co.click(); await xnNghi(1500); } }
       const khac = ds.filter(function (l) { return xnSo(l) > 0 && !l.classList.contains('checked'); });
       if (khac.length) log('Xem ngay: còn đơn hoả tốc của ' + khac.map(function (l) { return l.textContent.trim(); }).join(', ') + ' — chọn ĐVVC đó để giao tiếp');
     }
-    // chờ bảng đứng yên rồi tick tất cả
+    // chờ bảng đứng yên. Bản 1.0.1: đếm cả ".mass-ship-card" (khối đơn đã kiểm thật) lẫn
+    // ".mass-ship-row"; không đếm được dòng nào thì lấy số trên ô "Đơn Hoả Tốc (N)" chứ
+    // KHÔNG báo nhầm "không còn đơn hoả tốc".
+    const dongDon = function () { const c = document.querySelectorAll('.mass-ship-card'); return [...(c.length ? c : document.querySelectorAll('.mass-ship-row'))]; };
     let ky = '', tu = 0;
-    await xnCho(function () { const n = document.querySelectorAll('.mass-ship-row').length; const k = String(n); if (k !== ky) { ky = k; tu = Date.now(); return false; } return Date.now() - tu > 1500; }, 20000, 'danh sách đơn');
-    const rows = [...document.querySelectorAll('.mass-ship-row')];
-    if (!rows.length) return 0;
+    try {
+      await xnCho(function () { const k = String(dongDon().length); if (k !== ky) { ky = k; tu = Date.now(); return false; } return Date.now() - tu > 1500; }, 20000, 'danh sách đơn');
+    } catch (e) { log('Xem ngay: ' + e.message); }
+    const rows = dongDon();
     // bản 8.9: KHÔNG tick nữa — chỉ lọc, nhân sự tự tick
-    try { rows[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
-    return rows.length;
+    if (rows.length) { try { rows[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
+    return rows.length || soHT;
   }
 
   setTimeout(xnBatDau, 2500);   // bản 8.7: nút Xem ngay
@@ -2744,8 +2753,10 @@
         let b = r.querySelector('.' + XN2.P + '-xn2');
         if (b && b === r.lastElementChild) return;
         const maEl = r.querySelector('.' + XN2.P + '-ma');
-        const ma = maEl ? (maEl.textContent || '').trim() : '';
-        if (!ma) return;
+        // Bản 1.0.1: dòng "chưa đọc được" chỉ có "Đơn <số>" chứ không có mã đơn -> không gắn
+        // nút (tìm chữ đó trong danh sách sẽ không bao giờ thấy); dòng đó đã có link mở đơn.
+        const ma = maEl ? layMaDon((maEl.textContent || '').trim()) : '';
+        if (!ma) { if (b) b.remove(); return; }
         if (!b) {
           b = document.createElement('button');
           b.type = 'button'; b.className = XN2.P + '-xn2'; b.textContent = '👁 Xem ngay';

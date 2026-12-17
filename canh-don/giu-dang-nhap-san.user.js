@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap san (Shopee + TikTok)
 // @namespace    tdg-script
-// @version      1.0.2
+// @version      1.0.3
 // @description  Giữ tài khoản Shopee, TikTok Seller và Lazada Seller Center luôn đăng nhập: gõ cửa giữ phiên từ bất kỳ trang nào đang mở (Duoke, Pancake, Facebook, Lazada, Shopee, TikTok), bị văng thì tự đăng nhập lại bằng tài khoản riêng của máy, sàn hỏi mã thì tự lấy trong Gmail của máy. Gặp hộp xác minh / thanh trượt thì báo người qua nơi tổng.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -32,6 +32,15 @@
 /* ============================================================================
    GIỮ ĐĂNG NHẬP SÀN — Shopee (banhang.shopee.vn) + TikTok (seller-vn.tiktok.com)
    + Lazada (sellercenter.lazada.vn)
+   Bản 1.0.3 (17/12/2026): sửa theo Cao báo "không hoạt động":
+   - Đang có sẵn tab trang đăng nhập (hoặc tab sàn) thì đăng nhập ngay tại tab đó,
+     không mở tab mới. Không có tab nào mới mở tab đăng nhập như cũ (phương án B).
+   - TikTok: luôn bấm chữ "Đăng nhập bằng email" trước rồi mới điền (bản cũ điền
+     email vào ô số điện thoại nên không vào được).
+   - Điền xong chờ nút Đăng nhập sáng lên rồi bấm; 4 giây sau vẫn đứng yên thì
+     bấm lại 1 lần / gửi form (phương án B). Điền xong đọc lại ô, sai thì điền lại.
+   - Tab chuyển sang trang đăng nhập mà không tải lại (kiểu trang một trang) vẫn
+     nhận ra và tự đăng nhập.
    Bản 1.0.1 (17/12/2026): thêm Lazada (đăng nhập bằng email/số điện thoại +
    mật khẩu; Lazada hỏi mã thì lấy trong Gmail như Shopee/TikTok; thanh trượt
    của Lazada thì báo người). Ô mã ghép nhận mã dự phòng như script canh đơn.
@@ -58,7 +67,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.2';   // 1.0.2: menu mở trang nơi tổng + Apps Script nơi tổng
+  const PHIEN_BAN = '1.0.3';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
   const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const PHUT = 60000;
   const GIU_MIN = 8, GIU_MAX = 11;          // phút giữa 2 lần gõ cửa
@@ -267,7 +276,24 @@
     if (!matKhau(san)) { baoNguoi(san, 'chua_mk', 'bị đăng xuất nhưng máy chưa lưu mật khẩu nên không tự đăng nhập được'); return; }
     const bg = get('gdn_bg_' + san, 0);
     if (bg && now() - bg < 6 * PHUT) return;                          // đang có tab đăng nhập chạy
-    if (SAN[san].laTrangDangNhap()) return;                           // chính tab này là trang đăng nhập
+    if (SAN[san].laTrangDangNhap()) { chayTrangDangNhap(san); return; }   // chính tab này là trang đăng nhập
+    // Đang có sẵn tab trang đăng nhập / tab sàn → nhờ tab đó đăng nhập, không mở tab mới
+    const hbDn = get('gdn_hb_dn_' + san, null), hbSan = get('gdn_hb_san_' + san, null);
+    const dich = hbDn && now() - hbDn.t < 20000 ? hbDn : (hbSan && now() - hbSan.t < 20000 ? hbSan : null);
+    if (dich) {
+      const goiCu = get('gdn_goi_' + san, null);
+      if (goiCu && now() - goiCu.t < 2 * PHUT) return;                  // vừa nhờ rồi
+      set('gdn_goi_' + san, { t: now(), id: dich.id });
+      log('Nhờ tab ' + (dich === hbDn ? 'trang đăng nhập' : 'sàn') + ' ' + SAN[san].ten + ' đang mở sẵn tự đăng nhập (' + lyDo + ') — không mở tab mới');
+      setTimeout(() => {   // phương án B: 40 giây tab đó không nhận việc thì mở tab mới như cũ
+        const g = get('gdn_goi_' + san, null);
+        if (g && g.id === dich.id && !g.nhan && !get('gdn_dang_dn_' + san, 0)) { log('tab có sẵn không nhận việc → mở tab đăng nhập mới'); set('gdn_goi_' + san, { t: 0, id: '' }); moTabDangNhap(san, lyDo); }
+      }, 40000);
+      return;
+    }
+    moTabDangNhap(san, lyDo);
+  }
+  function moTabDangNhap(san, lyDo) {
     set('gdn_bg_' + san, now());
     let h = null;
     try { h = GM_openInTab(SAN[san].dangNhapUrl, { active: false, insert: true }); }
@@ -302,8 +328,14 @@
   }
   const oNhap = () => [...document.querySelectorAll('input')].filter((i) => dangHien(i) && !i.disabled && !/^(hidden|checkbox|radio|submit|button|file)$/.test(i.type) && !i.closest('#__gdn_bang'));
   const oMatKhau = () => oNhap().find((i) => i.type === 'password');
-  function oTaiKhoan(pw) {
-    const ds = oNhap().filter((i) => i !== pw && i.type !== 'password' && i.maxLength !== 1);
+  function oTaiKhoan(pw, tk) {
+    let ds = oNhap().filter((i) => i !== pw && i.type !== 'password' && i.maxLength !== 1);
+    if (String(tk || '').includes('@')) {   // tài khoản là email: không điền vào ô chỉ nhận số điện thoại
+      const khongPhone = ds.filter((i) => i.type !== 'tel' && !(/số điện thoại|phone/i.test([i.placeholder, i.name, i.id].join(' ')) && !/email/i.test([i.placeholder, i.name, i.id].join(' '))));
+      if (khongPhone.length) ds = khongPhone;
+      const em = ds.find((i) => /email|e-mail/i.test([i.name, i.id, i.placeholder, i.type, i.autocomplete, i.getAttribute('aria-label')].join(' ')));
+      if (em) return em;
+    }
     const uuTien = ds.find((i) => /loginKey|email|account|user|phone|tài khoản|email|số điện thoại|username/i.test([i.name, i.id, i.placeholder, i.type, i.autocomplete, i.getAttribute('aria-label')].join(' ')));
     if (uuTien) return uuTien;
     if (!pw) return ds[0] || null;
@@ -312,6 +344,53 @@
   }
   const nutChu = (re, goc) => [...(goc || document).querySelectorAll('button, [role=button], a, div[class*="btn"], span[class*="btn"]')]
     .filter((b) => dangHien(b) && !b.closest('#__gdn_bang') && re.test((b.innerText || b.textContent || '').trim()) && (b.innerText || '').trim().length < 40);
+
+  // Tìm phần tử bất kỳ (link, chữ, nút) theo chữ hiển thị — lấy phần tử sâu nhất chứa đúng chữ đó
+  function timChu(re) {
+    const ds = [...document.querySelectorAll('a, button, span, div, p, label, [role=button], [role=tab]')].filter((e) => {
+      if (!dangHien(e) || e.closest('#__gdn_bang, #__gdn_dem, #__gdn_tt')) return false;
+      const t = (e.innerText || e.textContent || '').trim();
+      return t.length < 50 && re.test(t);
+    });
+    return ds.filter((e) => !ds.some((x) => x !== e && e.contains(x)));
+  }
+  const giongSoDT = (v) => /^\+?[\d\s.-]{8,}$/.test(String(v || '').trim());
+  const nutTat = (b) => !b || b.disabled || b.getAttribute('aria-disabled') === 'true' || /(^|[\s_-])(is-)?disabled/i.test(String(b.className && b.className.baseVal !== undefined ? b.className.baseVal : b.className || ''));
+  // Nút Đăng nhập chính: ưu tiên nút gửi trong cùng form với ô mật khẩu, chữ đúng "Đăng nhập"
+  function nutDangNhap(pw) {
+    const re = /^(đăng nhập|log ?in|sign ?in)$/i;
+    const f = pw && pw.closest('form');
+    const trongForm = f ? [...f.querySelectorAll('button, [role=button], input[type=submit]')].filter((b) => dangHien(b) && (re.test((b.innerText || b.value || '').trim()) || b.type === 'submit')) : [];
+    const ds = trongForm.length ? trongForm : nutChu(re);
+    if (ds.length) {
+      if (!pw) return ds[0];
+      const pr = pw.getBoundingClientRect();
+      return ds.filter((b) => b.getBoundingClientRect().top >= pr.top - 5).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] || ds[0];
+    }
+    return nutChu(/đăng nhập|log ?in/i).filter((b) => !/bằng|với|with|mã|sms|qr|google|facebook|tiktok|apple/i.test(b.innerText || '')).pop() || null;
+  }
+  // TikTok: trang đăng nhập mặc định là số điện thoại → bấm "Đăng nhập bằng email"
+  async function tiktokSangEmail() {
+    if (giongSoDT(cauHinhSan('tiktok').tk)) return true;                      // tài khoản là số điện thoại: giữ chế độ số điện thoại
+    const daEmail = () => oNhap().some((i) => i.type !== 'password' && /email|e-mail|tên người dùng|username/i.test([i.placeholder, i.name, i.type, i.getAttribute('aria-label')].join(' ')) && !/số điện thoại|phone/i.test([i.placeholder, i.name].join(' ')));
+    for (let lan = 0; lan < 3; lan++) {
+      if (daEmail()) return true;
+      const ung = timChu(/^(đăng nhập|log ?in|sign ?in)?\s*(bằng|với|qua|with|using|use)?\s*(email|e-mail)(\s*\/.*)?$/i).find((e) => !/mã|code|sms|đăng ký|sign ?up/i.test(e.innerText || ''));
+      if (!ung) { await cho(1500); continue; }
+      log('TikTok: bấm "' + (ung.innerText || '').trim() + '" để chuyển sang đăng nhập bằng email');
+      bam(ung.closest('a, button, [role=button], [role=tab]') || ung);
+      await cho(1500);
+    }
+    return daEmail();
+  }
+  async function dienChac(o, v) {
+    for (let lan = 0; lan < 3; lan++) {
+      dienO(o, v); await cho(300);
+      if (o.value === v) return true;
+      log('ô "' + (o.placeholder || o.name || o.type) + '" chưa nhận chữ → điền lại');
+    }
+    return o.value === v;
+  }
 
   function canNguoi() {
     if (document.querySelector('iframe[src*="captcha" i], [id*="captcha" i], [class*="captcha" i], .secsdk-captcha-drag-icon, #secsdk-captcha-drag-wrapper, [class*="slider"][class*="verif" i], [class*="puzzle" i], iframe[src*="verify" i], [id^="nc_"][id$="_n1z"], .nc-container, #nocaptcha, .baxia-dialog, iframe[src*="punish" i]')) return 'hộp xác minh / thanh trượt';
@@ -395,28 +474,37 @@
       daThuChuyen = [];
       const t0 = now();
       let pw = null;
+      if (san === 'tiktok' && !(await tiktokSangEmail())) log('TikTok: chưa thấy ô email sau khi bấm "Đăng nhập bằng email" → thử điền ô đang có');
       while (now() - t0 < 45000) {
         const cn = canNguoi(); if (cn) { baoNguoi(san, 'can_nguoi', 'trang đăng nhập đòi ' + cn); dauHieuThatBai(san); return; }
         const kqMa = timOma(); if (kqMa) { await xuLyMa(san, kqMa, t0); return; }
         pw = oMatKhau(); if (pw) break;
-        if (san === 'tiktok') { const tab = nutChu(/^email$/i)[0]; if (tab && !daThuChuyen.includes(tab)) { daThuChuyen.push(tab); bam(tab); await cho(1200); continue; } }
         if (!thuChuyenCheDo()) await cho(1500); else await cho(1500);
         if (daThuChuyen.length > 4 && !oMatKhau()) break;
       }
       if (!pw) { baoNguoi(san, 'doi_giao_dien', 'không tìm thấy ô mật khẩu trên trang đăng nhập (sàn có thể đã đổi giao diện)'); dauHieuThatBai(san); return; }
-      const tk = oTaiKhoan(pw);
+      const tk = oTaiKhoan(pw, cauHinhSan(san).tk);
       if (!tk) { baoNguoi(san, 'doi_giao_dien', 'không tìm thấy ô tài khoản trên trang đăng nhập'); dauHieuThatBai(san); return; }
       await cho(800 + Math.random() * 800);
-      dienO(tk, cauHinhSan(san).tk);
+      await dienChac(tk, cauHinhSan(san).tk);
       await cho(500 + Math.random() * 700);
-      dienO(pw, matKhau(san));
+      await dienChac(pw, matKhau(san));
       await cho(700 + Math.random() * 700);
       const a = get('gdn_thu_' + san, []); a.push(now()); set('gdn_thu_' + san, a);
-      const nut = nutChu(/^(đăng nhập|log ?in|sign ?in)$/i)[0] || nutChu(/đăng nhập|log ?in/i).pop();
-      log(SAN[san].ten + ': đã điền tài khoản ' + cauHinhSan(san).tk + ' và bấm Đăng nhập (lần ' + soLanThu(san) + '/' + THU_TOI_DA + ')');
-      if (nut) bam(nut); else pw.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      let nut = nutDangNhap(pw);
+      for (let i = 0; i < 10 && nut && nutTat(nut); i++) { await cho(500); nut = nutDangNhap(pw); }   // chờ nút sáng lên
+      log(SAN[san].ten + ': đã điền tài khoản ' + cauHinhSan(san).tk + ' → bấm "' + (nut ? (nut.innerText || nut.value || 'Đăng nhập').trim() : 'Enter') + '" (lần ' + soLanThu(san) + '/' + THU_TOI_DA + ')' + (nut && nutTat(nut) ? ' — nút vẫn mờ' : ''));
+      const guiForm = () => { const f = pw.closest('form'); if (f) { try { f.requestSubmit ? f.requestSubmit() : f.submit(); return true; } catch (e) {} } pw.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true })); return false; };
+      if (nut) bam(nut); else guiForm();
       set('gdn_tu_luc_' + san, now());
-      await theoDoi(san, now(), 60000);
+      // Phương án B: 4 giây sau vẫn đứng ở trang đăng nhập, ô còn chữ, không hỏi mã/không lỗi → bấm lại 1 lần
+      await cho(4000);
+      if (SAN[san].laTrangDangNhap() && document.contains(pw) && pw.value && !timOma() && !canNguoi() && !loiTrang()) {
+        const n2 = nutDangNhap(pw);
+        log(SAN[san].ten + ': bấm xong vẫn đứng yên → bấm lại' + (n2 ? ' nút "' + (n2.innerText || '').trim() + '"' : ' bằng gửi form'));
+        if (n2 && !nutTat(n2)) bam(n2); else guiForm();
+      }
+      await theoDoi(san, now() - 4000, 60000);
     } catch (e) { log('lỗi khi tự đăng nhập ' + SAN[san].ten + ': ' + e.message); }
     finally { dangLam = false; }
   }
@@ -667,12 +755,33 @@
   }
   // Đang ở trang đăng nhập của sàn nào → tự đăng nhập
   const sanDN = Object.keys(SAN).find((s) => SAN[s].laTrangDangNhap());
-  if (sanDN) setTimeout(() => chayTrangDangNhap(sanDN), 2500);
+  let lanChayDN = 0;
+  if (sanDN) { lanChayDN = now(); setTimeout(() => chayTrangDangNhap(sanDN), 2500); }
+
+  // Báo các tab khác "tab này đang mở trang đăng nhập / trang sàn" và nhận việc tự đăng nhập tại chỗ
+  const ID_TAB = Math.random().toString(36).slice(2, 10);
+  const nhipTab = () => {
+    CAC_SAN.forEach((s) => {
+      if (!sanBat(s)) return;
+      if (SAN[s].laTrangDangNhap()) set('gdn_hb_dn_' + s, { t: now(), id: ID_TAB });
+      else if (SAN[s].laTrangSan()) set('gdn_hb_san_' + s, { t: now(), id: ID_TAB });
+      const g = get('gdn_goi_' + s, null);
+      if (g && g.id === ID_TAB && !g.nhan && now() - g.t < 2 * PHUT) {
+        set('gdn_goi_' + s, Object.assign({}, g, { nhan: now() }));
+        if (SAN[s].laTrangDangNhap()) { log(SAN[s].ten + ': nhận việc tự đăng nhập ngay tại tab này'); lanChayDN = now(); chayTrangDangNhap(s); }
+        else { log(SAN[s].ten + ': phiên hết → chuyển chính tab sàn này sang trang đăng nhập'); set('gdn_bg_' + s, now()); try { window.name = (window.name || '') + '__gdn_giu_tab'; } catch (e) {} location.assign(SAN[s].dangNhapUrl); }
+      }
+    });
+    // Trang chuyển sang trang đăng nhập mà không tải lại (trang một trang) → vẫn tự đăng nhập
+    const s2 = CAC_SAN.find((s) => SAN[s].laTrangDangNhap());
+    if (s2 && !dangLam && now() - lanChayDN > 90000 && sanBat(s2)) { lanChayDN = now(); log(SAN[s2].ten + ': tab đang ở trang đăng nhập → tự đăng nhập'); chayTrangDangNhap(s2); }
+  };
+  nhipTab(); setInterval(nhipTab, 5000);
 
   // Đang ở trang sàn (đã đăng nhập) → nếu vừa có lượt tự đăng nhập thì ghi nhận thành công
   const sanTrong = Object.keys(SAN).find((s) => SAN[s].laTrangSan());
   if (sanTrong && get('gdn_dang_dn_' + sanTrong, 0) && now() - get('gdn_dang_dn_' + sanTrong, 0) < 5 * PHUT) {
-    setTimeout(async () => { const kq = await goCua(sanTrong); if (kq.con === true) { xongDangNhap(sanTrong); if (now() - get('gdn_bg_' + sanTrong, 0) < 6 * PHUT && history.length <= 3) setTimeout(() => { try { window.close(); } catch (e) {} }, 4000); } }, 4000);
+    setTimeout(async () => { const kq = await goCua(sanTrong); if (kq.con === true) { xongDangNhap(sanTrong); if (now() - get('gdn_bg_' + sanTrong, 0) < 6 * PHUT && history.length <= 3 && !/__gdn_giu_tab/.test(window.name || '')) setTimeout(() => { try { window.close(); } catch (e) {} }, 4000); } }, 4000);
   }
 
   // Giữ phiên: mỗi phút xem đã tới lượt chưa (lần đầu sau 20–40 giây)
