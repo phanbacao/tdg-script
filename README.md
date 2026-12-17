@@ -2,18 +2,42 @@
 
 Các script Tampermonkey dùng trong TDG. Tampermonkey trên mỗi máy **tự cập nhật** khi có bản mới tại đây (kiểm tra mỗi 6 tiếng).
 
-**Cài trên máy mới:** cài tiện ích Tampermonkey → bấm link trong cột "Cài" → bấm **Cài đặt**. Riêng 4 script canh đơn: lần đầu phải cài **bản cài tay** Claude gửi (có sẵn link nhóm Lark), vì bản trên đây không chứa link bí mật. TDG-pancake: key Gemini và link Apps Script nhập trong ⚙ của từng máy. TDG-duoke: key Gemini nhập trong ⚙ của từng máy.
+**Cài trên máy mới:** cài tiện ích Tampermonkey → bấm link trong cột "Cài" → bấm **Cài đặt**. Máy canh đơn hoả tốc làm theo mục "Cài máy canh đơn hoả tốc" bên dưới. TDG-pancake: key Gemini và link Apps Script nhập trong ⚙ của từng máy. TDG-duoke: key Gemini nhập trong ⚙ của từng máy.
+
+## Cài máy canh đơn hoả tốc (máy nhân sự, MacBook)
+
+Chrome dùng để canh đơn phải đang đăng nhập Shopee Kênh Người bán và/hoặc TikTok Seller của shop cần canh.
+
+1. Cài tiện ích Tampermonkey cho Chrome. Nếu Tampermonkey báo cần quyền: vào chi tiết tiện ích Tampermonkey, bật **Cho phép tập lệnh người dùng** (Allow User Scripts).
+2. Bấm từng link rồi bấm **Cài đặt**:
+   - Canh đơn Shopee: [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js)
+   - Canh đơn TikTok: [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok.user.js)
+   - Giữ đăng nhập sàn (chỉ máy để canh cố định, không ai dùng tay): [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/giu-dang-nhap-san.user.js)
+   - Nhanh.vn dự phòng (chỉ máy đã đăng nhập Nhanh.vn): [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/nhanh-hoatoc.user.js)
+3. Tắt hẳn 4 bản cũ nếu còn trong Tampermonkey: "Canh đơn SMH 🟠", "Canh đơn THHX 🟠", "Canh đơn SMH ⚫", "Canh đơn THHX ⚫".
+4. Mở tab [Shopee đơn hàng](https://banhang.shopee.vn/portal/sale/order) và tab [TikTok đơn hàng](https://seller-vn.tiktok.com/order). Lần đầu hiện bảng **Đặt tên cho máy này**:
+   - Tên máy: đặt 1 tên, gõ **giống hệt nhau ở mọi script** của máy đó (VD: "MacBook phòng live").
+   - Ô **Mã ghép**: gõ mã dự phòng Cao đưa. Hoặc để trống và nhờ Cao bấm Tampermonkey → "Mở ghép máy mới (15 phút)" trên máy Cao.
+   - Ô "Máy này hiện bảng đầy đủ": máy nhân sự để trống (chỉ máy Cao tick).
+   - Bấm **Lưu**. Shop (SMH hay THHX) script tự nhận theo tài khoản đang đăng nhập.
+5. Giữ đăng nhập sàn: Tampermonkey → "Cài đặt giữ đăng nhập sàn" → tên máy, tài khoản sàn, Gmail nhận mã. Mật khẩu do người phụ trách tự gõ trên máy, không gửi qua tin nhắn.
+6. Nhanh.vn dự phòng: mở [Nhanh.vn](https://nhanh.vn/) → Tampermonkey → "Cài đặt Nhanh.vn dự phòng" → tên máy + mã ghép.
+7. Kiểm tra: mở [trang nơi tổng](https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec), tìm dòng tên máy. Mỗi script có dấu ✓ là đúng bản mới; ✗ là chưa lên bản (Tampermonkey → Tiện ích → Kiểm tra cập nhật).
+
+Từ bản Shopee/TikTok 1.1.5 và Nhanh.vn 1.0.4, máy tự nạp bản mới từ đây mỗi 10 phút, không cần bấm cập nhật.
 
 Cập nhật lần cuối: 17/12/2026
 
 | Việc | Script | Bản | Ngày | Máy dùng | Cài | Thay đổi gần nhất |
 |---|---|---|---|---|---|---|
-| Canh đơn | **Canh đơn Shopee 🟠 (1 bản cho 2 shop, mới)** | 1.1 | 17/12/2026 | Máy canh đơn (mọi profile Shopee) | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js) | Thay 2 bản Shopee SMH/THHX: tự nhận shop theo tài khoản đang đăng nhập; tab Shopee đóng/treo thì chạy ké trên trang TikTok/Duoke/Pancake/Nhanh.vn. Cài xong tắt 2 bản cũ |
-| Canh đơn | **Canh đơn TikTok ⚫ (1 bản cho 2 shop, mới)** | 1.1 | 17/12/2026 | Máy canh đơn (mọi profile TikTok) | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok.user.js) | Thay 2 bản TikTok SMH/THHX: tự nhận shop theo tài khoản đang đăng nhập; tab TikTok đóng/treo thì chạy ké thận trọng trên trang Shopee/Duoke/Pancake/Nhanh.vn (hỏng nghỉ 30 phút, TikTok bắt xác minh nghỉ 6 giờ). Cài xong tắt 2 bản cũ |
-| Canh đơn | Canh đơn SMH 🟠 (Shopee) | 9.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee-SMH.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
-| Canh đơn | Canh đơn SMH ⚫ (TikTok) | 6.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok-SMH.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
-| Canh đơn | Canh đơn THHX 🟠 (Shopee) | 9.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee-THHX.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
-| Canh đơn | Canh đơn THHX ⚫ (TikTok) | 6.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok-THHX.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
+| Canh đơn | **Canh đơn Shopee 🟠 (1 bản cho 2 shop)** | 1.1.5 | 17/12/2026 | Máy canh đơn (mọi profile Shopee) | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js) | Thay 2 bản Shopee SMH/THHX: tự nhận shop theo tài khoản đang đăng nhập; tab Shopee đóng/treo thì chạy ké trên trang TikTok/Duoke/Pancake/Nhanh.vn. Cài xong tắt 2 bản cũ |
+| Canh đơn | **Canh đơn TikTok ⚫ (1 bản cho 2 shop)** | 1.1.5 | 17/12/2026 | Máy canh đơn (mọi profile TikTok) | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok.user.js) | Thay 2 bản TikTok SMH/THHX: tự nhận shop theo tài khoản đang đăng nhập; tab TikTok đóng/treo thì chạy ké thận trọng trên trang Shopee/Duoke/Pancake/Nhanh.vn (hỏng nghỉ 30 phút, TikTok bắt xác minh nghỉ 6 giờ). Cài xong tắt 2 bản cũ |
+| Canh đơn | **Giữ đăng nhập sàn (Shopee + TikTok + Lazada)** | 1.0.6 | 17/12/2026 | Máy canh đơn cố định | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/giu-dang-nhap-san.user.js) | Gõ cửa giữ phiên, 30–40 phút tự làm mới trang sàn; bị văng thì tự đăng nhập lại ngay trên tab đang mở (TikTok bấm "Đăng nhập bằng email" trước); gặp hộp xác minh thì báo nhóm |
+| Canh đơn | **Nhanh.vn dự phòng** | 1.0.4 | 17/12/2026 | Máy đã đăng nhập Nhanh.vn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/nhanh-hoatoc.user.js) | Tự bấm "Tải dữ liệu" Shopee/TikTok mỗi 5 phút, Lazada 10 phút; báo đơn hoả tốc khi Chrome canh đơn không báo |
+| Canh đơn | ~~Canh đơn SMH 🟠 (Shopee)~~ (bản cũ, đã thay, tắt đi) | 9.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee-SMH.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
+| Canh đơn | ~~Canh đơn SMH ⚫ (TikTok)~~ (bản cũ, đã thay, tắt đi) | 6.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok-SMH.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
+| Canh đơn | ~~Canh đơn THHX 🟠 (Shopee)~~ (bản cũ, đã thay, tắt đi) | 9.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee-THHX.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
+| Canh đơn | ~~Canh đơn THHX ⚫ (TikTok)~~ (bản cũ, đã thay, tắt đi) | 6.8 | 19/11/2026 | Máy canh đơn | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok-THHX.user.js) | Giờ canh 7h40–21h; 7h40 gửi 1 tin gộp đơn hoả tốc đã xử lý ngoài giờ canh |
 | In đơn | Smh in don shopee | 8.9 | 19/11/2026 | Máy Cao | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/in-don/shopee.user.js) | Xem ngay ngang hàng mã đơn, chỉ lọc (không tick); viền quanh ô tick; ✕ Note có Hoàn tác 5 giây |
 | In đơn | Cao - In don tiktok | 1.7 | 19/11/2026 | Máy Cao | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/in-don/tiktok.user.js) | Xem ngay ngang hàng mã đơn, chỉ lọc (không tick); viền quanh ô tick; ✕ Note có Hoàn tác 5 giây |
 | Note fulfillment | Note fulfillment shopee | 3.8 | 19/11/2026 | Máy Fulfillment | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/shopee.user.js) | Xem ngay ngang hàng mã đơn, chỉ lọc (không tick); viền quanh ô tick; ✕ Note có Hoàn tác 5 giây |
