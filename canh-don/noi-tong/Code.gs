@@ -1,5 +1,9 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.0.9 (17/12/2026) — TRANG TRẠNG THÁI 1 MÁY 1 DÒNG: bấm dòng xem chi tiết từng shop; máy tắt lâu hiện xám,
+                            không báo, giữ 30 ngày (trước là 36 giờ); dòng trùng của cùng máy (mã cũ) tự gộp.
+                            Chỉ tô đỏ khi máy Cao ngừng trong giờ canh hoặc 1 shop không còn máy nào canh.
+                            Cảnh báo vẫn chỉ tính máy có tín hiệu trong 36 giờ như cũ.
    Bản 1.0.8 (17/12/2026) — GHÉP MỘT NÚT: máy Main bấm menu Tampermonkey "Mở ghép máy mới (15 phút)";
                             trong 15 phút máy mới chỉ cần đặt tên là tự vào (tối đa 6 máy/lần mở), mỗi máy vào
                             được báo nhóm hệ thống. Mã ghép 6 số vẫn dùng được (phương án B).
@@ -72,7 +76,9 @@ const CFG = {
   NK_GIU_NGAY: 8,                              // giữ nhật ký 8 ngày gần nhất
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
-  PHIEN_BAN: '1.0.8',
+  PHIEN_BAN: '1.0.9',
+  NGAY_GIU_MAY: 30,                            // giữ dòng máy im lặng 30 ngày rồi mới xoá
+  GIO_TINH_CANH: 36,                           // cảnh báo chỉ tính máy có tín hiệu trong 36 giờ
   NHANH_API: 'https://pos.open.nhanh.vn/v3.0',
   NHANH_BID: '158688',                         // businessId của TDG trên Nhanh.vn
   NHANH_PHUT: 3,                               // nơi tổng đọc đơn Nhanh.vn 3 phút 1 lần
@@ -418,7 +424,7 @@ function kiemTra_() {
     const nguon = [];
     Object.keys(tatCa).forEach(function (k) {
       if (k.indexOf(tien) !== 0 && k.indexOf(tienKe) !== 0) return;
-      try { const v = JSON.parse(tatCa[k]); if (now - v.t < 36 * 3600000) nguon.push(v); else p.deleteProperty(k); } catch (e) {}
+      try { const v = JSON.parse(tatCa[k]); if (now - v.t < CFG.GIO_TINH_CANH * 3600000) nguon.push(v); else if (now - v.t > CFG.NGAY_GIU_MAY * 86400000) p.deleteProperty(k); } catch (e) {}
     });
     const kMat = 'MAT|' + san + '|' + shop;
     let mat = tatCa[kMat] ? JSON.parse(tatCa[kMat]) : null;
@@ -450,6 +456,26 @@ function kiemTra_() {
     ghiJ(kMat, mat);
   });
   try { kiemCao(now, tatCa, gio); } catch (e) { console.log('kiem cao loi', e); }
+  if (phutTrongNgay(now) % 10 === 0) { try { gopTrung(now, tatCa); } catch (e) { console.log('gop trung loi', e); } }
+}
+
+/* 1.0.9: cùng tên máy + cùng shop + cùng nguồn mà có nhiều mã (tab cũ đăng ký lại) → giữ dòng mới nhất,
+   xoá dòng cũ đã im lặng. Hai dòng cùng đang sống (2 tab thật) thì giữ cả hai. */
+function gopTrung(now, tatCa) {
+  const nhom = {};
+  Object.keys(tatCa).forEach(function (k) {
+    if (k.indexOf('S|') !== 0) return;
+    let v; try { v = JSON.parse(tatCa[k]); } catch (e) { return; }
+    const ss = k.split('|'), g = [v.ten, ss[1], ss[2], ss[3]].join('|');
+    (nhom[g] = nhom[g] || []).push({ k: k, v: v });
+  });
+  const p = P(), song = dangCanh(now);
+  Object.keys(nhom).forEach(function (g) {
+    const ds = nhom[g];
+    if (ds.length < 2) return;
+    ds.sort(function (a, b) { return b.v.t - a.v.t; });
+    ds.slice(1).forEach(function (x) { if (!song(x.v)) { p.deleteProperty(x.k); nk('gop_dong', x.v.ten, g.split('|').slice(1).join(' '), 'xoá dòng trùng cũ (tín hiệu cuối ' + gioPhut(x.v.t) + ')'); } });
+  });
 }
 
 /* ------------- máy của Cao im lặng: báo nhóm; máy khác: ghi nhật ký ------------- */
@@ -460,7 +486,7 @@ function kiemCao(now, tatCa, gio) {
     if (k.indexOf('S|') !== 0) return;
     let v; try { v = JSON.parse(tatCa[k]); } catch (e) { return; }
     const ss = k.split('|'), noi = ss[1] + ' ' + ss[2] + (ss[3] === 'nhanh' ? ' (Nhanh.vn)' : ss[3] === 'ke' ? ' (chạy ké)' : '');
-    if (now - v.t > 36 * 3600000) return;
+    if (now - v.t > CFG.GIO_TINH_CANH * 3600000) return;
     // ghi nhật ký 1 lần khi 1 máy bắt đầu im lặng / cần người (mọi máy)
     if (gio && !dangCanh(now)(v) && !c.get('IMG|' + k + '|' + v.t)) { c.put('IMG|' + k + '|' + v.t, '1', 21600); nk('may_im', v.ten, noi, moTaNguon(v, now).replace(/^[^:]+: /, '')); }
     if (ss[3] !== 'san' && ss[3] !== 'ke') return;
@@ -656,28 +682,84 @@ function doGet(e) {
   if (e.parameter.dong_ghep === '1') { P().deleteProperty('GHEP_MO'); nk('ghep', 'trang nơi tổng', '', 'đóng cửa ghép'); }
   const now = Date.now(), tatCa = P().getProperties(), gh = banGithub();
   const kt = Number(tatCa.LAN_KT || 0);
-  const may = {};
-  Object.keys(tatCa).forEach(function (k) { if (k.indexOf('MAY|') === 0) try { may[k.slice(4)] = JSON.parse(tatCa[k]); } catch (x) {} });
-  let hang = '';
-  CFG.SHOPS.concat([['nhanh', 'Nhanh.vn']]).forEach(function (ss) {
-    Object.keys(tatCa).filter(function (k) { return ss[0] === 'nhanh' ? /^S\|[^|]+\|[^|]+\|nhanh\|/.test(k) : k.indexOf('S|' + ss[0] + '|' + ss[1] + '|san|') === 0; }).forEach(function (k) {
-      let v; try { v = JSON.parse(tatCa[k]); } catch (x) { return; }
-      const tk = k.split('|')[4], m = may[tk] || {}, file = m.file || '';
-      const phut = Math.round((now - v.t) / 60000);
-      const song = dangCanh(now)(v);
-      const moi = gh[file] && v.ban && v.ban !== gh[file];
-      hang += '<tr><td>' + esc(ss[0] === 'nhanh' ? 'Nhanh.vn · ' + k.split('|')[2] + ' ' + k.split('|')[1] : tenShop(ss[0], ss[1])) + '</td><td>' + esc(v.ten) + (m.cao ? ' ★' : '')
-        + '</td><td class="' + (song ? 'ok' : 'loi') + '">' + esc(song ? 'đang canh' : moTaNguon(v, now).replace(/^[^:]+: /, '')) + '</td><td>' + phut + ' phút trước</td><td'
-        + (moi ? ' class="loi"' : '') + '>' + esc(v.ban) + (gh[file] ? (moi ? ' → GitHub ' + esc(gh[file]) : ' ✓') : '') + '</td></tr>';
-    });
-  });
   const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nơi tổng canh đơn</title><base target="_top">'
-    + '<style>body{font:15px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}.ok{color:#14853b;font-weight:700}.loi{color:#c0341d;font-weight:700}</style></head><body>'
+    + '<style>body{font:15px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}.ok{color:#14853b;font-weight:700}.loi{color:#c0341d;font-weight:700}.xam{color:#8a857d}.cam{color:#b86e00;font-weight:700}tr.may{cursor:pointer}tr.may:hover{background:#faf7f2}tr.ct>td{background:#faf8f4;padding:4px 8px 12px 28px}tr.ct table{background:transparent}tr.ct td,tr.ct th{border-bottom:1px solid #eee;padding:4px 8px;font-size:14px}.canh{background:#fdecea;border:1px solid #c0341d;padding:8px 12px;margin:8px 0}</style></head><body>'
     + '<h2>Nơi tổng canh đơn hoả tốc</h2><p>Lần kiểm gần nhất: ' + (kt ? gioPhut(kt) + ' (' + Math.round((now - kt) / 60000) + ' phút trước)' : 'chưa chạy') + ' · '
     + (trongGio(now) ? 'trong giờ canh' : 'ngoài giờ canh') + ' · nơi tổng bản ' + CFG.PHIEN_BAN + ' · <a href="' + urlApp() + '?xem=nk">xem nhật ký</a>' + (imNhom() ? ' (chế độ yên)' : '') + '</p>'
-    + '<table><tr><th>Shop</th><th>Máy</th><th>Tình trạng</th><th>Tín hiệu</th><th>Bản script</th></tr>' + (hang || '<tr><td colspan=5>Chưa có máy nào gửi tín hiệu</td></tr>') + '</table>'
-    + '<p>★ = máy Main (máy Cao). Bản đỏ = máy chưa lên bản mới trên GitHub.</p>' + htmlNhanhApi(now, tatCa) + htmlGhep(now, tatCa) + htmlBangBan(now, tatCa) + '</body></html>';
+    + htmlMay(now, tatCa, gh) + htmlNhanhApi(now, tatCa) + htmlGhep(now, tatCa) + '</body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('Nơi tổng canh đơn');
+}
+
+/* 1.0.9: mỗi máy 1 dòng (gộp theo tên máy), bấm dòng mở chi tiết từng shop và từng script. */
+function ngayGio(t) { return t ? Utilities.formatDate(new Date(t), CFG.TZ, 'HH:mm dd/MM') : '—'; }
+function luc(now, t) {
+  if (!t) return '—';
+  const p = Math.round((now - t) / 60000);
+  return p < 60 ? p + ' phút trước' : p < 1440 ? Math.floor(p / 60) + ' giờ trước' : ngayGio(t);
+}
+function tenSan(san) { return san === 'shopee' ? 'Shopee' : san === 'tiktok' ? 'TikTok' : san; }
+function htmlMay(now, tatCa, gh) {
+  const bb = bangBan(now, tatCa), mainTen = tatCa.MAIN_TEN || '', song = dangCanh(now), gio = trongGio(now);
+  const may = {};
+  const lay = function (ten) { return may[ten] = may[ten] || { ten: ten, main: ten === mainTen, nguon: [], file: {}, cuoi: 0 }; };
+  Object.keys(tatCa).forEach(function (k) {
+    if (k.indexOf('S|') !== 0) return;
+    let v; try { v = JSON.parse(tatCa[k]); } catch (x) { return; }
+    if (!v.ten) return;
+    const ss = k.split('|'), m = lay(v.ten);
+    m.nguon.push({ san: ss[1], shop: ss[2], loai: ss[3], v: v, song: song(v) });
+    m.cuoi = Math.max(m.cuoi, v.t || 0);
+  });
+  bb.may.forEach(function (x) { const m = lay(x.ten); m.file = x.file; m.cuoi = Math.max(m.cuoi, x.cuoi || 0); m.du = x.du; });
+  // shop không còn máy nào canh (chỉ tính máy có tín hiệu trong 36 giờ, như cảnh báo)
+  const hetMay = gio ? CFG.SHOPS.filter(function (ss) {
+    const co = Object.keys(may).some(function (t) { return may[t].nguon.some(function (n) { return n.san === ss[0] && n.shop === ss[1] && n.loai !== 'nhanh' && now - n.v.t < CFG.GIO_TINH_CANH * 3600000; }); });
+    const canh = Object.keys(may).some(function (t) { return may[t].nguon.some(function (n) { return n.san === ss[0] && n.shop === ss[1] && n.loai !== 'nhanh' && n.song; }); });
+    return co && !canh;
+  }) : [];
+  const ds = Object.keys(may).map(function (t) {
+    const m = may[t];
+    const shopSong = {}, shopCo = {};
+    m.nguon.forEach(function (n) { if (n.loai === 'nhanh') return; const s = n.san + '|' + n.shop; shopCo[s] = 1; if (n.song) shopSong[s] = 1; });
+    m.soSong = Object.keys(shopSong).length; m.soShop = Object.keys(shopCo).length;
+    m.nhanhSong = m.nguon.some(function (n) { return n.loai === 'nhanh' && n.song; });
+    m.canNguoi = m.nguon.filter(function (n) { return CAN_NGUOI.indexOf(n.v.tt) >= 0 && now - n.v.t <= cuaSo(n.v.ck); });
+    // máy Cao trong giờ canh: shop có tín hiệu 36 giờ mà không còn nguồn nào sống → đỏ
+    m.hong = m.main && gio ? Object.keys(shopCo).filter(function (s) { return !shopSong[s] && m.nguon.some(function (n) { return n.san + '|' + n.shop === s && now - n.v.t < CFG.GIO_TINH_CANH * 3600000; }); }) : [];
+    m.song = m.soSong > 0 || m.nhanhSong;
+    return m;
+  }).sort(function (a, b) { return (b.main - a.main) || (b.song - a.song) || (b.cuoi - a.cuoi) || a.ten.localeCompare(b.ten); });
+  let h = '<h3>Các máy</h3>';
+  hetMay.forEach(function (ss) { h += '<div class="canh">⚠️ <b>' + esc(tenShop(ss[0], ss[1]) + ' ' + tenSan(ss[0])) + '</b>: không còn máy nào canh</div>'; });
+  h += '<table><tr><th>Máy</th><th>Tình trạng</th><th>Tín hiệu cuối</th><th>Bản script</th></tr>';
+  if (!ds.length) h += '<tr><td colspan=4>Chưa có máy nào nối nơi tổng</td></tr>';
+  ds.forEach(function (m, i) {
+    let tt, lop;
+    if (m.hong.length) { tt = 'ngừng canh ' + m.hong.map(function (s) { const x = s.split('|'); return x[1] + ' ' + tenSan(x[0]); }).join(', '); lop = 'loi'; }
+    else if (m.canNguoi.length) { tt = 'cần người: ' + m.canNguoi.map(function (n) { return n.shop + ' ' + tenSan(n.san) + ' ' + (n.v.tt === 'dang_xuat' ? 'đăng xuất' : 'xác minh'); }).join(', '); lop = 'cam'; }
+    else if (m.song) { tt = m.soShop ? 'đang canh ' + m.soSong + '/' + m.soShop + ' shop' + (m.nhanhSong ? ' + Nhanh.vn' : '') : 'đang chạy Nhanh.vn'; lop = 'ok'; }
+    else if (m.nguon.length) { tt = 'đang tắt từ ' + ngayGio(m.cuoi); lop = 'xam'; }
+    else { tt = 'không canh đơn · thấy lúc ' + ngayGio(m.cuoi); lop = 'xam'; }
+    const f = Object.keys(m.file);
+    const fGan = f.filter(function (x) { return now - m.file[x].t <= CFG.NGAY_MAY_NGHI * 86400000; });   // dòng chính chỉ hiện script còn chạy gần đây
+    const fHien = fGan.length ? fGan : f;
+    const ban = fHien.length ? fHien.map(function (x) { const v = m.file[x]; return '<span class="' + (v.moi ? '' : 'loi') + '">' + esc((CFG.TEN_FILE[x] || x).replace(/ \(gộp 2 shop\)/, '')) + ' ' + esc(v.ban || '?') + (v.moi ? ' ✓' : ' ✗') + '</span>'; }).join(' · ') : '—';
+    h += '<tr class="may" onclick="var r=document.getElementById(\'ct' + i + '\');r.style.display=r.style.display===\'none\'?\'\':\'none\'">'
+      + '<td><b>' + esc(m.ten) + '</b>' + (m.main ? ' ★' : '') + ' <small class="xam">▸</small></td><td class="' + lop + '">' + esc(tt) + '</td><td>' + luc(now, m.cuoi) + '</td><td>' + ban + '</td></tr>';
+    // chi tiết
+    let ct = '<table><tr><th>Shop</th><th>Nguồn</th><th>Tình trạng</th><th>Tín hiệu</th><th>Bản</th></tr>';
+    m.nguon.sort(function (a, b) { return (a.san + a.shop + a.loai).localeCompare(b.san + b.shop + b.loai) || b.v.t - a.v.t; }).forEach(function (n) {
+      const loai = n.loai === 'nhanh' ? 'Nhanh.vn' : n.loai === 'ke' ? 'chạy ké' : 'tab sàn';
+      const mt = n.song ? 'đang canh' : moTaNguon(n.v, now).replace(/^[^:]+: /, '');
+      const lopN = n.song ? 'ok' : CAN_NGUOI.indexOf(n.v.tt) >= 0 && now - n.v.t <= cuaSo(n.v.ck) ? 'cam' : 'xam';
+      ct += '<tr><td>' + esc(n.loai === 'nhanh' ? n.shop + ' ' + tenSan(n.san) : tenShop(n.san, n.shop) + ' ' + tenSan(n.san)) + '</td><td>' + loai + '</td><td class="' + lopN + '">' + esc(mt) + '</td><td>' + luc(now, n.v.t) + '</td><td>' + esc(n.v.ban || '') + '</td></tr>';
+    });
+    if (!m.nguon.length) ct += '<tr><td colspan=5 class="xam">Máy này không gửi tín hiệu canh đơn</td></tr>';
+    ct += '</table>';
+    if (f.length) ct += '<p><small>Script trên máy: ' + f.map(function (x) { const v = m.file[x]; return esc(CFG.TEN_FILE[x] || x) + ' ' + esc(v.ban || '?') + (v.gh ? ' (GitHub ' + esc(v.gh) + ')' : '') + ', thấy ' + luc(now, v.t); }).join(' · ') + '</small></p>';
+    h += '<tr class="ct" id="ct' + i + '" style="display:none"><td colspan=4>' + ct + '</td></tr>';
+  });
+  return h + '</table><p><small>★ = máy Main (máy Cao) · bấm 1 dòng để xem chi tiết · xám = máy đang tắt (bình thường, không báo) · ✗ đỏ = chưa lên bản mới trên GitHub · máy tắt quá ' + CFG.NGAY_GIU_MAY + ' ngày tự xoá khỏi bảng.</small></p>';
 }
 
 
