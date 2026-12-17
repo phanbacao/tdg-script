@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn Shopee 🟠
 // @namespace    sonmochuong
-// @version      1.1.4
+// @version      1.1.5
 // @description  1 bản cho cả 2 shop Shopee (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn + chưa in nhãn → nơi tổng → Lark. Tab Shopee đóng/treo thì chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -35,6 +35,17 @@
    CANH ĐƠN SHOPEE — 1 BẢN CHO CẢ 2 SHOP (Sơn Mộc Hương = SMH, Trầm Hương Hà Xá = THHX)
    Cài 1 lần vào Tampermonkey của mỗi profile, KHÔNG cần sửa gì: script tự biết profile đang đăng
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH 🟠" và "Canh đơn THHX" (tắt 2 bản cũ sau khi cài).
+
+   ---------------------------------------------------------------------------
+   BẢN 1.1.5 (17/12/2026) — NẠP NHANH BẢN MỚI TỪ GITHUB, MÁY KHÔNG PHẢI BẤM GÌ
+   - Trước: Tampermonkey tự cập nhật rất chậm, nhiều giờ sau khi gộp bản mới máy vẫn chạy bản cũ.
+   - Nay: script tự hỏi GitHub 10 phút 1 lần (1 tab/máy, file không đổi thì không tải lại), thấy bản mới
+     hợp lệ thì cất vào kho Tampermonkey; mở/tải lại trang là chạy bản mới ngay. Tab canh tự tải lại lúc
+     rảnh để lên bản (trang mượn chờ lần mở trang sau). Nơi tổng thấy đúng số bản đang chạy.
+   - Phương án B: bản tải về lỗi khi chạy -> tự quay về bản cài sẵn + báo nhóm Cao hệ thống; trang chặn
+     chạy mã tải về -> chờ Tampermonkey tự cập nhật như cũ (@updateURL vẫn giữ). Bản mới đổi quyền
+     (@grant/@connect) thì chỉ lên qua Tampermonkey. Chi tiết: khối "NẠP NHANH" đầu mã.
+   - Kiểm bản mới (cảnh báo 8 tiếng) đọc kết quả của bộ nạp, không tự hỏi GitHub riêng nữa.
 
    ---------------------------------------------------------------------------
    MỚI Ở BẢN 1.1.4 (17/12/2026) — tổng kiểm tra, sửa lỗi
@@ -219,6 +230,200 @@
 
 (function () {
   'use strict';
+
+  const PHIEN_BAN = '1.1.5'; // 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+
+  /* ==========================================================================
+     BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
+     Vì sao: Tampermonkey tự cập nhật rất chậm (có máy trễ nhiều giờ sau khi GitHub có bản mới).
+     Cách chạy:
+     - Bản Tampermonkey đang cài ("bản cài") làm BỘ NẠP. Cứ 10 phút, 1 tab trên máy hỏi GitHub (file không
+       đổi thì GitHub chỉ trả "không đổi", không tải lại cả file). Thấy bản MỚI HƠN bản cài, đúng tên script,
+       đủ đuôi file, số bản khớp, dịch thử không lỗi cú pháp, không đổi quyền (@grant/@connect/@require)
+       thì cất vào kho Tampermonkey (1 bản duy nhất, ~200 KB).
+     - Mở / tải lại trang: có bản cất mới hơn bản cài thì CHẠY BẢN CẤT ngay trong script (vẫn dùng được
+       GM_*), bỏ phần còn lại của bản cài. Bản cất báo nơi tổng đúng số bản của nó.
+     - Tab canh tự tải lại (lúc rảnh, mỗi bản tối đa 3 lần, cách nhau 10 phút) để lên bản cất.
+       Trang mượn (Facebook, Gmail, Duoke…) KHÔNG tự tải lại: lần mở trang sau mới lên bản.
+     PHƯƠNG ÁN B:
+     - Bản cất lỗi ngay lúc chạy -> ghi "hỏng" (trang đó không chạy lại bản này; hỏng ở 2 trang thì bỏ hẳn),
+       chạy tiếp bản cài, báo nhóm Cao hệ thống 1 lần.
+     - Trang chặn chạy mã tải về (CSP) -> chạy bản cài như cũ, chờ Tampermonkey tự cập nhật (@updateURL).
+     - Bộ nạp luôn là bản cài, không phải bản cất: bản mới có lỗi ngầm thì bản sửa sau vẫn về máy được.
+     - GitHub lùi bản (revert về số bản cũ) -> 10 phút sau bỏ bản cất, chạy lại bản cài.
+     - Bản cài bằng hoặc mới hơn bản cất (Tampermonkey đã tự cập nhật) -> bỏ bản cất.
+     ========================================================================== */
+  const NAP = (function () {
+    const TEN = 'shopee';
+    const LINK = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js';
+    const DAU = 'TDG_NAP_NHANH_1';                 // dấu "bản này có bộ nạp nhanh" (thiếu dấu thì không cất)
+    const CHU_KY = 10 * 60000;                     // 10 phút hỏi GitHub 1 lần cho cả máy (mọi tab chung)
+    const G = typeof globalThis !== 'undefined' ? globalThis : window;
+    const CO = '__tdg_nap_' + TEN;                  // cờ chống nạp lồng nhau (phòng khi eval không cùng phạm vi)
+    // Bản cất được bộ nạp chạy thì thấy biến __TDG_NAP_CHA__ của bộ nạp -> không nạp tiếp, không hỏi GitHub.
+    const LA_CON = typeof __TDG_NAP_CHA__ !== 'undefined';
+    const lay = function (k, d) { try { const v = GM_getValue(k); return v === undefined || v === null || v === '' ? d : v; } catch (e) { return d; } };
+    const dat = function (k, v) { try { GM_setValue(k, v); } catch (e) {} };
+    function ghi(m) {
+      const a = lay('nap_nk', []); const ds = Array.isArray(a) ? a : [];
+      ds.push({ t: Date.now(), m: String(m).slice(0, 300) }); while (ds.length > 30) ds.shift(); dat('nap_nk', ds);
+      try { console.log('[nạp nhanh ' + TEN + '] ' + m); } catch (e) {}
+    }
+    function soSanh(a, b) {   // >0: a mới hơn b
+      const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+      for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p > q ? 1 : -1; }
+      return 0;
+    }
+    function khoiDau(src) { const m = /\/\/ ==UserScript==([\s\S]*?)\/\/ ==\/UserScript==/.exec(String(src || '')); return m ? m[1] : ''; }
+    function the(meta, k) { const m = new RegExp('^\\s*//\\s*@' + k + '[ \\t]+(.+?)\\s*$', 'm').exec(String(meta || '')); return m ? m[1] : ''; }
+    function quyen(meta) {
+      return (String(meta || '').match(/^\s*\/\/\s*@(grant|connect|require|resource)[ \t]+.+$/gm) || [])
+        .map(function (s) { return s.replace(/^\s*\/\/\s*/, '').replace(/\s+/g, ' ').trim(); }).sort().join('|');
+    }
+    function metaCai() { try { return (typeof GM_info !== 'undefined' && GM_info && GM_info.scriptMetaStr) || ''; } catch (e) { return ''; } }
+    // Kiểm 1 bản tải về. Trả '' nếu dùng được; lỗi "lâu dài" (file trên GitHub sai) có dấu * đầu.
+    function kiemMa(src) {
+      src = String(src || '');
+      const m = khoiDau(src);
+      if (!m) return 'thiếu khối ==UserScript==';
+      const mc = metaCai();
+      if (!mc) return 'không đọc được thông tin bản cài (GM_info)';
+      if (the(m, 'name') !== the(mc, 'name')) return '*sai tên script';
+      const ban = the(m, 'version');
+      if (!/^\d+(\.\d+)*$/.test(ban)) return '*không đọc được số bản';
+      if (src.indexOf("const PHIEN_BAN = '" + ban + "'") < 0) return '*số bản trong mã khác @version';
+      if (src.indexOf(DAU) < 0) return '*bản này không có bộ nạp nhanh';
+      if (!/\}\)\(\);?\s*$/.test(src)) return 'file tải về bị cụt';
+      if (quyen(m) !== quyen(mc)) return '*bản mới đổi quyền (@grant/@connect/@require) — chờ Tampermonkey tự cập nhật';
+      return '';
+    }
+    function dichThu(src) {
+      try { new Function(src); return ''; }   // chỉ dịch, không chạy
+      catch (e) { return e && e.name === 'EvalError' ? 'trang này chặn dịch mã tải về (CSP)' : '*lỗi cú pháp: ' + (e && e.message); }
+    }
+    // Trang/Tampermonkey cho chạy mã tải về không, và eval có thấy biến + GM_* của script không (eval trực tiếp)
+    const EVAL_DUOC = (function () { try { const __thu = 2; return eval('__thu + typeof GM_getValue') === '2function'; } catch (e) { return false; } })();
+    function docCat() { const c = lay('nap_cat', null); return c && typeof c === 'object' && typeof c.ma === 'string' && c.ban ? c : null; }
+    function docHong() { const h = lay('nap_hong', {}); return h && typeof h === 'object' ? h : {}; }
+    function hong(ban) {
+      const x = docHong()[ban]; if (!x) return false;
+      const ds = Array.isArray(x.host) ? x.host : [];
+      return !!x.tat || ds.length >= 2 || ds.indexOf(location.host) >= 0;
+    }
+    function danhDauHong(ban, loi, tat) {
+      const h = docHong(); const x = h[ban] || { host: [] };
+      if (!Array.isArray(x.host)) x.host = [];
+      x.t = Date.now(); x.loi = String(loi).slice(0, 200); if (tat) x.tat = 1;
+      if (!tat && x.host.indexOf(location.host) < 0) x.host.push(location.host);
+      h[ban] = x;
+      Object.keys(h).sort(soSanh).slice(0, -5).forEach(function (k) { delete h[k]; });   // giữ 5 bản gần nhất
+      dat('nap_hong', h);
+    }
+    function baoCao(m) { dat('nap_bao', String(m).slice(0, 400)); }
+    function luuEtag(hd, ban, kq) { const m = /^etag:\s*(.+?)\s*$/im.exec(String(hd || '')); if (m) dat('nap_etag', { e: m[1], ban: ban, kq: kq }); }
+
+    // Nhận kết quả hỏi GitHub. Trả mã kết quả (để thử).
+    function nhan(status, src, hd) {
+      if (status === 304) return 'khong_doi';
+      if (status !== 200 || !src) { ghi('GitHub trả mã ' + status); return 'loi_mang'; }
+      src = String(src);
+      const ban = the(khoiDau(src), 'version');
+      if (!ban) { ghi('GitHub trả nội dung lạ (không có @version)'); return 'khong_hop_le'; }
+      const gh = lay('nap_gh', {}); if (!gh || gh.ban !== ban) dat('nap_gh', { ban: ban, t: Date.now() });
+      const c = docCat();
+      if (soSanh(ban, PHIEN_BAN) <= 0) {
+        // GitHub không mới hơn bản cài: bỏ bản cất (GitHub lùi bản). Chờ 10 phút phòng GitHub (CDN) trả bản cũ chốc lát.
+        if (c && Date.now() - c.t >= CHU_KY) { dat('nap_cat', null); ghi('GitHub đang là bản ' + ban + ' (không mới hơn bản cài ' + PHIEN_BAN + ') -> bỏ bản cất ' + c.ban); }
+        if (!c || Date.now() - c.t >= CHU_KY) luuEtag(hd, ban, 'khong_moi');
+        return 'khong_moi';
+      }
+      if (c && c.ban === ban) { luuEtag(hd, ban, 'da_cat'); return 'da_co'; }
+      if (c && soSanh(ban, c.ban) < 0 && Date.now() - c.t < CHU_KY) return 'cho_cdn';
+      const x = docHong()[ban]; if (x && x.tat) { luuEtag(hd, ban, 'hong'); return 'hong'; }
+      const ly = kiemMa(src) || dichThu(src);
+      if (ly) {
+        const lauDai = ly.charAt(0) === '*';
+        ghi('chưa cất bản ' + ban + ': ' + ly.replace(/^\*/, ''));
+        if (/^\*lỗi cú pháp/.test(ly)) { danhDauHong(ban, ly.slice(1), true); baoCao('bản ' + ban + ' trên GitHub lỗi cú pháp, máy giữ bản ' + PHIEN_BAN + ': ' + ly.slice(1)); }
+        if (lauDai) luuEtag(hd, ban, 'khong_hop_le');   // lỗi tạm (cụt, CSP) thì lần sau tải lại cả file
+        return 'khong_hop_le';
+      }
+      dat('nap_cat', { ban: ban, t: Date.now(), ma: src });
+      luuEtag(hd, ban, 'da_cat');
+      ghi('đã cất bản ' + ban + ' (' + Math.round(src.length / 1024) + ' KB) — mở/tải lại trang là chạy bản này');
+      return 'da_cat';
+    }
+    function kiemGitHub(ngay) {
+      if (!ngay && Date.now() - Number(lay('nap_kiem', 0) || 0) < CHU_KY) return false;
+      dat('nap_kiem', Date.now());   // nhận lượt: các tab khác thấy mốc mới thì thôi
+      const et = lay('nap_etag', {}) || {}, c = docCat(), hd = { 'Cache-Control': 'no-cache' };
+      // chỉ hỏi "đổi chưa" khi kết quả lần trước còn nguyên (bản cất bị xoá thì tải lại cả file)
+      if (et.e && (et.kq !== 'da_cat' || (c && c.ban === et.ban))) hd['If-None-Match'] = et.e;
+      try {
+        GM_xmlhttpRequest({ method: 'GET', url: LINK + '?t=' + Date.now(), timeout: 30000, headers: hd,
+          onload: function (r) { try { nhan(r.status, r.responseText, r.responseHeaders); } catch (e) { ghi('lỗi đọc GitHub: ' + e.message); } },
+          onerror: function () { ghi('mất kết nối GitHub'); },
+          ontimeout: function () { ghi('GitHub quá lâu không trả lời'); } });
+      } catch (e) { ghi('lỗi gọi GitHub: ' + e.message); }
+      return true;
+    }
+    function batDau() {
+      setTimeout(function () { kiemGitHub(false); }, (60 + Math.random() * 60) * 1000);
+      setInterval(function () { kiemGitHub(false); }, (120 + Math.random() * 60) * 1000);
+    }
+    // Chạy bản cất (eval trực tiếp: bản cất thấy GM_* như bản cài). Trả null nếu chạy xong, lỗi nếu ném lỗi.
+    function chayMa(ma, ban) {
+      const __TDG_NAP_CHA__ = { ban: ban, cai: PHIEN_BAN };
+      try { eval(ma + '\n//# sourceURL=nap-nhanh-' + TEN + '-' + ban + '.user.js'); return null; }
+      catch (e) { return e || new Error('lỗi không rõ'); }
+    }
+    // true = đã chạy bản cất, bản cài dừng tại đây
+    function chayBanCat() {
+      if (LA_CON) return false;
+      try { batDau(); } catch (e) {}
+      const c = docCat();
+      if (!c) return false;
+      if (soSanh(c.ban, PHIEN_BAN) <= 0) { dat('nap_cat', null); ghi('bản cài ' + PHIEN_BAN + ' đã bằng/mới hơn bản cất ' + c.ban + ' -> bỏ bản cất'); return false; }
+      if (hong(c.ban) || G[CO]) return false;
+      const ly = kiemMa(c.ma);
+      if (ly) { ghi('bản cất ' + c.ban + ' không chạy: ' + ly.replace(/^\*/, '')); return false; }
+      if (!EVAL_DUOC) {
+        ghi('trang ' + location.host + ' chặn chạy mã tải về -> chạy bản cài ' + PHIEN_BAN);
+        if (lay('nap_bao_csp', '') !== c.ban) { dat('nap_bao_csp', c.ban); baoCao('trang ' + location.host + ' chặn chạy mã tải về, chưa lên được bản ' + c.ban + ' (đang chạy ' + PHIEN_BAN + ', chờ Tampermonkey tự cập nhật)'); }
+        return false;
+      }
+      G[CO] = c.ban;
+      const loi = chayMa(c.ma, c.ban);
+      if (!loi) return true;
+      G[CO] = 0;
+      const chu = (loi.name || 'Lỗi') + ': ' + (loi.message || loi);
+      if (loi.name === 'EvalError') { ghi('trang ' + location.host + ' chặn eval (' + chu + ') -> chạy bản cài ' + PHIEN_BAN); return false; }
+      danhDauHong(c.ban, chu);
+      ghi('bản cất ' + c.ban + ' lỗi khi chạy trên ' + location.host + ' (' + chu + ') -> chạy bản cài ' + PHIEN_BAN);
+      baoCao('bản ' + c.ban + ' tải từ GitHub lỗi khi chạy trên ' + location.host + ' (' + chu.slice(0, 150) + '), máy chạy lại bản cài ' + PHIEN_BAN);
+      return false;
+    }
+    return {
+      laCon: LA_CON,
+      chayBanCat: chayBanCat,
+      // bản GitHub đang có: { ban, t = lúc máy thấy bản đó lần đầu }
+      github: function () { const g = lay('nap_gh', {}); return g && typeof g === 'object' ? g : {}; },
+      // bản cất mới hơn bản đang chạy, chạy được trên trang này -> nên tải lại tab canh (mỗi bản tối đa 3 lần, cách 10 phút)
+      banChoTaiLai: function (banDangChay) {
+        const c = docCat();
+        if (!c || !EVAL_DUOC || soSanh(c.ban, banDangChay) <= 0 || hong(c.ban)) return '';
+        const r = lay('nap_tai_lai', {}) || {};
+        if (r.ban === c.ban && ((r.lan || 0) >= 3 || Date.now() - (r.t || 0) < CHU_KY)) return '';
+        return c.ban;
+      },
+      ghiTaiLai: function (ban) { const r = lay('nap_tai_lai', {}) || {}; dat('nap_tai_lai', { ban: ban, t: Date.now(), lan: r.ban === ban ? (r.lan || 0) + 1 : 1 }); },
+      // tin cần báo nhóm Cao hệ thống (lấy 1 lần rồi xoá)
+      layBao: function () { const b = lay('nap_bao', ''); if (b) dat('nap_bao', ''); return b; },
+      nhatKy: function () { const a = lay('nap_nk', []); return Array.isArray(a) ? a : []; },
+      _thu: { nhan: nhan, kiemMa: kiemMa, kiemGitHub: kiemGitHub, soSanh: soSanh, quyen: quyen }
+    };
+  })();
+  if (NAP.chayBanCat()) return;   // đã chạy bản mới tải từ GitHub -> bản cài dừng ở đây
 
   /* ==========================================================================
      BẢN 1.1 — 1 BẢN CHO 2 SHOP + CHẠY KÉ TRÊN TRANG MƯỢN
@@ -538,7 +743,6 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' 🟠';   // bản 9.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '1.1.4'; // 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#f60;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 9.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -703,7 +907,7 @@
   }
   (function nkKhoiDong() {
     try { const o = nkGet(); if (o.dem) NK.dem = o.dem; } catch (e) {}
-    nkThem('▶ khởi động bản ' + PHIEN_BAN + ' · ' + location.hostname + location.pathname);
+    nkThem('▶ khởi động bản ' + PHIEN_BAN + ' · ' + (NAP.laCon ? 'nạp nhanh từ GitHub · ' : '') + location.hostname + location.pathname);
     window.addEventListener('pagehide', nkLuu);
     window.addEventListener('beforeunload', nkLuu);
   })();
@@ -3615,8 +3819,9 @@
   /* ---------- Bản 9.8: TỰ CẬP NHẬT từ GitHub ----------
      - Tampermonkey tự tải bản mới (link @updateURL). Script chỉ: ghi nhật ký,
        báo nhóm Cao hệ thống khi máy đã lên bản mới, tải lại trang (lúc rảnh, tối đa
-       1 lần/giờ) để nạp bản mới, và báo nếu sau 8 tiếng máy vẫn chưa lên bản. */
-  const CN_LINK = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js';
+       1 lần/giờ) để nạp bản mới, và báo nếu sau 8 tiếng máy vẫn chưa lên bản.
+     - 1.1.5: việc hỏi GitHub chuyển cho bộ NẠP NHANH (đầu mã); ở đây chỉ đọc kết quả, tải lại tab canh
+       khi đã cất bản mới (vài phút sau khi gộp), giữ cách cũ (Tampermonkey, 1 lần/giờ) làm phương án B. */
   function cnCuHon(a, b) {
     const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
     for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q; }
@@ -3637,46 +3842,42 @@
     const cu = GM_getValue('cn_ban_dang_chay', '');
     if (cu === PHIEN_BAN) return;
     GM_setValue('cn_ban_dang_chay', PHIEN_BAN);
-    if (cu) { log('ĐÃ LÊN BẢN ' + PHIEN_BAN + ' (trước đó ' + cu + ')'); tinHeThong('✅ đã tự cập nhật lên bản ' + PHIEN_BAN + ' (trước đó ' + cu + ')'); }
+    if (cu) { log('ĐÃ LÊN BẢN ' + PHIEN_BAN + ' (trước đó ' + cu + ')'); tinHeThong('✅ đã tự cập nhật lên bản ' + PHIEN_BAN + ' (trước đó ' + cu + ')' + (NAP.laCon ? ' — nạp nhanh từ GitHub' : '')); }
     else log('bản ' + PHIEN_BAN + ' chạy lần đầu trên máy này');
   }
   function cnKiem() {
-    const xong = function () { setTimeout(cnKiem, (50 + Math.random() * 20) * 60000); };
+    setTimeout(cnKiem, (2 + Math.random()) * 60000);
     try {
-      GM_xmlhttpRequest({ method: 'GET', url: CN_LINK + '?t=' + Date.now(), timeout: 30000, headers: { 'Cache-Control': 'no-cache' },
-        onload: function (r) {
-          try {
-            const m = /@version\s+([\d.]+)/.exec(String(r.responseText || ''));
-            if (!m || r.status >= 400) { log('kiểm tra bản mới: không đọc được GitHub (mã ' + r.status + ')'); return; }
-            const ban = m[1];
-            if (!cnCuHon(PHIEN_BAN, ban)) { GM_setValue('cn_thay', ''); log('kiểm tra bản mới: đang chạy bản mới nhất ' + PHIEN_BAN); return; }
-            let thay = {}; try { thay = JSON.parse(GM_getValue('cn_thay', '') || '{}') || {}; } catch (e) {}
-            if (thay.ban !== ban) { thay = { ban: ban, t: Date.now() }; GM_setValue('cn_thay', JSON.stringify(thay)); }
-            const gio = (Date.now() - thay.t) / 3600000;
-            log('kiểm tra bản mới: GitHub có bản ' + ban + ', máy đang chạy ' + PHIEN_BAN + ' (thấy từ ' + gio.toFixed(1) + ' giờ trước) — chờ Tampermonkey tự cài');
-            if (gio >= 8 && !thay.bao) {
-              thay.bao = 1; GM_setValue('cn_thay', JSON.stringify(thay));
-              tinHeThong('⚠ GitHub đã có bản ' + ban + ' hơn 8 tiếng mà máy này vẫn chạy bản ' + PHIEN_BAN + '. Cần mở Tampermonkey trên máy này → Kiểm tra cập nhật.');
-            }
-            const lan = Number(GM_getValue('cn_tai_lai', 0) || 0);
-            // 1.1.4: chỉ tab đang canh mới tự tải lại. Trước đây cả tab phụ (nhân sự đang mở chi tiết đơn / chat)
-            // cũng bị chuyển về trang danh sách đơn mỗi giờ khi GitHub có bản mới.
-            const cTab = docTabChinh();
-            if (Date.now() - lan > 60 * 60000 && !dangChay && cTab && cTab.id === ID_TAB && !cTab.nhuong) {
-              GM_setValue('cn_tai_lai', Date.now());
-              taiLaiAnToan('nạp bản mới ' + ban + ' (nếu Tampermonkey đã cài xong)');
-            }
-          } catch (e) { log('kiểm tra bản mới lỗi: ' + e.message); }
-        },
-        onerror: function () { log('kiểm tra bản mới: mất kết nối GitHub'); },
-        ontimeout: function () { log('kiểm tra bản mới: GitHub quá lâu không trả lời'); } });
+      // 1.1.5: không tự hỏi GitHub nữa — bộ nạp nhanh (NAP, đầu mã) hỏi 10 phút 1 lần cho cả máy
+      const ban = NAP.github().ban || '';
+      if (!ban || !cnCuHon(PHIEN_BAN, ban)) { if (GM_getValue('cn_thay', '')) GM_setValue('cn_thay', ''); }
+      else {
+        let thay = {}; try { thay = JSON.parse(GM_getValue('cn_thay', '') || '{}') || {}; } catch (e) {}
+        if (thay.ban !== ban) { thay = { ban: ban, t: Date.now() }; GM_setValue('cn_thay', JSON.stringify(thay)); log('kiểm tra bản mới: GitHub có bản ' + ban + ', máy đang chạy ' + PHIEN_BAN); }
+        const gio = (Date.now() - thay.t) / 3600000;
+        if (gio >= 8 && !thay.bao) {
+          thay.bao = 1; GM_setValue('cn_thay', JSON.stringify(thay));
+          tinHeThong('⚠ GitHub đã có bản ' + ban + ' hơn 8 tiếng mà máy này vẫn chạy bản ' + PHIEN_BAN + ' (nạp nhanh không chạy được). Cần mở Tampermonkey trên máy này → Kiểm tra cập nhật.');
+        }
+      }
+      // chỉ tab đang canh mới tự tải lại; tab phụ nhân sự đang làm việc không bị chuyển trang
+      const cTab = docTabChinh();
+      const laTabCanh = !KE && !dangChay && cTab && cTab.id === ID_TAB && !cTab.nhuong;
+      const moi = NAP.banChoTaiLai(PHIEN_BAN);
+      if (moi && laTabCanh) { NAP.ghiTaiLai(moi); taiLaiAnToan('nạp nhanh bản ' + moi + ' từ GitHub'); return; }
+      // phương án B (cũ): Tampermonkey tự cài bản mới thì tải lại trang (tối đa 1 lần/giờ) để chạy bản đó
+      const lan = Number(GM_getValue('cn_tai_lai', 0) || 0);
+      if (ban && cnCuHon(PHIEN_BAN, ban) && Date.now() - lan > 60 * 60000 && laTabCanh) {
+        GM_setValue('cn_tai_lai', Date.now());
+        taiLaiAnToan('nạp bản mới ' + ban + ' (nếu Tampermonkey đã cài xong)');
+      }
     } catch (e) { log('kiểm tra bản mới lỗi: ' + e.message); }
-    xong();
   }
   function cnBatDau() {
     try { cnThieuLink(); } catch (e) {}
     try { cnBaoLenBan(); } catch (e) { log('báo lên bản lỗi: ' + e.message); }
-    setTimeout(cnKiem, (3 + Math.random() * 5) * 60000);
+    try { const b = NAP.layBao(); if (b) { log('nạp nhanh: ' + b); tinHeThong('⚠ nạp nhanh: ' + b); } } catch (e) {}
+    setTimeout(cnKiem, (1 + Math.random()) * 60000);
   }
 
   // Bản 9.5: tab nền gửi tin nhắc size thì CHỈ làm việc đó, không canh đơn
