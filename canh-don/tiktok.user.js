@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.1.1
+// @version      1.1.2
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -610,7 +610,7 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' ⚫';   // bản 6.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '1.1.1';
+  const PHIEN_BAN = '1.1.2'; // 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#0a8;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 6.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1148,11 +1148,24 @@
       else bao(j && j.loi === 'chi_may_cao' ? 'Chỉ máy Main (máy Cao) mới mở ghép được.' : 'Chưa mở được ghép (' + (j ? j.loi : 'mạng') + '). Thử lại sau ít phút.');
     });
   }
+  // 1.1.2: máy Main đặt/đổi mã dự phòng cố định. Mã do Cao tự gõ, chỉ gửi lên nơi tổng (nơi tổng cất bản băm).
+  function datMaDuPhong() {
+    if (!coHub()) { alert('Máy này chưa cài link nơi tổng.'); return; }
+    if (!HUB.token) { alert('Máy này chưa nối nơi tổng nên chưa đặt mã được.'); return; }
+    const ma = String(prompt('Mã dự phòng mới (6–12 chữ số). Máy mới gõ mã này vào ô "Mã ghép" là vào. Mã cũ sẽ hết dùng được.', '') || '').replace(/\D/g, '');
+    if (!ma) return;
+    if (ma.length < 6 || ma.length > 12) { alert('Mã cần 6–12 chữ số.'); return; }
+    hubGoi({ loai: 'dat_ma_du_phong', token: HUB.token, ma: ma }, function (j) {
+      if (j && j.ok) alert('Đã đặt mã dự phòng. Nhóm Lark hệ thống có tin báo (không kèm mã).');
+      else alert(j && j.loi === 'chi_may_cao' ? 'Chỉ máy Main (máy Cao) mới đặt được mã dự phòng.' : 'Chưa đặt được mã (' + (j ? j.loi : 'mạng') + '). Thử lại sau ít phút.');
+    });
+  }
   function hubMenu() {
     if (KE || HUB.menu) return;
     HUB.menu = true;
     try {
       GM_registerMenuCommand('Mở ghép máy mới (15 phút)', function () { moGhepMayMoi(); });
+      GM_registerMenuCommand('Đặt mã dự phòng (máy Cao)', function () { datMaDuPhong(); });
       GM_registerMenuCommand('Cấu hình máy này', function () { moCauHinhMay(false); });
     } catch (e) {}
   }
@@ -1201,7 +1214,7 @@
       p.innerHTML = '<div style="font-weight:800;font-size:18px;margin-bottom:6px">' + (lanDau ? 'Đặt tên cho máy này' : 'Cấu hình máy canh đơn') + ' · ' + TEN_NGAN + '</div>'
         + '<label>Tên máy (VD: CAO PC, MacBook phòng live)<input id="__m_ten" style="' + o + '" maxlength="40"></label>'
         + '<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input id="__m_cao" type="checkbox" style="width:18px;height:18px"> Máy này hiện bảng đầy đủ</label>'
-        + '<div id="__m_ghep_o" style="display:none"><label>Mã ghép 6 số (bỏ trống nếu máy Cao đã mở ghép)<input id="__m_ma" inputmode="numeric" style="' + o + '"></label></div>'
+        + '<div id="__m_ghep_o" style="display:none"><label>Mã ghép (gõ mã dự phòng; bỏ trống nếu máy Cao đã mở ghép)<input id="__m_ma" inputmode="numeric" style="' + o + '"></label></div>'
         + '<div id="__m_tt" style="font-size:13px;color:#5c5650;margin-bottom:8px"></div>'
         + '<div><button id="__m_luu" style="' + nut + 'background:#151311;color:#fff">Lưu</button>'
         + '<button id="__m_tao" style="' + nut + 'background:#fff;display:none">Mở ghép máy mới (15 phút)</button>'
@@ -1232,7 +1245,8 @@
         const j = (doiTen || !HUB.token) ? await hubDangKy($('__m_ma').value) : { ok: true };
         $('__m_kq').textContent = j.ok ? '✅ Đã lưu' + (HUB.token ? ' và nối nơi tổng.' : '.')
           : j.loi === 'can_ma_ghep' ? 'Đã lưu tên. Trên máy Cao: bấm biểu tượng Tampermonkey → "Mở ghép máy mới (15 phút)". Máy này tự nối trong 1–2 phút, không cần bấm gì thêm.'
-          : j.loi === 'ma_ghep_sai' ? 'Mã ghép sai hoặc đã hết hạn. Bỏ trống mã và nhờ máy Cao mở ghép.'
+          : j.loi === 'ma_ghep_sai' ? 'Mã ghép sai. Gõ lại mã dự phòng, hoặc bỏ trống mã và nhờ máy Cao mở ghép.'
+          : j.loi === 'tam_khoa' ? 'Ghép bằng mã đang tạm khoá 1 giờ vì gõ sai nhiều lần. Bỏ trống mã và nhờ máy Cao mở ghép 15 phút.'
           : 'Đã lưu tên, chưa nối được nơi tổng (' + (j.loi || 'lỗi') + '). Máy vẫn tự gửi thẳng Lark.';
         ve();
         if (j.ok) setTimeout(function () { p.remove(); }, 1500);
