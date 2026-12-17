@@ -2,7 +2,7 @@
 
 Các script Tampermonkey dùng trong TDG. Tampermonkey trên mỗi máy **tự cập nhật** khi có bản mới tại đây (kiểm tra mỗi 6 tiếng).
 
-**Cài trên máy mới:** cài tiện ích Tampermonkey → bấm link trong cột "Cài" → bấm **Cài đặt**. Riêng 4 script canh đơn: lần đầu phải cài **bản cài tay** Claude gửi (có sẵn link nhóm Lark), vì bản trên đây không chứa link bí mật. TDG-pancake: key Gemini và link Apps Script nhập trong ⚙ của từng máy.
+**Cài trên máy mới:** cài tiện ích Tampermonkey → bấm link trong cột "Cài" → bấm **Cài đặt**. Riêng 4 script canh đơn: lần đầu phải cài **bản cài tay** Claude gửi (có sẵn link nhóm Lark), vì bản trên đây không chứa link bí mật. TDG-pancake: key Gemini và link Apps Script nhập trong ⚙ của từng máy. TDG-duoke: key Gemini nhập trong ⚙ của từng máy.
 
 Cập nhật lần cuối: 17/12/2026
 
@@ -19,6 +19,8 @@ Cập nhật lần cuối: 17/12/2026
 | Note fulfillment | Note fulfillment shopee | 3.8 | 19/11/2026 | Máy Fulfillment | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/shopee.user.js) | Xem ngay ngang hàng mã đơn, chỉ lọc (không tick); viền quanh ô tick; ✕ Note có Hoàn tác 5 giây |
 | Note fulfillment | Note fulfillment tiktok | 1.7 | 19/11/2026 | Máy Fulfillment | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/tiktok.user.js) | Xem ngay ngang hàng mã đơn, chỉ lọc (không tick); viền quanh ô tick; ✕ Note có Hoàn tác 5 giây |
 | Chatbot | TDG-pancake (Zalo SMH + THHX trên Pancake) | 1.4 | 17/12/2026 | Máy Cao | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js) | Tự gửi số shipper cho khách khi SPX báo chuẩn bị giao (bật bằng công tắc SHIP_TU_GUI); ghi ô Thông tin ngầm ngay khi nhân viên gửi khung đơn trong chat; bỏ dòng Đóng gói, không sửa ghi chú cũ; ô 🚚 Đơn cần xử lý; đọc ngầm mã khách. Bộ nạp tự lên bản mới |
+| Chatbot | TDG-duoke (gợi ý trả lời khách trên Duoke, máy Cao) | 1.3.8 | 17/12/2026 | Máy Cao | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/tdg-duoke.user.js) | Tự cập nhật từ GitHub, GitHub lỗi thì lấy từ Sheet bộ não. ⚙ Cấu hình có bảng "Máy đang chạy" (đọc tab DUOKE – MÁY), máy chưa lên bản mới hiện đỏ |
+| Chatbot | TDG-duoke chat (bản máy nhân sự) | 1.3.8 | 17/12/2026 | Máy nhân sự | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/tdg-duoke-chat.user.js) | Giống bản máy Cao nhưng gọn hơn; tự cập nhật từ GitHub, mỗi máy tự báo bản đang chạy vào tab DUOKE – MÁY |
 | Chatbot | SPX doc don (đọc trang quản lý SPX cho bot TDG-pancake) | 1.0.2 | 10/12/2026 | Máy CAO PC | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/spx-doc-don.user.js) | Đọc danh sách đơn 5–8 phút/lần lúc 7h–12h, 15–20 phút giờ khác; lấy lý do SPX ghi và số tài xế khi đơn chuẩn bị giao. Bấm ô 🚚 góc trái dưới để dán link Apps Script |
 | Đăng bài FB | Smh dang bai fb kenh 1 | 6.37 | 07/11/2026 | Máy Cao + Máy Giao | [kho riêng](https://github.com/phanbacao/smh-dang-bai-fb) | (đang ở kho smh-dang-bai-fb) |
 
