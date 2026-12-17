@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap san (Shopee + TikTok)
 // @namespace    tdg-script
-// @version      1.0.5
+// @version      1.0.6
 // @description  Giữ tài khoản Shopee, TikTok Seller và Lazada Seller Center luôn đăng nhập: gõ cửa giữ phiên từ bất kỳ trang nào đang mở (Duoke, Pancake, Facebook, Lazada, Shopee, TikTok), bị văng thì tự đăng nhập lại bằng tài khoản riêng của máy, sàn hỏi mã thì tự lấy trong Gmail của máy. Gặp hộp xác minh / thanh trượt thì báo người qua nơi tổng.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -32,6 +32,9 @@
 /* ============================================================================
    GIỮ ĐĂNG NHẬP SÀN — Shopee (banhang.shopee.vn) + TikTok (seller-vn.tiktok.com)
    + Lazada (sellercenter.lazada.vn)
+   Bản 1.0.6 (17/12/2026): Cao duyệt "tự làm mới trang trước khi phiên hết hạn": mỗi 30–40 phút tab đang mở trang
+     sàn tải ngầm trang chủ người bán (khung ẩn) để sàn tự gia hạn phiên, đỡ bị văng và đỡ gặp hộp xác minh.
+     Tin báo "cần người" ghi rõ sàn, shop (SMH/THHX) và tên Chrome. Vẫn không tự giải hộp xác minh.
    Bản 1.0.5 (17/12/2026): thử thật trên Chrome "CAOPC canh đơn smh": Shopee điền đúng nhưng bấm nhầm nút con mắt
      "Hiển thị mật khẩu" (cũng là nút gửi, không chữ, nằm ngang ô mật khẩu) nên không vào được. Giờ chỉ bấm nút có chữ
      "Đăng nhập"; nút không chữ hoặc nút hiện/ẩn mật khẩu bị loại.
@@ -76,10 +79,11 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.5';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
+  const PHIEN_BAN = '1.0.6';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
   const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const PHUT = 60000;
   const GIU_MIN = 8, GIU_MAX = 11;          // phút giữa 2 lần gõ cửa
+  const LAM_MOI_MIN = 30, LAM_MOI_MAX = 40; // 1.0.6: phút giữa 2 lần tải ngầm trang sàn để sàn tự gia hạn phiên
   const THU_TOI_DA = 3, CUA_SO_THU = 30;    // tối đa 3 lần tự đăng nhập / 30 phút
   const OTP_CHO = 3 * PHUT;                 // chờ mã tối đa 3 phút
   const OTP_MO_TAB_SAU = 40000;             // 40 giây chưa thấy mã thì mở tab Gmail
@@ -203,6 +207,13 @@
     if (j && j.ok && j.token) { set('gdn_hub_token', j.token); log('nơi tổng: đã nối máy "' + CFG.ten + '"'); }
     return j || { ok: false, loi: 'mang' };
   }
+  // 1.0.6: tên shop để tin báo ghi rõ shop nào (đoán từ tài khoản; không rõ thì để trống)
+  function tenShop(san) {
+    const tk = String((cauHinhSan(san) || {}).tk || '');
+    if (/sonmoc|son ?moc|smh/i.test(tk)) return 'SMH';
+    if (/tramhuong|haxa|ha ?xa|thhx/i.test(tk)) return 'THHX';
+    return '';
+  }
   // Báo người: qua nơi tổng (nhóm Cao hệ thống). Không có nơi tổng thì chỉ ghi nhật ký + chấm đỏ.
   async function baoNguoi(san, loai, noiDung) {
     log('CẦN NGƯỜI (' + san + '): ' + noiDung);
@@ -214,7 +225,7 @@
     if (!trongGioBao()) { log('ngoài giờ canh (7:40–21:00) → chưa báo nhóm'); return; }
     if (now() - da[k] < BAO_CACH * PHUT) return;
     da[k] = now(); set('gdn_da_bao', da);
-    const text = '⚠ [' + (CFG.ten || 'máy chưa đặt tên') + '] ' + SAN[san].ten + ': ' + noiDung + ' — cần người đăng nhập lại.';
+    const text = '⚠ [' + (CFG.ten || 'máy chưa đặt tên') + '] ' + SAN[san].ten + ' ' + tenShop(san) + ': ' + noiDung + ' — cần người vào Chrome "' + (CFG.ten || 'máy này') + '" đăng nhập lại / làm hộp xác minh.';
     const j = get('gdn_hub_token', '') ? await hubGoi({ loai: 'tin', token: get('gdn_hub_token', ''), dich: 'he_thong', text }) : null;
     if (!j || !j.ok) log('chưa gửi được tin báo qua nơi tổng' + (get('gdn_hub_token', '') ? '' : ' (máy chưa nối nơi tổng — nhập mã ghép trong cài đặt)'));
   }
@@ -278,6 +289,38 @@
       log(SAN[san].ten + ': gõ cửa chưa rõ kết quả (' + (kq.loi || 'mã ' + kq.st) + ') → 2 phút sau thử lại');
     }
     veCham();
+  }
+
+  // 1.0.6 (Cao duyệt 17/12): "tự làm mới trang trước khi phiên hết hạn".
+  // Gõ cửa (đọc thông tin tài khoản) không chạy mã của sàn nên có khi không gia hạn phiên. Mỗi 30–40 phút,
+  // tab đang mở trang của chính sàn tải ngầm trang chủ người bán trong 1 khung ẩn cùng nguồn: sàn tự chạy mã
+  // của nó và gia hạn phiên như khi người tải lại trang. Tab đang xem không bị tải lại; script khác không chạy
+  // trong khung (@noframes). Xong thì gõ cửa ngay để xác nhận phiên còn.
+  const TRANG_LAM_MOI = { shopee: 'https://banhang.shopee.vn/', tiktok: 'https://seller-vn.tiktok.com/homepage', lazada: 'https://sellercenter.lazada.vn/' };
+  function lamMoiPhien(san) {
+    if (!sanBat(san) || !SAN[san].laTrangSan() || !TRANG_LAM_MOI[san]) return;
+    if (get('gdn_trang_' + san, '') !== 'ok') return;                              // đang văng: để phần đăng nhập lo
+    if (now() < get('gdn_lm_next_' + san, 0)) return;
+    if (now() - get('gdn_lm_khoa_' + san, 0) < 3 * PHUT) return;                 // tab khác đang làm
+    set('gdn_lm_khoa_' + san, now());
+    set('gdn_lm_next_' + san, now() + (LAM_MOI_MIN + Math.random() * (LAM_MOI_MAX - LAM_MOI_MIN)) * PHUT);
+    const f = document.createElement('iframe');
+    f.id = '__gdn_lm'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');   // không cho khung đổi trang của tab đang xem
+    f.setAttribute('loading', 'eager');
+    f.style.cssText = 'position:fixed;left:-10000px;top:-10000px;width:1200px;height:800px;opacity:0;pointer-events:none;border:0';
+    let xong = false;
+    const ket = (ghi) => {
+      if (xong) return; xong = true;
+      try { f.src = 'about:blank'; f.remove(); } catch (e) {}
+      set('gdn_lm_khoa_' + san, 0); set('gdn_lm_luc_' + san, now());
+      if (ghi || now() - get('gdn_lm_log_' + san, 0) > 3 * 60 * PHUT) { set('gdn_lm_log_' + san, now()); log(SAN[san].ten + ': làm mới phiên (tải ngầm trang sàn) ' + (ghi || 'xong')); }
+      set('gdn_next_' + san, 0); setTimeout(() => luotGiuPhien(san, false), 2000);   // gõ cửa ngay để xác nhận
+    };
+    f.onload = () => setTimeout(() => ket(''), 15000);                              // để mã của sàn chạy 15 giây
+    setTimeout(() => ket('quá 60 giây chưa tải xong'), 60000);
+    f.src = TRANG_LAM_MOI[san];
+    (document.body || document.documentElement).appendChild(f);
   }
 
   // Mở ngầm tab trang đăng nhập để tab đó tự đăng nhập
@@ -808,7 +851,9 @@
   }
 
   // Giữ phiên: mỗi phút xem đã tới lượt chưa (lần đầu sau 20–40 giây)
-  const vong = () => { CAC_SAN.forEach((s) => luotGiuPhien(s, false)); baoBan(); veCham(); };
+  const vong = () => { CAC_SAN.forEach((s) => { luotGiuPhien(s, false); lamMoiPhien(s); }); baoBan(); veCham(); };
+  // 1.0.6: đang báo "cần người" mà tab sàn đã vào được (người vừa đăng nhập / làm hộp xác minh) → gõ cửa sớm để xoá báo động
+  CAC_SAN.forEach((s) => { if (get('gdn_can_nguoi_' + s, null) && SAN[s].laTrangSan()) set('gdn_next_' + s, 0); });
   setTimeout(vong, 20000 + Math.random() * 20000);
   setInterval(vong, PHUT);
   // Mở lại tab sau lúc máy ngủ → gõ cửa ngay
