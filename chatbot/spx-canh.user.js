@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SPX canh
 // @namespace    tdg
-// @version      1.1.1
+// @version      1.1.2
 // @description  Chạy trên tab Pancake / Duoke (luôn mở). 1.1: tự đọc danh sách đơn SPX bằng tài khoản đang đăng nhập trên Chrome rồi gửi về Apps Script (không cần tab SPX thức). Đọc SPX bị lỗi / bị văng tài khoản → tự mở tab SPX để tự đăng nhập lại, báo nhóm Cao hệ thống.
 // @match        https://pancake.vn/*
 // @match        https://ai.duoke.com/*
@@ -20,7 +20,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.1.1';
+  var VER = '1.1.2';
   var SPX = 'https://spx.vn';
   var SPX_URL = SPX + '/spx-admin/order/trackings';
   var TU = 1796058000; // 01/12/2026 00:00 giờ VN (giây)
@@ -140,7 +140,7 @@
   }
   var dangLam = false;
   function kiemTra(ep) {
-    if (dangLam || !laChinh()) return Promise.resolve();
+    if (dangLam || (!laChinh() && !ep)) return Promise.resolve(); // 1.1.2: docNgay() chạy được cả ở tab phụ
     dangLam = true;
     return post({ hoi: 1 }).then(function (r) {
       if (!r || !r.ok) throw new Error('Apps Script trả lỗi');
@@ -179,5 +179,5 @@
   setInterval(function () { var l = g('chinh', null); if (l && l.id === TAB) s('chinh', { id: TAB, at: Date.now() }); }, 60e3);
   (function hen() { setTimeout(function () { kiemTra(); hen(); }, (3 + Math.random() * 2) * 60e3); })(); // 3–5 phút/lần, giờ ngẫu nhiên
   setTimeout(kiemTra, 20000 + Math.random() * 20000);
-  W.TDG_SPX_CANH = { ver: VER, kiemTra: kiemTra, docNgay: function () { return kiemTra(true); }, nhatKy: function () { return g('nhatky', []); }, trangThai: function () { return g('st', {}); }, docThu: function () { var all = []; return trang(0).then(function (j) { return { retcode: j.retcode, so: ((j.data || {}).list || []).length, tong: (j.data || {}).total }; }); } };
+  W.TDG_SPX_CANH = { ver: VER, kiemTra: kiemTra, docNgay: function () { return kiemTra(true); }, nhatKy: function () { return g('nhatky', []); }, trangThai: function () { return g('st', {}); }, docThu: function () { return trang(0).then(function (j) { return { retcode: j.retcode, so: ((j.data || {}).list || []).length, tong: (j.data || {}).total }; }); } };
 })();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SPX doc don
 // @namespace    tdg
-// @version      1.0.5
+// @version      1.0.6
 // @description  Đọc danh sách đơn trên trang quản lý SPX (spx.vn/spx-admin) 15–20 phút/lần, gửi về Apps Script của bot TDG-pancake để ghi mã vận đơn, phí ship, trạng thái. 1.0.3: bị văng tài khoản thì tự đăng nhập lại bằng tài khoản lưu trong ⚙.
 // @match        https://spx.vn/spx-admin/*
 // @match        https://account.spx.vn/*
@@ -15,12 +15,13 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.5';
+  var VER = '1.0.6';
   var W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; // 1.0.3: gọi SPX bằng đúng trang (giữ đăng nhập)
   var LS = W.localStorage; var pfetch = function (u, o) { return W.fetch(u, o); };
   var TU = 1796058000; // 01/12/2026 00:00 giờ VN (giây)
   var KEY = 'tdg_spx_hook';
   function hook() { var h = ''; try { h = GM_getValue('hook', '') || ''; } catch (e) { } if (!h) { try { h = LS.getItem(KEY) || ''; if (h) GM_setValue('hook', h); } catch (e) { } } return h; }
+  function hetGio(ms, w) { try { var ac = new (w || window).AbortController(); setTimeout(function () { ac.abort(); }, ms); return ac.signal; } catch (e) { return undefined; } } // 1.0.6: mạng treo không làm đứng tab
   function rnd(a, b) { return (a + Math.random() * (b - a)) * 60e3; }
   if (location.host === 'account.spx.vn') { dangNhap(); return; }
   thanhCauHinh();
@@ -29,18 +30,21 @@
   badge.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483647;background:#fff;border:1px solid #ddd;border-radius:6px;padding:3px 8px;font:11px/1.4 sans-serif;color:#444;box-shadow:0 1px 4px rgba(0,0,0,.15);cursor:pointer';
   badge.title = 'SPX doc don ' + VER + ' – bấm để đặt link Apps Script, bấm đúp để đọc ngay';
   function setBadge(t, bad) { badge.textContent = '🚚 ' + t; badge.style.color = bad ? '#c62828' : '#444'; }
-  badge.onclick = function () { var v = prompt('Dán link Apps Script của bot TDG-pancake (giống link trong ⚙ của bot):', hook()); if (v != null) { try { LS.setItem(KEY, v.trim()); GM_setValue('hook', v.trim()); } catch (e) { } chay(); } };
-  badge.ondblclick = function (e) { e.preventDefault(); chay(); };
+  // 1.0.6: bấm 1 lần mới hỏi link (đợi xem có bấm đúp không), bấm đúp thì đọc ngay
+  var hoiLink = null;
+  badge.onclick = function () { clearTimeout(hoiLink); hoiLink = setTimeout(datLink, 350); };
+  function datLink() { var v = prompt('Dán link Apps Script của bot TDG-pancake (giống link trong ⚙ của bot):', hook()); if (v != null) { try { LS.setItem(KEY, v.trim()); GM_setValue('hook', v.trim()); } catch (e) { } chay(); } }
+  badge.ondblclick = function (e) { e.preventDefault(); clearTimeout(hoiLink); chay(); };
   (document.body || document.documentElement).appendChild(badge);
 
   function gui(obj) {
     var h = hook(); if (!h) { setBadge('chưa có link Apps Script – bấm vào đây', true); return Promise.resolve(); }
     obj.action = 'spx'; obj.ver = VER;
-    return fetch(h, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) }).then(function (r) { return r.json(); });
+    return fetch(h, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj), signal: hetGio(60000) }).then(function (r) { return r.json(); });
   }
   function trang(offset) {
     return pfetch('/shipment/order/logistic/order/list_all_order', {
-      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', credentials: 'include', signal: hetGio(60000, W), headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ issue_type_list: [], page_size: 50, offset: offset, date_range_list: [{ type: 1, start: TU, end: Math.floor(Date.now() / 1000) + 3600 }], tracking_code_info_list: [], language: 'vi' })
     }).then(function (r) { if (r.status === 401 || r.status === 403) { setTimeout(function () { location.reload(); }, 3000); throw new Error('bị đăng xuất khỏi SPX – tải lại để tự đăng nhập'); } return r.json(); });
   }
@@ -93,7 +97,9 @@
   setInterval(function () { if (laChinh() && Date.now() - guiOk > 40 * 60e3) { nhat('Quá 40 phút chưa gửi được dữ liệu → tự tải lại trang'); location.reload(); } }, 5 * 60e3);
   function chay() {
     if (dangChay) return;
-    if (!laChinh()) { setBadge('tab phụ – tab SPX khác đang đọc đơn'); return; } dangChay = true; setBadge('đang đọc đơn…');
+    if (!laChinh()) { setBadge('tab phụ – tab SPX khác đang đọc đơn'); return; }
+    if (!hook()) { setBadge('chưa có link Apps Script – bấm vào đây', true); return; } // 1.0.6: trước đây vẫn báo "gửi" dù không gửi được
+    dangChay = true; setBadge('đang đọc đơn…');
     var all = [];
     // 1.0.5: bộ canh (tab Pancake/Duoke) cũng tự đọc SPX → vừa có ai gửi trong vài phút thì không đọc trùng
     var h0 = new Date().getHours(), toiThieu = (h0 >= 7 && h0 < 12 ? 4 : 12) * 60e3;
@@ -189,13 +195,13 @@
       dien(otk, tk); dien(omk, mk);
       var doi = 0;
       (function buoc2() {
-        var nutDN = [].slice.call(document.querySelectorAll('button')).filter(function (b) { return hien(b) && /^đăng nhập( admin)?$/i.test(b.innerText.trim()); })[0];
+        var nutDN = [].slice.call(document.querySelectorAll('button')).filter(function (b) { return hien(b) && /^đăng nhập( admin)?$/i.test(String(b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim()); })[0];
         if (!nutDN || nutDN.disabled) { if (++doi < 12) return setTimeout(buoc2, 500); thu.n++; thu.dau = thu.dau || Date.now(); thu.loi = nutDN ? 'nút Đăng nhập Admin vẫn bị khoá sau khi điền' : 'không thấy nút Đăng nhập Admin'; s('dnThu', thu); nhat('Tự đăng nhập: ' + thu.loi); dangLam = false; return setTimeout(function () { location.reload(); }, 60e3 + Math.random() * 60e3); }
         thu.n++; thu.dau = thu.dau || Date.now(); thu.loi = ''; s('dnThu', thu); s('dnLuc', Date.now()); nhat('Tự đăng nhập: đã bấm Đăng nhập Admin (lần ' + thu.n + ')');
         nutDN.click();
         setTimeout(function () { // 15 giây sau vẫn ở trang đăng nhập → ghi lý do, thử lại sau 1–2 phút
           if (!/\/authenticate\/login/.test(location.pathname)) return;
-          var t = (document.body.innerText || '');
+          var t = (document.body.innerText || document.body.textContent || '');
           var ly = /otp|mã xác (minh|nhận)|xác minh/i.test(t) ? 'SPX đòi mã xác minh (OTP)' : /không (đúng|chính xác)|sai (mật khẩu|tài khoản)|incorrect|invalid/i.test(t) ? 'SPX báo sai tài khoản hoặc mật khẩu' : /captcha|robot|kéo|trượt/i.test(t) ? 'SPX đòi xác minh không phải robot' : 'vẫn ở trang đăng nhập';
           thu.loi = ly; s('dnThu', thu); s('dnLuc', 0); nhat('Tự đăng nhập không vào được: ' + ly);
           TB.chu.innerHTML = 'SPX doc don ' + VER + ' · <b style="color:#c62828">' + ly + '</b>';
