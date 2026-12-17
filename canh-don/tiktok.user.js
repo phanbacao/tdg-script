@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.1.2
+// @version      1.1.3
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -610,7 +610,7 @@
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' ⚫';   // bản 6.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '1.1.2'; // 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.1.3'; // 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#0a8;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 6.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1164,6 +1164,8 @@
     if (KE || HUB.menu) return;
     HUB.menu = true;
     try {
+      GM_registerMenuCommand('Mở trang nơi tổng', function () { GM_openInTab(HUB_URL, { active: true }); });
+      GM_registerMenuCommand('Mở Apps Script nơi tổng (sửa)', function () { GM_openInTab('https://script.google.com/home/projects/1QellaSnlv0T5sob_wmCWXcOTb5FlQ7YKcemy5jniQ5jr2xKwTXgiy41m/edit', { active: true }); });
       GM_registerMenuCommand('Mở ghép máy mới (15 phút)', function () { moGhepMayMoi(); });
       GM_registerMenuCommand('Đặt mã dự phòng (máy Cao)', function () { datMaDuPhong(); });
       GM_registerMenuCommand('Cấu hình máy này', function () { moCauHinhMay(false); });
