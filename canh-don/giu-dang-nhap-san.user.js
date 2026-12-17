@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap san (Shopee + TikTok)
 // @namespace    tdg-script
-// @version      1.0.4
+// @version      1.0.5
 // @description  Giữ tài khoản Shopee, TikTok Seller và Lazada Seller Center luôn đăng nhập: gõ cửa giữ phiên từ bất kỳ trang nào đang mở (Duoke, Pancake, Facebook, Lazada, Shopee, TikTok), bị văng thì tự đăng nhập lại bằng tài khoản riêng của máy, sàn hỏi mã thì tự lấy trong Gmail của máy. Gặp hộp xác minh / thanh trượt thì báo người qua nơi tổng.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -32,6 +32,9 @@
 /* ============================================================================
    GIỮ ĐĂNG NHẬP SÀN — Shopee (banhang.shopee.vn) + TikTok (seller-vn.tiktok.com)
    + Lazada (sellercenter.lazada.vn)
+   Bản 1.0.5 (17/12/2026): thử thật trên Chrome "CAOPC canh đơn smh": Shopee điền đúng nhưng bấm nhầm nút con mắt
+     "Hiển thị mật khẩu" (cũng là nút gửi, không chữ, nằm ngang ô mật khẩu) nên không vào được. Giờ chỉ bấm nút có chữ
+     "Đăng nhập"; nút không chữ hoặc nút hiện/ẩn mật khẩu bị loại.
    Bản 1.0.4 (17/12/2026): thử thật trên Chrome "CAOPC canh đơn smh":
    - Shopee: trang đăng nhập luôn có khung rỗng #anti_fraud_captcha (cao 0px) → bản 1.0.3 tưởng
      có thanh trượt, báo "cần người" rồi dừng, không điền, không bấm. Giờ chỉ tính hộp đang hiện thật.
@@ -73,7 +76,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.4';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
+  const PHIEN_BAN = '1.0.5';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
   const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const PHUT = 60000;
   const GIU_MIN = 8, GIU_MAX = 11;          // phút giữa 2 lần gõ cửa
@@ -367,7 +370,13 @@
   function nutDangNhap(pw) {
     const re = /^(đăng nhập|log ?in|sign ?in)$/i;
     const f = pw && pw.closest('form');
-    const trongForm = f ? [...f.querySelectorAll('button, [role=button], input[type=submit]')].filter((b) => dangHien(b) && (re.test((b.innerText || b.value || '').trim()) || b.type === 'submit')) : [];
+    // 1.0.5: nút con mắt "Hiển thị mật khẩu" cũng là type=submit, không chữ, nằm ngang ô mật khẩu → bản cũ bấm nhầm nó.
+    // Chỉ nhận nút có chữ; nút có chữ đúng "Đăng nhập" được ưu tiên trước nút submit khác.
+    const coChu = (b) => (b.innerText || b.value || '').trim().length > 0;
+    const khongPhaiMat = (b) => !/hiển thị|ẩn mật|show|hide|mật khẩu|password/i.test([b.getAttribute('aria-label'), b.title].join(' '));
+    const tatCa = f ? [...f.querySelectorAll('button, [role=button], input[type=submit]')].filter((b) => dangHien(b) && coChu(b) && khongPhaiMat(b)) : [];
+    const dungChu = tatCa.filter((b) => re.test((b.innerText || b.value || '').trim()));
+    const trongForm = dungChu.length ? dungChu : tatCa.filter((b) => b.type === 'submit');
     const ds = trongForm.length ? trongForm : nutChu(re);
     if (ds.length) {
       if (!pw) return ds[0];
