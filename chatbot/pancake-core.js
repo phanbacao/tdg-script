@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.4.1
-// @whatsnew    Sửa lỗi chạy không ổn: hàng gửi Apps Script không còn kẹt, khách mới mở lúc bot bận vẫn được soạn, không gửi trùng số shipper giữa các tab, chống treo khi mạng chậm
+// @version      1.4.2
+// @whatsnew    Chống ghi ô Thông tin 2 lần và gửi tin 2 lần khi Pancake chậm
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.4.1';
+  const VERSION = '1.4.2';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -1130,14 +1130,30 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     };
     const verify = async () => { try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 1); A.notes = d.notes; return d.notes.some((n) => norm(n.msg) === norm(text)); } catch (e) { return false; } };
     // 1.2.1: gõ vào ô "Nhập ghi chú" của Pancake trước → ghi chú hiện ngay trên màn hình (gửi ngầm thì Pancake không tự hiện, nhân viên tưởng chưa ghi rồi bấm nhiều lần)
-    let how = 'gõ ô ghi chú'; let ok = (await tryUi()) && (await sleep(800), await verify());
-    if (!ok) { if (await verify()) ok = true; else { how = 'gửi ngầm – tải lại trang mới thấy'; ok = (await tryApi()) && (await verify()); } }
+    // 1.4.2: mỗi khách chỉ 1 lượt ghi cùng lúc; đã gõ được vào ô ghi chú thì KHÔNG gửi ngầm thêm (trước đây Pancake chậm → ghi 2 lần)
+    if (NOTE_BUSY.has(A.convId)) { log('Đang ghi ô Thông tin cho khách này – bỏ lượt trùng', 'warn', false); return false; }
+    NOTE_BUSY.add(A.convId);
+    try {
+    if (await verify()) { log('Ghi chú này đã có trong ô Thông tin – không ghi thêm', 'ok', false); render(); return true; }
+    let how = 'gõ ô ghi chú'; const typed = await tryUi(); let ok = false;
+    if (typed) { for (let k = 0; k < 6 && !ok; k++) { await sleep(1000); ok = await verify(); } if (!ok) { ok = true; how = 'gõ ô ghi chú – Pancake chưa trả về, không ghi thêm để tránh trùng'; } }
+    else {
+      const ta = document.querySelector('.textarea-note-content textarea') || document.getElementById('note-content');
+      if (ta && norm(ta.value) === norm(text)) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, ''); ta.dispatchEvent(new Event('input', { bubbles: true })); } // xoá chữ bot đã gõ, tránh nhân viên Enter lại
+      if (await verify()) ok = true; else { how = 'gửi ngầm – tải lại trang mới thấy'; ok = (await tryApi()) && (await verify()); }
+    }
     log(ok ? `Đã ghi ô Thông tin (${how}, ${Math.round((Date.now() - t0) / 1000)}s)` : 'KHÔNG ghi được ô Thông tin – Cao chép tay giúp', ok ? 'ok' : 'err', { conv: A.convId, text });
     render(); return ok;
+    } finally { NOTE_BUSY.delete(A.convId); }
   }
+  const NOTE_BUSY = new Set();
   // Sửa ghi chú đã có: Pancake không có lệnh sửa công khai → bấm bút chì, điền chữ, bấm Lưu (chỉ khi đang mở đúng khách)
   async function editNote(A, note, text) {
     if (!S.active || S.active.convId !== A.convId) return false;
+    if (NOTE_BUSY.has(A.convId)) return false; NOTE_BUSY.add(A.convId);
+    try { return await editNote0(A, note, text); } finally { NOTE_BUSY.delete(A.convId); }
+  }
+  async function editNote0(A, note, text) {
     const els = [...document.querySelectorAll('.note-el')];
     const el = els.find((e) => norm(e.textContent).includes(norm(note.msg).slice(0, 120))) || els.find((e) => norm(e.textContent).includes(norm(note.msg.split('\n')[0].slice(0, 40))));
     if (!el) return false;
@@ -1281,9 +1297,12 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       if (!pickOpt(i, true, true)) throw new Error('không điền được ô chat');
       await sleep(250);
       const btn = document.querySelector('[aria-label="Gửi tin nhắn"]') || document.querySelector('[title="Gửi tin nhắn"]');
-      if (btn) btn.click(); else chatBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-      await sleep(1500);
-      if (chatBox() && chatBox().value.trim() === text) { chatBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true })); await sleep(1500); }
+      const enter = () => chatBox() && chatBox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      if (btn) btn.click(); else enter();
+      // 1.4.2: chờ Pancake xoá ô chat tới 5 giây; chưa xoá thì hỏi Pancake xem tin đã đi chưa rồi mới bấm Enter lần 2 (trước đây chỉ chờ 1,5 giây → gửi 2 lần)
+      let roi = false; for (let k = 0; k < 10 && !roi; k++) { await sleep(500); const b = chatBox(); roi = !b || b.value.trim() !== text; }
+      if (!roi) { let thay = false; try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 1); thay = d.msgs.slice(-6).some((m) => !m.k && norm(m.text) === norm(text)); } catch (e) { }
+        if (!thay && chatBox() && chatBox().value.trim() === text) { enter(); await sleep(1500); } }
       let ok = false;
       for (let k = 0; k < 4 && !ok; k++) { try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 1); ok = d.msgs.slice(-6).some((m) => !m.k && norm(m.text) === norm(text)); if (ok) { A.msgs = d.msgs; sg.lastMsgId = d.msgs[d.msgs.length - 1].id; } } catch (e) { } if (!ok) await sleep(1500); }
       sg.opts[i].sent = true; sg.sent = i + 1; sg.opts[i].text = text;
