@@ -1,5 +1,9 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.1 (17/12/2026)   — MÃ DỰ PHÒNG CỐ ĐỊNH (phương án B của ghép máy mới): máy Main đặt mã qua menu Tampermonkey
+                            "Đặt mã dự phòng"; nơi tổng chỉ cất bản băm (không lưu mã gốc, không có trên GitHub).
+                            Máy mới gõ mã vào ô "Mã ghép" là vào, dùng nhiều lần; mỗi lần vào báo nhóm hệ thống.
+                            Gõ sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ và báo nhóm hệ thống.
    Bản 1.0.9 (17/12/2026) — TRANG TRẠNG THÁI 1 MÁY 1 DÒNG: bấm dòng xem chi tiết từng shop; máy tắt lâu hiện xám,
                             không báo, giữ 30 ngày (trước là 36 giờ); dòng trùng của cùng máy (mã cũ) tự gộp.
                             Chỉ tô đỏ khi máy Cao ngừng trong giờ canh hoặc 1 shop không còn máy nào canh.
@@ -76,7 +80,8 @@ const CFG = {
   NK_GIU_NGAY: 8,                              // giữ nhật ký 8 ngày gần nhất
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
-  PHIEN_BAN: '1.0.9',
+  SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
+  PHIEN_BAN: '1.1',
   NGAY_GIU_MAY: 30,                            // giữ dòng máy im lặng 30 ngày rồi mới xoá
   GIO_TINH_CANH: 36,                           // cảnh báo chỉ tính máy có tín hiệu trong 36 giờ
   NHANH_API: 'https://pos.open.nhanh.vn/v3.0',
@@ -129,6 +134,7 @@ function xuLy(d) {
   if (d.loai === 'don_du_phong') return donDuPhong(may, d);
   if (d.loai === 'ma_ghep') return taoMaGhep(may);
   if (d.loai === 'mo_ghep') return moGhep(may, d);
+  if (d.loai === 'dat_ma_du_phong') return datMaDuPhong(may, d);
   if (d.loai === 'otp') return layOtp(may, d);
   return { ok: false, loi: 'loai_la' };
 }
@@ -150,7 +156,7 @@ function dangKy_(d, ten) {
     if (!may) {
       const hooks = docJ('HOOKS');
       const h = d.hooks || {};
-      let duoc = false;
+      let duoc = false, khoa = false, quaMaDp = false;
       if (!hooks || !hooks.he_thong) {
         // lần đầu: nhận webhook từ máy có sẵn link (khoá phải khớp link)
         if (CFG.HOOK_RE.test(h.he_thong || '') && sha(h.he_thong) === d.k && CFG.HOOK_RE.test(h.don || '')) {
@@ -161,8 +167,17 @@ function dangKy_(d, ten) {
         duoc = true;
         if (!hooks.qua_han && CFG.HOOK_RE.test(h.qua_han || '')) { hooks.qua_han = h.qua_han; ghiJ('HOOKS', hooks); }
       } else if (d.ma) {
-        const g = docJ('GHEP');
-        if (g && g.ma === String(d.ma).trim() && Date.now() < g.het) { duoc = true; P().deleteProperty('GHEP'); }
+        const maSo = String(d.ma).replace(/\D/g, '');
+        khoa = dangKhoaMa_();
+        if (!khoa) {
+          const g = docJ('GHEP');
+          if (g && g.ma === maSo && Date.now() < g.het) { duoc = true; P().deleteProperty('GHEP'); }
+          else if (khopMaDuPhong_(maSo)) {
+            // Phương án B (1.1): mã dự phòng cố định do máy Main đặt, dùng nhiều lần.
+            duoc = true; quaMaDp = true;
+            tinNhom('he_thong', 'blue', '🔗 Máy mới đã ghép: ' + ten + ' (mã dự phòng)', 'Script ' + (CFG.TEN_FILE[d.file] || d.file || '?') + ' vào nơi tổng lúc ' + gioPhut(Date.now()) + ' bằng mã dự phòng. Không phải máy của mình thì trên máy Cao bấm Tampermonkey → "Đặt mã dự phòng" để đổi mã, rồi báo Cao.', '[Hệ thống] nơi tổng · ' + gioPhut(Date.now()), true);
+          }
+        }
       }
       if (!duoc) {
         // Phương án chính (1.0.8): máy Main vừa mở ghép 15 phút -> máy mới tự vào, không cần mã.
@@ -174,7 +189,12 @@ function dangKy_(d, ten) {
           tinNhom('he_thong', 'blue', '🔗 Máy mới đã ghép: ' + ten, 'Script ' + (CFG.TEN_FILE[d.file] || d.file || '?') + ' vào nơi tổng lúc ' + gioPhut(Date.now()) + ' (cửa ghép do "' + mo.boi + '" mở tới ' + gioPhut(mo.het) + '). Không phải máy của mình thì vào trang nơi tổng bấm "đóng ghép" và báo Cao.', '[Hệ thống] nơi tổng · ' + gioPhut(Date.now()), true);
         }
       }
-      if (!duoc) return { ok: false, loi: d.ma ? 'ma_ghep_sai' : 'can_ma_ghep' };
+      if (!duoc) {
+        if (khoa) return { ok: false, loi: 'tam_khoa' };
+        if (d.ma) { ghiSaiMa_(ten); return { ok: false, loi: 'ma_ghep_sai' }; }
+        return { ok: false, loi: 'can_ma_ghep' };
+      }
+      if (quaMaDp) nk('ghep', ten, d.file || '', 'vào bằng mã dự phòng');
       token = Utilities.getUuid().replace(/-/g, '');
       may = { tao: Date.now() }; moi = true;
     }
@@ -275,6 +295,35 @@ function moGhep(may, d) {
   ghiJ('GHEP_MO', mo);
   nk('ghep', may.ten, '', 'mở cửa ghép tới ' + gioPhut(mo.het));
   return { ok: true, het: mo.het, het_phut: CFG.GHEP_PHUT };
+}
+// Mã dự phòng cố định (1.1): chỉ máy Main đặt/đổi. Cất bản băm có muối, không cất mã gốc.
+function datMaDuPhong(may, d) {
+  if (!laMain(may)) return { ok: false, loi: 'chi_may_cao' };
+  const ma = String(d.ma || '').replace(/\D/g, '');
+  if (ma.length < 6 || ma.length > 12) return { ok: false, loi: 'ma_6_12_so' };
+  const muoi = Utilities.getUuid();
+  ghiJ('MA_DU_PHONG', { h: sha(muoi + ma), s: muoi, t: Date.now(), boi: may.ten });
+  const c = CacheService.getScriptCache(); c.remove('SAI_MA'); c.remove('KHOA_MA');
+  nk('ghep', may.ten, '', 'đặt mã dự phòng mới');
+  tinNhom('he_thong', 'blue', '🔑 Đã đặt mã dự phòng ghép máy mới', 'Máy "' + may.ten + '" vừa đặt mã dự phòng lúc ' + gioPhut(Date.now()) + '. Mã cũ (nếu có) hết dùng được. Máy mới: cài script, đặt tên, gõ mã vào ô "Mã ghép", bấm Lưu.', '[Hệ thống] nơi tổng · ' + gioPhut(Date.now()), true);
+  return { ok: true };
+}
+function khopMaDuPhong_(maSo) {
+  if (!maSo || maSo.length < 6) return false;
+  const m = docJ('MA_DU_PHONG');
+  return !!(m && m.h && sha(m.s + maSo) === m.h);
+}
+function dangKhoaMa_() { return !!CacheService.getScriptCache().get('KHOA_MA'); }
+// Đếm mã sai trong 1 giờ; tới 20 lần thì khoá ghép bằng mã 1 giờ và báo nhóm hệ thống 1 lần.
+function ghiSaiMa_(ten) {
+  const c = CacheService.getScriptCache();
+  const n = Number(c.get('SAI_MA') || 0) + 1;
+  c.put('SAI_MA', String(n), 3600);
+  nk('ghep', ten, '', 'gõ mã ghép sai (lần ' + n + ' trong giờ)');
+  if (n >= CFG.SAI_MA_TOI_DA) {
+    c.put('KHOA_MA', String(Date.now() + 3600000), 3600);
+    tinNhom('he_thong', 'orange', '⚠ Tạm khoá ghép bằng mã', 'Có ' + n + ' lần gõ mã ghép sai trong 1 giờ (lần cuối từ máy tên "' + ten + '"). Ghép bằng mã tạm khoá 1 giờ; cửa ghép 15 phút vẫn dùng được. Nếu không phải người nhà thử, trên máy Cao bấm Tampermonkey → "Đặt mã dự phòng" để đổi mã.', '[Hệ thống] nơi tổng · ' + gioPhut(Date.now()), true);
+  }
 }
 function taoMaGhep(may) {
   if (!may.cao) return { ok: false, loi: 'chi_may_cao' };
@@ -937,9 +986,13 @@ function sapHet(h, now) { const t = hetMs(h); return t && t - now < 14 * 8640000
 // Dòng "Ghép máy mới" trên trang trạng thái
 function htmlGhep(now, tatCa) {
   let mo = null; try { mo = tatCa.GHEP_MO ? JSON.parse(tatCa.GHEP_MO) : null; } catch (x) {}
-  if (!mo || now >= mo.het) return '<p><b>Ghép máy mới:</b> đang đóng · mở bằng máy Main: biểu tượng Tampermonkey → "Mở ghép máy mới (15 phút)"</p>';
+  let dp = null; try { dp = tatCa.MA_DU_PHONG ? JSON.parse(tatCa.MA_DU_PHONG) : null; } catch (x) {}
+  const maDp = '<p><b>Mã dự phòng:</b> ' + (dangKhoaMa_() ? '<span class="loi">tạm khoá 1 giờ vì gõ sai nhiều lần</span> · ' : '')
+    + (dp ? 'đã đặt lúc ' + ngayGio(dp.t) + ' (máy ' + esc(dp.boi || '?') + ') · máy mới gõ mã vào ô "Mã ghép"'
+      : 'chưa đặt · đặt bằng máy Main: biểu tượng Tampermonkey → "Đặt mã dự phòng"') + '</p>';
+  if (!mo || now >= mo.het) return '<p><b>Ghép máy mới:</b> đang đóng · mở bằng máy Main: biểu tượng Tampermonkey → "Mở ghép máy mới (15 phút)"</p>' + maDp;
   return '<p><b>Ghép máy mới:</b> <span class="ok">đang mở tới ' + gioPhut(mo.het) + '</span> (do ' + esc(mo.boi) + ' mở) · đã vào: '
-    + esc((mo.vao || []).join(', ') || 'chưa máy nào') + ' · <a href="' + urlApp() + '?dong_ghep=1">đóng ghép</a></p>';
+    + esc((mo.vao || []).join(', ') || 'chưa máy nào') + ' · <a href="' + urlApp() + '?dong_ghep=1">đóng ghép</a></p>' + maDp;
 }
 function htmlNhanhApi(now, tatCa) {
   let t;
