@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.3.9
-// @whatsnew    Sửa số bản hiện trên khung bot (trước đây kẹt ở 1.3.6, nút Cập nhật cứ nhấp nháy); tin đã xoá hiện chữ xám nghiêng + nhãn "Đã xoá"
+// @version      1.4
+// @whatsnew    Thêm 2 nút SPX ↗ và Lark base ↗ cạnh nút Chính sách Zalo (mở tab mới)
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.3.9';
+  const VERSION = '1.4';
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -2193,7 +2193,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
         <div id="tdg-pane-goi">
           <div class="zone idle" id="tdg-zone"><div class="zst" id="tdg-zst"></div><button class="redo" id="tdg-redo" title="Bot soạn lại 3 câu khác (Alt+R)">↻ Soạn lại 3 câu khác</button><div id="tdg-lines"></div><div id="tdg-zact"></div></div>
           <div id="tdg-flag"></div>
-          <div class="ft3"><a href="https://zgml41unmm8.sg.larksuite.com/wiki/BFHDwYjieiRnjqkTFzelUVnFgXg?sheet=a989f2" target="_blank" title="Mở trang chính sách Zalo trên Lark">Chính sách Zalo ↗</a><span class="mk" id="tdg-mk" title="Bot đọc ngầm chữ trong các hội thoại để lấy SĐT, mã đơn sàn, mã vận đơn của khách (không làm hội thoại thành đã xem)"></span><span class="sp"></span><button class="i gonly" data-act="notcust" title="Không phải khách mua (nhân viên nội bộ, nhà cung cấp, quảng cáo…)">🚫</button><button class="i gonly" id="tdg-cfgbtn3" title="Cấu hình (Alt+K)">⚙</button></div>
+          <div class="ft3"><a href="https://zgml41unmm8.sg.larksuite.com/wiki/BFHDwYjieiRnjqkTFzelUVnFgXg?sheet=a989f2" target="_blank" title="Mở trang chính sách Zalo trên Lark">Chính sách Zalo ↗</a><a href="https://spx.vn/spx-admin/order/trackings" target="_blank" title="Mở trang theo dõi đơn SPX">SPX ↗</a><a href="https://zgml41unmm8.sg.larksuite.com/wiki/X1jDwYrmFi1JDqkpMX5l20rAgCh?table=tblpSanoUbYlShkG&view=vew6SJ8Hzp" target="_blank" title="Mở bảng Lark base CSKH 5">Lark base ↗</a><span class="mk" id="tdg-mk" title="Bot đọc ngầm chữ trong các hội thoại để lấy SĐT, mã đơn sàn, mã vận đơn của khách (không làm hội thoại thành đã xem)"></span><span class="sp"></span><button class="i gonly" data-act="notcust" title="Không phải khách mua (nhân viên nội bộ, nhà cung cấp, quảng cáo…)">🚫</button><button class="i gonly" id="tdg-cfgbtn3" title="Cấu hình (Alt+K)">⚙</button></div>
           <div id="tdg-fb"></div>
           <div class="ft"><button class="i" id="tdg-up" title="Bot soạn tốt">👍 Tốt</button><button class="i" id="tdg-down" title="Báo câu trả lời sai">👎 Sai</button><button class="i" id="tdg-outreach" title="Soạn tin Shop chủ động nhắn khách đánh giá xấu trên sàn">✉ Khách đánh giá xấu</button><span class="sp"></span><span class="hint">Alt+1/2/3 điền · Enter gửi · Alt+R · Alt+W/Q · Alt+K</span><button class="i" id="tdg-cfgbtn" title="Cấu hình (Alt+K)">⚙</button></div>
         </div>
