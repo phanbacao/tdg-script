@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SPX doc don
 // @namespace    tdg
-// @version      1.0.6
+// @version      1.0.7
 // @description  Đọc danh sách đơn trên trang quản lý SPX (spx.vn/spx-admin) 15–20 phút/lần, gửi về Apps Script của bot TDG-pancake để ghi mã vận đơn, phí ship, trạng thái. 1.0.3: bị văng tài khoản thì tự đăng nhập lại bằng tài khoản lưu trong ⚙.
 // @match        https://spx.vn/spx-admin/*
 // @match        https://account.spx.vn/*
@@ -15,7 +15,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.6';
+  var VER = '1.0.7';
   var W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window; // 1.0.3: gọi SPX bằng đúng trang (giữ đăng nhập)
   var LS = W.localStorage; var pfetch = function (u, o) { return W.fetch(u, o); };
   var TU = 1796058000; // 01/12/2026 00:00 giờ VN (giây)
@@ -34,7 +34,7 @@
   var hoiLink = null;
   badge.onclick = function () { clearTimeout(hoiLink); hoiLink = setTimeout(datLink, 350); };
   function datLink() { var v = prompt('Dán link Apps Script của bot TDG-pancake (giống link trong ⚙ của bot):', hook()); if (v != null) { try { LS.setItem(KEY, v.trim()); GM_setValue('hook', v.trim()); } catch (e) { } chay(); } }
-  badge.ondblclick = function (e) { e.preventDefault(); clearTimeout(hoiLink); chay(); };
+  badge.ondblclick = function (e) { e.preventDefault(); clearTimeout(hoiLink); chay(true); }; // 1.0.7: bấm đúp = đọc ngay, kể cả khi bộ canh vừa gửi
   (document.body || document.documentElement).appendChild(badge);
 
   function gui(obj) {
@@ -95,7 +95,7 @@
   // 1.0.4: tự canh trong tab – quá 40 phút chưa gửi được lần nào thì tự tải lại trang
   var guiOk = Date.now();
   setInterval(function () { if (laChinh() && Date.now() - guiOk > 40 * 60e3) { nhat('Quá 40 phút chưa gửi được dữ liệu → tự tải lại trang'); location.reload(); } }, 5 * 60e3);
-  function chay() {
+  function chay(ep) {
     if (dangChay) return;
     if (!laChinh()) { setBadge('tab phụ – tab SPX khác đang đọc đơn'); return; }
     if (!hook()) { setBadge('chưa có link Apps Script – bấm vào đây', true); return; } // 1.0.6: trước đây vẫn báo "gửi" dù không gửi được
@@ -105,7 +105,7 @@
     var h0 = new Date().getHours(), toiThieu = (h0 >= 7 && h0 < 12 ? 4 : 12) * 60e3;
     return gui({ hoi: 1 }).then(function (r) {
       var last = Number(r && r.spxLast) || 0;
-      if (last && Date.now() - last < toiThieu) { guiOk = Date.now(); setBadge('bộ canh vừa gửi lúc ' + hhmm(last) + ' – tab này giữ đăng nhập'); dangChay = false; return; }
+      if (!ep && last && Date.now() - last < toiThieu) { guiOk = Date.now(); setBadge('bộ canh vừa gửi lúc ' + hhmm(last) + ' – tab này giữ đăng nhập'); dangChay = false; return; }
       return docGui();
     }, function () { return docGui(); });
     function docGui() {
