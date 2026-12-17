@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap san (Shopee + TikTok)
 // @namespace    tdg-script
-// @version      1.0.6
+// @version      1.0.7
 // @description  Giữ tài khoản Shopee, TikTok Seller và Lazada Seller Center luôn đăng nhập: gõ cửa giữ phiên từ bất kỳ trang nào đang mở (Duoke, Pancake, Facebook, Lazada, Shopee, TikTok), bị văng thì tự đăng nhập lại bằng tài khoản riêng của máy, sàn hỏi mã thì tự lấy trong Gmail của máy. Gặp hộp xác minh / thanh trượt thì báo người qua nơi tổng.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -32,6 +32,10 @@
 /* ============================================================================
    GIỮ ĐĂNG NHẬP SÀN — Shopee (banhang.shopee.vn) + TikTok (seller-vn.tiktok.com)
    + Lazada (sellercenter.lazada.vn)
+   Bản 1.0.7 (17/12/2026): Cao dặn "gặp hộp xác minh cứ thử F5 trang 2 lần, không được mới báo nhóm" (Cao từng F5
+     là hộp tự mất). Gặp hộp xác minh lúc tự đăng nhập hoặc trên trang sàn đã đăng nhập → tải lại trang tối đa 2 lần
+     (cách nhau vài giây, tính trong 10 phút); hộp vẫn còn mới báo nhóm. Không chạm vào hộp. Trên trang sàn đã đăng nhập
+     chỉ tính hộp đang hiện thật (không dò chữ trên trang để khỏi nhầm với tin tức/thông báo của sàn).
    Bản 1.0.6 (17/12/2026): Cao duyệt "tự làm mới trang trước khi phiên hết hạn": mỗi 30–40 phút tab đang mở trang
      sàn tải ngầm trang chủ người bán (khung ẩn) để sàn tự gia hạn phiên, đỡ bị văng và đỡ gặp hộp xác minh.
      Tin báo "cần người" ghi rõ sàn, shop (SMH/THHX) và tên Chrome. Vẫn không tự giải hộp xác minh.
@@ -79,7 +83,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.6';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
+  const PHIEN_BAN = '1.0.7';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
   const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const PHUT = 60000;
   const GIU_MIN = 8, GIU_MAX = 11;          // phút giữa 2 lần gõ cửa
@@ -451,7 +455,19 @@
     return o.value === v;
   }
 
-  function canNguoi() {
+  // 1.0.7: gặp hộp xác minh → tải lại trang (F5) tối đa 2 lần trong 10 phút, cách nhau vài giây; hết lượt mới báo nhóm
+  const F5_TOI_DA = 2, F5_CUA_SO = 10;
+  function luotF5(san) { return get('gdn_f5_' + san, []).filter((t) => now() - t < F5_CUA_SO * PHUT); }
+  function thuF5(san, lyDo) {
+    const d = luotF5(san);
+    if (d.length >= F5_TOI_DA) { log(SAN[san].ten + ': đã tải lại ' + F5_TOI_DA + ' lần mà vẫn còn ' + lyDo + ' → báo nhóm'); return false; }
+    d.push(now()); set('gdn_f5_' + san, d);
+    set('gdn_dang_dn_' + san, 0);   // để trang sau khi tải lại tự đăng nhập tiếp, không tưởng "tab khác đang làm"
+    log(SAN[san].ten + ': gặp ' + lyDo + ' → tải lại trang (lần ' + d.length + '/' + F5_TOI_DA + '), chưa báo nhóm');
+    setTimeout(() => { try { location.reload(); } catch (e) {} }, 4000 + Math.random() * 3000);
+    return true;
+  }
+  function canNguoi(chiHop) {
     // 1.0.4: chỉ tính hộp xác minh ĐANG HIỆN và có nội dung. Shopee luôn để sẵn 1 khung rỗng #anti_fraud_captcha cao 0px
     // → bản cũ tưởng có thanh trượt, báo "cần người" và không điền/bấm gì.
     const hopThat = (e) => {
@@ -460,6 +476,7 @@
       return e.tagName === 'IFRAME' || e.tagName === 'CANVAS' || e.tagName === 'IMG' || e.children.length > 0 || !!(e.innerText || '').trim();
     };
     if ([...document.querySelectorAll('iframe[src*="captcha" i], [id*="captcha" i], [class*="captcha" i], .secsdk-captcha-drag-icon, #secsdk-captcha-drag-wrapper, [class*="slider"][class*="verif" i], [class*="puzzle" i], iframe[src*="verify" i], [id^="nc_"][id$="_n1z"], .nc-container, #nocaptcha, .baxia-dialog, iframe[src*="punish" i]')].some((e) => !e.closest('#__gdn_bang, #__gdn_dem, #__gdn_tt') && hopThat(e))) return 'hộp xác minh / thanh trượt';
+    if (chiHop) return '';
     const t = chuTrang().toLowerCase();
     if (/kéo thanh trượt|kéo mảnh ghép|ghép hình|xác minh bạn không phải|drag the slider|complete the puzzle|trượt để xác minh|vui lòng trượt|slide to verify|please slide|i'?m not a robot|tôi không phải là người máy/.test(t)) return 'hộp xác minh / thanh trượt';
     if (/xác minh (bằng|qua) ứng dụng shopee|duyệt đăng nhập trên ứng dụng|approve.*(app|device)|thiết bị (mới|lạ).*xác nhận trên/.test(t)) return 'xác nhận đăng nhập trên điện thoại';
@@ -542,7 +559,7 @@
       let pw = null;
       if (san === 'tiktok' && !(await tiktokSangEmail())) log('TikTok: chưa thấy ô email sau khi bấm "Đăng nhập bằng email" → thử điền ô đang có');
       while (now() - t0 < 45000) {
-        const cn = canNguoi(); if (cn) { baoNguoi(san, 'can_nguoi', 'trang đăng nhập đòi ' + cn); dauHieuThatBai(san); return; }
+        const cn = canNguoi(); if (cn) { if (thuF5(san, cn)) return; baoNguoi(san, 'can_nguoi', 'trang đăng nhập đòi ' + cn + ' (đã tải lại trang ' + F5_TOI_DA + ' lần)'); dauHieuThatBai(san); return; }
         const kqMa = timOma(); if (kqMa) { await xuLyMa(san, kqMa, t0); return; }
         pw = oMatKhau(); if (pw) break;
         if (!thuChuyenCheDo()) await cho(1500); else await cho(1500);
@@ -581,7 +598,7 @@
     while (now() - t0 < han) {
       await cho(1500);
       if (!SAN[san].laTrangDangNhap()) return xongDangNhap(san);
-      const cn = canNguoi(); if (cn) { baoNguoi(san, 'can_nguoi', 'sau khi bấm Đăng nhập, sàn đòi ' + cn); return dauHieuThatBai(san); }
+      const cn = canNguoi(); if (cn) { if (thuF5(san, cn)) return; baoNguoi(san, 'can_nguoi', 'sau khi bấm Đăng nhập, sàn đòi ' + cn + ' (đã tải lại trang ' + F5_TOI_DA + ' lần)'); return dauHieuThatBai(san); }
       const kq = timOma(); if (kq) return xuLyMa(san, kq, tuLuc);
       if (san === 'shopee' && laTrangLienKet()) return xuLyLienKet(san, tuLuc);
       if (san === 'lazada') { const qe = nutChu(/^(email|qua email|bằng email|xác minh (qua|bằng) email|via email|by email)$/i).find((b) => !daThuChuyen.includes(b)); if (qe) { daThuChuyen.push(qe); log('Lazada cho chọn cách nhận mã → chọn Email'); tuLuc = now(); bam(qe); await cho(2000); continue; } }
@@ -594,7 +611,7 @@
   }
   function xongDangNhap(san) {
     const t = get('gdn_dang_dn_' + san, 0) || get('gdn_tu_luc_' + san, now());
-    set('gdn_dang_dn_' + san, 0); set('gdn_thu_' + san, []); set('gdn_xong_' + san, now());
+    set('gdn_dang_dn_' + san, 0); set('gdn_thu_' + san, []); set('gdn_f5_' + san, []); set('gdn_xong_' + san, now());
     set('gdn_ok_' + san, now()); set('gdn_trang_' + san, 'ok'); henLanSau(san);
     baoDaXong(san, Math.round((now() - t) / 1000), now() - get('gdn_co_ma_' + san, 0) < 5 * PHUT);
   }
@@ -843,6 +860,24 @@
     if (s2 && !dangLam && now() - lanChayDN > 90000 && sanBat(s2)) { lanChayDN = now(); log(SAN[s2].ten + ': tab đang ở trang đăng nhập → tự đăng nhập'); chayTrangDangNhap(s2); }
   };
   nhipTab(); setInterval(nhipTab, 5000);
+
+  // 1.0.7: trang sàn ĐÃ đăng nhập mà hiện hộp xác minh (thấy 2 lần liền, cách 10 giây) → F5 tối đa 2 lần rồi mới báo nhóm
+  let thayHop = 0;
+  const xemHopTrangSan = () => {
+    const s = CAC_SAN.find((x) => SAN[x].laTrangSan() && !SAN[x].laTrangDangNhap());
+    if (!s || !sanBat(s) || dangLam) { thayHop = 0; return; }
+    const cn = canNguoi(true);
+    if (!cn) {
+      const d = luotF5(s);
+      if (d.length && now() - d[d.length - 1] > 30000) { set('gdn_f5_' + s, []); log(SAN[s].ten + ': tải lại trang xong, hộp xác minh đã mất'); }
+      thayHop = 0; return;
+    }
+    if (++thayHop < 2) return;
+    thayHop = 0;
+    if (thuF5(s, cn)) return;
+    baoNguoi(s, 'can_nguoi', 'trang sàn đang hiện ' + cn + ' (đã tải lại trang ' + F5_TOI_DA + ' lần)');
+  };
+  setInterval(xemHopTrangSan, 10000);
 
   // Đang ở trang sàn (đã đăng nhập) → nếu vừa có lượt tự đăng nhập thì ghi nhận thành công
   const sanTrong = Object.keys(SAN).find((s) => SAN[s].laTrangSan());
