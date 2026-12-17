@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.1.3
+// @version      1.1.4
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -34,6 +34,24 @@
    CANH ĐƠN TIKTOK — 1 BẢN CHO CẢ 2 SHOP (Sơn Mộc Hương = SMH, Trầm Hương Hà Xá = THHX)
    Cài 1 lần vào Tampermonkey của mỗi profile, KHÔNG cần sửa gì: script tự biết profile đang đăng
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH ⚫" và "Canh đơn THHX ⚫" (tắt 2 bản cũ sau khi cài).
+
+   ---------------------------------------------------------------------------
+   BẢN 1.1.4 (17/12/2026) — TỔNG KIỂM TRA, SỬA LỖI
+   - Máy Main (máy Cao) chạy ké trên trang mượn: menu Tampermonkey có "Mở ghép máy mới (15 phút)"
+     và "Đặt mã dự phòng (máy Cao)" ngay khi mở trang (trước chỉ có trên tab TikTok).
+   - Chạy ké: phần quá hạn hỏi TikTok hỏng thì cũng nghỉ 30 phút (bắt xác minh: 6 giờ) và nhả khoá
+     như phần hoả tốc (trước cứ 2 phút hỏi lại 3 lần, dễ làm TikTok siết). Trang mượn không đăng ký
+     lại nơi tổng mỗi lần mở trang khi máy đã nối sẵn.
+   - Đơn rời danh sách chờ mà lượt tra "đã huỷ" bị lỗi: giữ lại tra tiếp tối đa 3 vòng (trước bỏ luôn,
+     sót tin "ĐÃ HUỶ" / "ĐÃ XỬ LÝ"). Danh sách chờ quá 50 đơn (TikTok chỉ trả 1 trang) thì không coi
+     đơn ngoài trang là đã xử lý (tránh báo "ĐÃ XỬ LÝ" sai).
+   - Khách thanh toán trễ: cửa sổ nhận biết nới theo nhịp hỏi thật (4–6 phút), trước chỉ 5 phút nên
+     hay hụt -> tin GẤP/QUÁ HẠN tính hạn từ giờ đặt, báo sớm sai.
+   - Trang đăng nhập: đang có người/script giữ đăng nhập gõ dở thì KHÔNG tự tải lại; đăng nhập xong mà
+     trang chuyển đi không tải lại thì tự về trang đơn, không còn báo "đăng xuất" nhầm.
+   - Hẹn giờ đẩy hàng chờ Lark không còn chồng nhiều nhịp; chờ nơi tổng trả lời tới 25 giây trước khi
+     gửi thẳng Lark (giảm tin trùng khi nơi tổng chậm). Máy đặt sai múi giờ (không phải giờ Việt
+     Nam) thì báo nhóm Hệ thống 1 lần/ngày.
 
    ---------------------------------------------------------------------------
    MỚI Ở BẢN 1.1 (17/12/2026)
@@ -382,6 +400,16 @@
   }
   // Chạy ké: đang trong giờ nghỉ sau lần đọc hỏng thì thôi (kho chung cho mọi trang mượn).
   function keDangNghi() { try { return Date.now() < Number(GM_getValue('ke_nghi_den', 0) || 0); } catch (e) { return false; } }
+  // 1.1.4: chạy ké đọc TikTok hỏng (phần hoả tốc hay phần quá hạn) -> chỉ ghi nhật ký, nghỉ, nhả khoá
+  // cho trang khác / tab TikTok. Bắt xác minh thì nghỉ 6 giờ cho TikTok khỏi siết tài khoản.
+  function keNghiSauLoi(chiTiet, xacMinh) {
+    const phut = xacMinh ? 360 : 30;
+    log('chạy ké: đọc đơn TikTok hỏng (' + chiTiet + ') -> nghỉ ' + phut + ' phút');
+    try { GM_setValue('ke_nghi_den', Date.now() + phut * 60000); GM_setValue('ke_loi_cuoi', JSON.stringify({ t: Date.now(), loi: chiTiet, trang: location.host })); } catch (e) {}
+    try { hubSong('loi', 'chạy ké hỏng: ' + chiTiet); } catch (e) {}   // nơi tổng chỉ ghi nhật ký
+    try { nhaTabChinh(); } catch (e) {}
+    laChinhTruocDo = false;
+  }
 
   /* ==========================================================================
      PHẦN CẤU HÌNH
@@ -607,10 +635,11 @@
   // search_tab của tab "Đã huỷ" trên trang TikTok (đối chiếu thực tế: mở tab
   // này lên, mọi đơn trong đó đều trả về đúng search_tab = 104).
   const TAB_DA_HUY = '104';
+  const SO_DON_MOI_TRANG = 50;   // số đơn mỗi lượt hỏi danh sách hoả tốc (giống trang TikTok)
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' ⚫';   // bản 6.0: tên ngắn trong tin Lark và ô trạng thái
-  const PHIEN_BAN = '1.1.3'; // 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.1.4'; // 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#0a8;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 6.3: kèm nhật ký 7 ngày
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -990,6 +1019,7 @@
         [/^không đọc được dữ liệu (\d+) phút/, function (x) { return 'không đọc được ' + x[1] + ' phút'; }],
         [/tự khởi động lại/, function () { return 'tự sửa không được'; }],
         [/đồng hồ máy đang lệch khoảng (\d+) phút/, function (x) { return 'lệch giờ ' + x[1] + ' phút'; }],
+        [/múi giờ (UTC[+-]?[\d.]+)/, function (x) { return 'sai múi giờ (' + x[1] + ')'; }],   // 1.1.4
         [/đã (\d+) ngày không thấy đơn/, function (x) { return x[1] + ' ngày không có đơn'; }],
         [/bộ nhớ/, function () { return 'bộ nhớ trang đầy'; }],
         [/^(quá hạn mốc \S+ lỗi \d+ phút|không kiểm được chưa in \d+ phút|Lark từ chối tin .+)/, function (x) { return x[1]; }],
@@ -1136,7 +1166,7 @@
         log('nơi tổng không nhận tin (' + (j ? j.loi : 'mạng/quá lâu') + ') -> gửi thẳng Lark');
         if (!j || j.loi !== 'can_dang_ky') HUB.hong = Date.now() + 5 * 60000;
         guiThang();
-      }, 15000);
+      }, 25000);   // 1.1.4: 15 -> 25 giây; nơi tổng (Apps Script) khởi động chậm mà máy đã gửi thẳng thì Lark nhận 2 tin
   }
   // 1.1.1: máy Main mở cửa ghép 15 phút -> máy mới chỉ cần đặt tên là tự vào nơi tổng, không cần mã.
   function moGhepMayMoi(xong) {
@@ -1161,9 +1191,16 @@
     });
   }
   function hubMenu() {
-    if (KE || HUB.menu) return;
+    if (HUB.menu) return;
+    // 1.1.4: chạy ké trên trang mượn chỉ máy Main (máy Cao, tick "hiện bảng đầy đủ") có menu ghép máy / mã dự phòng
+    if (KE && !MAY.cao) return;
     HUB.menu = true;
     try {
+      if (KE) {
+        GM_registerMenuCommand('Mở ghép máy mới (15 phút)', function () { moGhepMayMoi(); });
+        GM_registerMenuCommand('Đặt mã dự phòng (máy Cao)', function () { datMaDuPhong(); });
+        return;
+      }
       GM_registerMenuCommand('Mở trang nơi tổng', function () { GM_openInTab(HUB_URL, { active: true }); });
       GM_registerMenuCommand('Mở Apps Script nơi tổng (sửa)', function () { GM_openInTab('https://script.google.com/home/projects/1QellaSnlv0T5sob_wmCWXcOTb5FlQ7YKcemy5jniQ5jr2xKwTXgiy41m/edit', { active: true }); });
       GM_registerMenuCommand('Mở ghép máy mới (15 phút)', function () { moGhepMayMoi(); });
@@ -1175,6 +1212,9 @@
     hubMenu();
     try {
       if (!MAY.ten) { if (!KE) setTimeout(function () { moCauHinhMay(true); }, 1500); return; }
+      // 1.1.4: trang mượn không đăng ký lại mỗi lần mở trang khi máy đã có thẻ nối (tab TikTok lo việc đó);
+      // thẻ hỏng thì lượt gửi kế tiếp tự xoá thẻ và hubSong tự đăng ký lại (phương án B).
+      if (KE && HUB.token) return;
       hubDangKy();
     } catch (e) { log('nơi tổng: khởi động lỗi', e); }
   }
@@ -1316,6 +1356,7 @@
     });
   }
 
+  let henDayHangCho = 0;   // 1.1.4: chỉ giữ 1 hẹn giờ chờ (trước mỗi lần gọi lại đẻ thêm 1 chuỗi hẹn 30 giây)
   function dayHangCho() {
     if (dangGui) return;
     const a = docHangCho();
@@ -1332,7 +1373,7 @@
       }
       break;
     }
-    if (iG >= a.length) { setTimeout(dayHangCho, 30000); return; }
+    if (iG >= a.length) { clearTimeout(henDayHangCho); henDayHangCho = setTimeout(function () { henDayHangCho = 0; dayHangCho(); }, 30000); return; }
     dangGui = true;
     lanBatDauGui = Date.now();
     const m = a[iG];
@@ -1834,6 +1875,19 @@
       + ' phút so với giờ của sàn, làm sai giờ cảnh báo. Cần chỉnh lại giờ máy.');
   }
 
+  // 1.1.4: mọi giờ hạn / khung canh / mốc quá hạn tính theo giờ máy. Máy đặt múi giờ khác giờ Việt Nam
+  // (UTC+7) thì lệch cả loạt mà đồng hồ vẫn "đúng" -> báo nhóm Hệ thống 1 lần/ngày.
+  function kiemTraMuiGio(state) {
+    try {
+      const lech = new Date().getTimezoneOffset();   // giờ Việt Nam = -420
+      if (lech === -420) return;
+      if (Date.now() - (state.lanBaoMuiGio || 0) < 24 * 3600000) return;
+      state.lanBaoMuiGio = Date.now();
+      const h = -lech / 60;
+      tinHeThong('máy đang đặt múi giờ UTC' + (h >= 0 ? '+' : '') + h + ', không phải giờ Việt Nam (UTC+7), nên giờ hạn xử lý, khung canh và mốc quá hạn bị lệch. Cần đặt lại múi giờ máy: (UTC+07:00) Bangkok, Hà Nội, Jakarta.');
+    } catch (e) {}
+  }
+
   // ---------- gọi API TikTok ----------
 
   // Trang TikTok tự gắn 4 tham số (aid, locale, oec_seller_id, seller_id) khi
@@ -1980,7 +2034,7 @@
     };
     const body = {
       search_condition: { condition_list: dieuKien },
-      offset: 0, count: 50, sort_info: '11', search_cursor: '', pagination_type: 0,
+      offset: 0, count: SO_DON_MOI_TRANG, sort_info: '11', search_cursor: '', pagination_type: 0,
     };
     const res = await fetchCoHan(API_LIST + thamSoTrang(), {
       method: 'POST',
@@ -2155,7 +2209,10 @@
       if (v > 1e9 && v < 4e9) { if (!daGhiTruongTT[k]) { daGhiTruongTT[k] = 1; log('giờ thanh toán TikTok lấy từ trường', k); } return v > t ? v : t; }
     }
     const nay = Math.floor(Date.now() / 1000);
-    if (t && lanVongOk && Date.now() - lanVongOk < 5 * 60000 && nay - t > 15 * 60) {
+    // 1.1.4: cửa sổ "đang canh liên tục" theo nhịp hỏi thật (tối đa CHU_KY + dao động + 2 phút ≈ 8 phút);
+    // trước để 5 phút mà nhịp là 4–6 phút nên khoảng nửa số lần không nhận ra khách thanh toán trễ.
+    const cuaSo = ((CAU_HINH.CHU_KY_GIAY || 300) + (CAU_HINH.CHU_KY_DAO_DONG_GIAY || 0)) * 1000 + 120000;
+    if (t && lanVongOk && Date.now() - lanVongOk < cuaSo && nay - t > Math.max(15 * 60, cuaSo / 1000 + 120)) {
       log('đơn mới hiện ra trễ ' + Math.round((nay - t) / 60) + ' phút sau giờ đặt (khách thanh toán trễ) — tính hạn từ lúc hiện ra');
       return nay;
     }
@@ -2492,13 +2549,7 @@
       const ket = await layDonCoThuLai();
       if (ket.loi && KE) {
         // Bản 1.1: chạy ké hỏng -> chỉ ghi nhật ký, nghỉ, nhả khoá cho trang khác / tab TikTok
-        const xm = ket.loi === 'can_xac_minh';
-        const phut = xm ? 360 : 30;
-        log('chạy ké: đọc đơn TikTok hỏng (' + (ket.chiTiet || ket.loi) + ') -> nghỉ ' + phut + ' phút');
-        try { GM_setValue('ke_nghi_den', Date.now() + phut * 60000); GM_setValue('ke_loi_cuoi', JSON.stringify({ t: Date.now(), loi: ket.chiTiet || ket.loi, trang: location.host })); } catch (e) {}
-        hubSong('loi', 'chạy ké hỏng: ' + (ket.chiTiet || ket.loi));   // nơi tổng chỉ ghi nhật ký
-        nhaTabChinh();
-        laChinhTruocDo = false;
+        keNghiSauLoi(ket.chiTiet || ket.loi, ket.loi === 'can_xac_minh');
         return;
       }
       if (ket.loi) {
@@ -2513,6 +2564,7 @@
       }
       nghiDenKhi = 0;
       kiemTraLechGio(state, ket.gioMayChu);
+      kiemTraMuiGio(state);   // 1.1.4
       xoaLoi(state);
       thongKe(state, 'ok');
       diemDanh();          // bản 1.0.x: chỉ điểm danh khi ĐÃ đọc được đơn
@@ -2533,8 +2585,19 @@
       //      -> 1 tin "ĐÃ XỬ LÝ trong vòng 1 phút (...)" thay cho tin báo đơn.
       //    - ĐÃ báo nhóm: khách huỷ -> tin "ĐÃ HUỶ"; xử lý xong -> im lặng.
       const bienMat = [];
+      // 1.1.4: đơn chờ tra "đã huỷ" từ vòng trước (lượt tra lỗi) -> tra tiếp vòng này
+      const choXet = Array.isArray(state.choXetHuy) ? state.choXetHuy : [];
+      state.choXetHuy = [];
+      for (const h of choXet) { if (h && h.ma && idHienTai.indexOf(h.ma) === -1 && !state.hoSo[h.ma]) bienMat.push(h); }
+      // 1.1.4: TikTok chỉ trả 1 trang (50 đơn). Danh sách bị cắt thì đơn không có trong trang KHÔNG phải
+      // đã rời danh sách chờ — giữ hồ sơ, chỉ xét đơn có trong trang mà đã chuyển trạng thái.
+      const soTrang = (ket.tatCa || []).length;   // trang đầy (50) mà tổng không chứng minh là đủ -> coi như bị cắt
+      const catTrang = soTrang >= SO_DON_MOI_TRANG && !(Number(ket.tong) > 0 && Number(ket.tong) <= soTrang);
+      const trongTrang = {};
+      if (catTrang) { for (const d of ket.tatCa) trongTrang[String(d.main_order_id || '')] = 1; log('danh sách cần gửi bị cắt: ' + ket.tatCa.length + '/' + ket.tong + ' đơn, đơn ngoài trang giữ nguyên hồ sơ'); }
       for (const k of Object.keys(state.hoSo)) {
         if (idHienTai.indexOf(k) !== -1) continue;
+        if (catTrang && !trongTrang[k]) continue;
         const h = state.hoSo[k];
         delete state.hoSo[k];
         ghiDaThay(state, k, true);
@@ -2548,6 +2611,14 @@
             if (h.daBao) { if (huy) guiLark(tinDaHuy(h.tinHuy || h.tinDon)); }
             else if (!huy) guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
           }
+        } else {
+          // 1.1.4 phương án B: tra danh sách huỷ lỗi -> giữ lại, vòng sau tra tiếp (tối đa 3 vòng ≈ 15 phút)
+          for (const h of bienMat) {
+            h.lanXetHuy = (h.lanXetHuy || 0) + 1;
+            if (h.lanXetHuy <= 3) state.choXetHuy.push(h);
+            else log('tra đơn huỷ lỗi 3 vòng, thôi xét đơn ' + h.ma + (h.daBao ? ' (đã báo nhóm)' : ' (chưa báo nhóm)'));
+          }
+          log('tra danh sách đơn huỷ lỗi, ' + state.choXetHuy.length + ' đơn chờ tra lại vòng sau');
         }
       }
 
@@ -2896,9 +2967,20 @@
   }
 
   // Đang ở trang đăng nhập: 5 phút sau thử quay về trang đơn (an toàn, có mạng mới đi)
+  // 1.1.4: có người (hoặc script "Giữ đăng nhập sàn") đang gõ / bấm trên trang đăng nhập trong 3 phút gần
+  // đây thì KHÔNG tự tải lại — trước đây đúng phút thứ 5 là tải lại, mất luôn tài khoản/mật khẩu/mã OTP đang gõ dở.
+  let lanThaoTacTrang = 0;
+  function ngheThaoTacTrang() {
+    ['input', 'keydown', 'mousedown', 'paste', 'change'].forEach(function (ev) {
+      document.addEventListener(ev, function () { lanThaoTacTrang = Date.now(); }, true);
+    });
+  }
+  function dangGoDangNhap() { return Date.now() - lanThaoTacTrang < 3 * 60000; }
   function henQuayVeTrangDon() {
     if (KE) return;
+    ngheThaoTacTrang();
     setTimeout(function thu() {
+      if (dangGoDangNhap()) { log('trang đăng nhập đang có thao tác, chưa tự tải lại'); setTimeout(thu, 60000); return; }
       taiLaiAnToan('thử quay lại trang đơn').then(function (ok) { if (!ok) setTimeout(thu, 60000); });
     }, 5 * 60000);
   }
@@ -3075,8 +3157,11 @@
       catch (e) { kq = { loi: 'ngoại lệ: ' + String(e && e.message) }; }
       if (!kq.loi) break;
       log('quá hạn: mốc ' + khoaMoc + ' thử lần ' + (i + 1) + ' hỏng:', kq.loi);
+      if (KE) break;   // 1.1.4: chạy ké không hỏi dồn TikTok
     }
     if (kq.loi) {
+      // 1.1.4: chạy ké hỏng -> nghỉ + nhả khoá như phần hoả tốc (trước cứ 2 phút hỏi lại, dễ bị TikTok siết)
+      if (KE) keNghiSauLoi('quá hạn mốc ' + khoaMoc + ': ' + kq.loi, /10000|xác minh/.test(String(kq.loi)));
       if (!state.mocLoiTu[khoaMoc]) state.mocLoiTu[khoaMoc] = Date.now();
       const phut = Math.round((Date.now() - state.mocLoiTu[khoaMoc]) / 60000);
       capNhatOQH('cho', '⏰ mốc ' + khoaMoc + ' lỗi ' + phut + ' phút');
@@ -3223,6 +3308,14 @@
       // Mỗi phút: điểm danh + kiểm tra đã đủ giờ báo "đăng xuất" chưa (báo sau
       // 2 phút, không chờ lần tải lại kế tiếp). Ô trạng thái vẫn chớp đỏ.
       (function nhipCho() {
+        // 1.1.4: đăng nhập xong mà trang chuyển đi KHÔNG tải lại (vẫn là lần chạy này) -> về trang đơn để canh,
+        // không báo "đăng xuất" nhầm. Trang xác minh (/account/...) thì vẫn coi như chưa đăng nhập.
+        if (!dangOTrangDangNhap() && location.pathname.indexOf('/account/') !== 0) {
+          if (dangGoDangNhap()) { setTimeout(nhipCho, 30000); return; }
+          log('đã rời trang đăng nhập (' + location.pathname + ') -> về trang đơn');
+          taiLaiAnToan('đã đăng nhập xong, về trang đơn').then(function (ok) { if (!ok) setTimeout(nhipCho, 60000); });
+          return;
+        }
         if (trongGioLamViec()) {
           hubSong('dang_xuat');   // bản 1.0.x: không điểm danh khi đã văng (để Healthchecks cũng báo)
           try { const s2 = docState(); canhBaoDangXuat(s2); luuState(s2); } catch (e) {}
@@ -3737,7 +3830,10 @@
   // Bản 1.1: trang mượn chỉ chạy phần canh (ngầm), chờ 30–60 giây cho trang ổn định.
   // Nhắc size 108 hạt 8li chỉ dành cho shop SMH.
   const CO_NS = CAU_HINH.VIET_TAT === 'SMH' && !KE;
-  if (KE) { setTimeout(khoiDong, 30000 + Math.random() * 30000); }
+  if (KE) {
+    try { hubMenu(); } catch (e) {}   // 1.1.4: máy Main có menu ngay khi mở trang mượn, không chờ 30–60 giây
+    setTimeout(khoiDong, 30000 + Math.random() * 30000);
+  }
   else if (CO_NS && NS.BAT && nsLaTabCon()) { log('nhắc size: tab này chỉ để gửi tin'); nsChayTabCon(); }
   else {
     setTimeout(khoiDong, 4000); setTimeout(cnBatDau, 6000);

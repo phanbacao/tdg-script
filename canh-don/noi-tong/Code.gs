@@ -1,5 +1,21 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.1.2 (17/12/2026) — TRANG TỰ CẬP NHẬT + DỌN DỮ LIỆU CŨ:
+                            - trang trạng thái tự làm mới số liệu 20 giây/lần (không tải lại cả trang, tab ẩn thì dừng,
+                              giữ dòng máy đang mở chi tiết), có dòng "cập nhật lúc HH:mm:ss" giờ VN;
+                            - script đã gỡ: script riêng 1 shop (Shopee/TikTok SMH, THHX) im lặng quá 3 giờ mà cùng máy
+                              có bản gộp cùng sàn đang báo -> xoá; mọi script im lặng quá 24 giờ -> ẩn khỏi bảng (giữ khoá
+                              nối, máy bật lại tự hiện, không phải ghép lại);
+                            - nguồn im lặng quá 2 giờ mà cùng máy vẫn canh shop đó qua nguồn khác -> xoá; nguồn im lặng
+                              quá 24 giờ -> xoá, TRỪ nguồn cuối cùng của shop (để vẫn thấy shop không ai canh) và nguồn
+                              cuối của máy Main còn trong 36 giờ (để không mất cảnh báo máy Cao ngừng canh).
+                            Mỗi lần xoá/ẩn ghi 1 dòng nhật ký (don_script, an_script, don_nguon).
+   Bản 1.1.1 (17/12/2026) — TỔNG KIỂM TRA, sửa lỗi hàng chờ đơn Nhanh.vn:
+                            - hàng chờ CHO_NHANH ghi lại có khoá + gộp với bản mới nhất (trước có thể mất đơn
+                              máy gửi vào đúng lúc nơi tổng đang báo đơn khác);
+                            - hàng chờ và danh sách đơn API đã đọc (NAPI_DA) giữ dưới 9 KB/ô của Script Properties
+                              (quá 9 KB là ghi lỗi, ngày đông đơn sẽ không nhận thêm đơn dự phòng);
+                            - đọc giờ tạo đơn API dạng chữ "yyyy-MM-dd HH:mm:ss" (trước đọc thành 0, bỏ lọc 3 giờ).
    Bản 1.1 (17/12/2026)   — MÃ DỰ PHÒNG CỐ ĐỊNH (phương án B của ghép máy mới): máy Main đặt mã qua menu Tampermonkey
                             "Đặt mã dự phòng"; nơi tổng chỉ cất bản băm (không lưu mã gốc, không có trên GitHub).
                             Máy mới gõ mã vào ô "Mã ghép" là vào, dùng nhiều lần; mỗi lần vào báo nhóm hệ thống.
@@ -81,7 +97,12 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.1',
+  PHIEN_BAN: '1.1.2',
+  GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
+  GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
+  GIO_BO_NGUON_TRUNG: 2,                       // nguồn im 2 giờ mà cùng máy vẫn canh shop đó qua nguồn khác -> xoá
+  GIO_BO_NGUON: 24,                            // nguồn im 24 giờ -> xoá (trừ nguồn cuối của shop)
+  GIAY_LAM_MOI: 20,                            // trang trạng thái tự làm mới 20 giây/lần
   NGAY_GIU_MAY: 30,                            // giữ dòng máy im lặng 30 ngày rồi mới xoá
   GIO_TINH_CANH: 36,                           // cảnh báo chỉ tính máy có tín hiệu trong 36 giờ
   NHANH_API: 'https://pos.open.nhanh.vn/v3.0',
@@ -199,6 +220,7 @@ function dangKy_(d, ten) {
       may = { tao: Date.now() }; moi = true;
     }
     may.ten = ten; may.ban = String(d.ban || ''); may.file = String(d.file || '').slice(0, 30); may.t = Date.now();
+    delete may.an;                                  // 1.1.2: script đã ẩn (im 24 giờ) báo lại thì hiện lại
     // Máy Main = máy Cao. Tên máy đầu tiên tick "hiện bảng đầy đủ" thành Main và giữ mãi;
     // máy khác tick thì không được (và báo nhóm hệ thống 1 lần). Đổi Main: sửa MAIN_TEN trong Script Properties.
     let mainTen = P().getProperty('MAIN_TEN');
@@ -218,8 +240,9 @@ function laMain(may) { return !!may.cao && may.ten === P().getProperty('MAIN_TEN
 function ghiBan(may, d) {
   const ban = String(d.ban || '').slice(0, 12), now = Date.now();
   if (d.file && !may.file) may.file = String(d.file).slice(0, 30);
-  if ((ban && ban !== may.ban) || now - (may.t || 0) > 20 * 60000) {
+  if ((ban && ban !== may.ban) || now - (may.t || 0) > 20 * 60000 || may.an) {
     if (ban && may.ban && ban !== may.ban) nk('len_ban', may.ten, may.file || '', may.ban + ' → ' + ban);
+    if (may.an) { nk('hien_script', may.ten, CFG.TEN_FILE[may.file] || may.file || '', 'script báo lại sau khi ẩn, hiện lại trên bảng'); delete may.an; }
     if (ban) may.ban = ban;
     may.t = now;
     const tk = may.token; delete may.token;
@@ -233,13 +256,15 @@ function soBan(a, b) {   // so 2 bản: -1 a cũ hơn, 0 bằng, 1 a mới hơn
   return 0;
 }
 // Bảng bản: mỗi tên máy × mỗi script → bản đang chạy (lấy lần thấy mới nhất nếu máy từng đăng ký lại)
-function bangBan(now, tatCa) {
+function bangBan(now, tatCa, gh) {
   tatCa = tatCa || P().getProperties();
-  const gh = banGithub(), mainTen = tatCa.MAIN_TEN || '';
+  gh = gh || banGithub();
+  const mainTen = tatCa.MAIN_TEN || '';
   const may = {};
   Object.keys(tatCa).forEach(function (k) {
     if (k.indexOf('MAY|') !== 0) return;
     let m; try { m = JSON.parse(tatCa[k]); } catch (e) { return; }
+    if (!m || m.an) return;                                   // 1.1.2: script im 24 giờ đã ẩn
     const f = m.file === 'giu-dang-nhap' ? 'giu-dang-nhap-san' : m.file;
     if (!f || !m.ten) return;
     may[m.ten] = may[m.ten] || { ten: m.ten, main: m.ten === mainTen, file: {} };
@@ -426,30 +451,52 @@ function donDuPhong(may, d) {
   const ma = String(d.ma || '').trim();
   if (!/^[0-9A-Z]{10,22}$/.test(ma)) return { ok: false, loi: 'ma_la' };
   if (CacheService.getScriptCache().get('M|' + ma)) { nk('du_phong', may.ten, d.san + ' ' + d.shop, ma + ' · máy sàn đã báo rồi'); return { ok: true, da_bao: true }; }
+  let boCho = [];
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const ds = docJ('CHO_NHANH', []);
     if (ds.some(function (x) { return x.ma === ma; })) return { ok: true, dang_cho: true };
     ds.push({ ma: ma, san: String(d.san || ''), shop: String(d.shop || ''), text: String(d.text || '').slice(0, 600), t: Date.now(), may: may.ten });
-    while (ds.length > 60) ds.shift();
-    ghiJ('CHO_NHANH', ds);
+    boCho = ghiCho_(ds);
   } finally { lock.releaseLock(); }
+  nkBoCho_(boCho);
   nk('du_phong', may.ten, d.san + ' ' + d.shop, ma + ' · giữ chờ máy sàn ' + CFG.PHUT_GIU_NHANH + ' phút');
   return { ok: true, cho: true };
 }
+// 1.1.1: giữ hàng chờ dưới 9 KB/ô (giới hạn Script Properties): quá thì rút gọn tin, rồi mới bỏ đơn cũ nhất.
+function ghiCho_(ds) {
+  while (ds.length > 60) ds.shift();
+  if (soByte(JSON.stringify(ds)) > 8500) ds.forEach(function (x) {   // rút gọn dòng mặt hàng, giữ dòng giờ + mã đơn
+    const d = String(x.text || '').split('\n');
+    if (d[0].length > 100) d[0] = d[0].slice(0, 100) + '…';
+    x.text = d.join('\n').slice(0, 400);
+  });
+  const bo = [];
+  while (ds.length > 1 && soByte(JSON.stringify(ds)) > 8500) bo.push(ds.shift());
+  ghiJ('CHO_NHANH', ds);
+  return bo;                                                         // ghi nhật ký SAU khi nhả khoá (nk tự lấy khoá)
+}
+function nkBoCho_(bo) { (bo || []).forEach(function (b) { nk('du_phong_bo', 'nơi tổng', b.san + ' ' + b.shop, b.ma + ' · hàng chờ đầy, bỏ đơn cũ nhất'); }); }
 function xuLyChoNhanh(now) {
   const ds = docJ('CHO_NHANH', []);
   if (!ds.length) return;
-  const c = CacheService.getScriptCache(), giu = [];
+  const c = CacheService.getScriptCache(), bo = {};
   ds.forEach(function (x) {
-    if (c.get('M|' + x.ma)) return;                                   // máy sàn đã nhắc mã này
-    if (now - x.t < CFG.PHUT_GIU_NHANH * 60000) { giu.push(x); return; }
-    if (!trongGio(now)) return;                                       // ngoài giờ canh thì bỏ
+    if (c.get('M|' + x.ma)) { bo[x.ma] = 1; return; }                // máy sàn đã nhắc mã này
+    if (now - x.t < CFG.PHUT_GIU_NHANH * 60000) return;              // còn trong 10 phút chờ
+    if (!trongGio(now)) { bo[x.ma] = 1; return; }                    // ngoài giờ canh thì bỏ
     nk('du_phong_bao', 'Nhanh.vn', x.san + ' ' + x.shop, x.ma + ' · máy sàn không báo sau ' + Math.round((now - x.t) / 60000) + ' phút, Nhanh.vn báo thay');
     const kq = guiTin({ ten: 'Nhanh.vn' }, { dich: 'don', text: x.text });
-    if (!kq.ok && !kq.tu_choi && now - x.t < 60 * 60000) giu.push(x);
+    if (kq.ok || kq.tu_choi || now - x.t >= 60 * 60000) bo[x.ma] = 1;
   });
-  ghiJ('CHO_NHANH', giu);
+  if (!Object.keys(bo).length) return;
+  // Gộp với bản mới nhất trong khoá: đơn máy vừa gửi vào lúc đang báo (donDuPhong) không bị ghi đè mất.
+  let boCho = [];
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    boCho = ghiCho_(docJ('CHO_NHANH', []).filter(function (x) { return !bo[x.ma]; }));
+  } finally { lock.releaseLock(); }
+  nkBoCho_(boCho);
 }
 
 /* ------------------- kiểm mỗi phút: shop nào mất canh ------------------- */
@@ -467,6 +514,7 @@ function kiemTra_() {
   const hc = p.getProperty('HC_URL');
   if (hc && phutTrongNgay(now) % 5 === 0) { try { UrlFetchApp.fetch(hc, { muteHttpExceptions: true }); } catch (e) {} }
   const tatCa = p.getProperties();
+  try { apDungDonDep_(now, tatCa); } catch (e) { console.log('don dep loi', e); }   // 1.1.2: dọn script đã gỡ + nguồn im lặng
   const gio = trongGio(now);
   CFG.SHOPS.forEach(function (ss) {
     const san = ss[0], shop = ss[1], tien = 'S|' + san + '|' + shop + '|san|', tienKe = 'S|' + san + '|' + shop + '|ke|';
@@ -525,6 +573,84 @@ function gopTrung(now, tatCa) {
     ds.sort(function (a, b) { return b.v.t - a.v.t; });
     ds.slice(1).forEach(function (x) { if (!song(x.v)) { p.deleteProperty(x.k); nk('gop_dong', x.v.ten, g.split('|').slice(1).join(' '), 'xoá dòng trùng cũ (tín hiệu cuối ' + gioPhut(x.v.t) + ')'); } });
   });
+}
+
+/* 1.1.2: DỌN SCRIPT ĐÃ GỠ VÀ NGUỒN IM LẶNG. tinhDonDep_ chỉ tính (không ghi): trang trạng thái dùng để lọc
+   khi hiển thị, kiemTra_ dùng để ghi thật (mỗi phút, có khoá). Trả { xoa: {khoá: …}, an: {khoá MAY|: …} }. */
+const THAY_GOP = { 'shopee-SMH': 'shopee', 'shopee-THHX': 'shopee', 'tiktok-SMH': 'tiktok', 'tiktok-THHX': 'tiktok' };
+function imBao_(now, t) { if (!t) return 'chưa rõ'; const p = Math.round((now - t) / 60000); return p < 120 ? p + ' phút' : Math.round(p / 60) + ' giờ'; }
+function tinhDonDep_(now, tatCa) {
+  const H = 3600000, main = tatCa.MAIN_TEN || '', xoa = {}, an = {}, song = dangCanh(now);
+  // Script (MAY|token): 1 dòng mỗi script mỗi máy.
+  const may = [];
+  Object.keys(tatCa).forEach(function (k) {
+    if (k.indexOf('MAY|') !== 0) return;
+    let m; try { m = JSON.parse(tatCa[k]); } catch (e) { return; }
+    if (m && m.ten) may.push({ k: k, m: m });
+  });
+  may.forEach(function (x) {
+    const m = x.m, thay = THAY_GOP[m.file], tenF = CFG.TEN_FILE[m.file] || m.file || '?';
+    if (thay && now - (m.t || 0) > CFG.GIO_BO_SCRIPT_CU * H
+      && may.some(function (y) { return y.m.ten === m.ten && y.m.file === thay && now - (y.m.t || 0) <= H; })) {   // bản gộp đang báo
+      xoa[x.k] = { t: m.t || 0, nk: ['don_script', m.ten, tenF, 'xoá script bản ' + (m.ban || '?') + ' (im lặng ' + imBao_(now, m.t) + ', máy đã chạy ' + CFG.TEN_FILE[thay] + ')'] };
+    } else if (!m.an && now - (m.t || 0) > CFG.GIO_AN_SCRIPT * H) {
+      // Ẩn chứ không xoá khoá nối: máy bật lại vẫn gửi được, không phải ghép lại.
+      an[x.k] = { t: m.t || 0, nk: ['an_script', m.ten, tenF, 'ẩn script bản ' + (m.ban || '?') + ' khỏi bảng (im lặng ' + imBao_(now, m.t) + '), báo lại thì tự hiện'] };
+    }
+  });
+  // Nguồn (S|sàn|shop|loại|token). Lớp 'canh' = tab sàn + chạy ké (như cảnh báo), lớp 'nhanh' tính riêng.
+  const ng = [];
+  Object.keys(tatCa).forEach(function (k) {
+    if (k.indexOf('S|') !== 0) return;
+    let v; try { v = JSON.parse(tatCa[k]); } catch (e) { return; }
+    const ss = k.split('|');
+    ng.push({ k: k, v: v, sh: ss[1] + '|' + ss[2], lop: ss[3] === 'nhanh' ? 'nhanh' : 'canh', loai: ss[3], song: song(v),
+      noi: ss[1] + ' ' + ss[2] + (ss[3] === 'nhanh' ? ' (Nhanh.vn)' : ss[3] === 'ke' ? ' (chạy ké)' : ' (tab sàn)') });
+  });
+  const tenLoai = function (l) { return l === 'nhanh' ? 'Nhanh.vn' : l === 'ke' ? 'chạy ké' : 'tab sàn'; };
+  ng.forEach(function (n) {
+    if (now - (n.v.t || 0) <= CFG.GIO_BO_NGUON_TRUNG * H) return;
+    const khac = ng.filter(function (u) { return u !== n && u.song && u.v.ten === n.v.ten && u.sh === n.sh && u.lop === n.lop; })[0];
+    if (khac) xoa[n.k] = { t: n.v.t || 0, nk: ['don_nguon', n.v.ten, n.noi, 'xoá nguồn im lặng ' + imBao_(now, n.v.t) + ' (cùng máy vẫn canh shop này qua ' + tenLoai(khac.loai) + ')'] };
+  });
+  const nhom = {};
+  ng.forEach(function (n) { if (!xoa[n.k]) (nhom[n.sh + '|' + n.lop] = nhom[n.sh + '|' + n.lop] || []).push(n); });
+  Object.keys(nhom).forEach(function (g) {
+    const ds = nhom[g];
+    // máy Main: chờ tới 36 giờ (cửa sổ cảnh báo) để không mất cảnh báo "máy Cao ngừng canh"
+    const bo = ds.filter(function (n) { return now - (n.v.t || 0) > (n.v.ten === main ? Math.max(CFG.GIO_BO_NGUON, CFG.GIO_TINH_CANH) : CFG.GIO_BO_NGUON) * H; });
+    if (!bo.length) return;
+    if (bo.length === ds.length) { bo.sort(function (a, b) { return (b.v.t || 0) - (a.v.t || 0); }); bo.shift(); }   // giữ nguồn cuối của shop
+    bo.forEach(function (n) { xoa[n.k] = { t: n.v.t || 0, nk: ['don_nguon', n.v.ten, n.noi, 'xoá nguồn im lặng ' + imBao_(now, n.v.t) + ' (quá ' + CFG.GIO_BO_NGUON + ' giờ, shop còn nguồn khác)'] }; });
+  });
+  return { xoa: xoa, an: an };
+}
+// Trang trạng thái: bỏ khỏi bản sao những gì sắp dọn (không ghi gì), để hiện đúng ngay cả trước lần kiểm kế tiếp.
+function locDonDep_(now, tatCa) {
+  const d = tinhDonDep_(now, tatCa), o = {};
+  Object.keys(tatCa).forEach(function (k) { if (!d.xoa[k] && !d.an[k]) o[k] = tatCa[k]; });
+  return o;
+}
+// kiemTra_: ghi thật trong khoá. Đọc lại từng dòng, chỉ dọn khi tín hiệu chưa đổi (máy vừa báo lại thì thôi).
+// Sửa thẳng tatCa để phần kiểm phía sau dùng dữ liệu đã dọn. Ghi nhật ký sau khi nhả khoá (nk tự lấy khoá).
+function apDungDonDep_(now, tatCa) {
+  const d = tinhDonDep_(now, tatCa), kx = Object.keys(d.xoa), ka = Object.keys(d.an);
+  if (!kx.length && !ka.length) return;
+  const p = P(), ghi = [];
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    kx.forEach(function (k) {
+      const v = docJ(k);
+      if (!v || (v.t || 0) !== d.xoa[k].t) return;
+      p.deleteProperty(k); delete tatCa[k]; ghi.push(d.xoa[k].nk);
+    });
+    ka.forEach(function (k) {
+      const m = docJ(k);
+      if (!m || m.an || (m.t || 0) !== d.an[k].t) return;
+      m.an = now; ghiJ(k, m); tatCa[k] = JSON.stringify(m); ghi.push(d.an[k].nk);
+    });
+  } finally { lock.releaseLock(); }
+  ghi.forEach(function (x) { nk(x[0], x[1], x[2], x[3]); });
 }
 
 /* ------------- máy của Cao im lặng: báo nhóm; máy khác: ghi nhật ký ------------- */
@@ -694,9 +820,14 @@ function layChu(pl) {
 }
 
 /* ------------------------------ trang trạng thái ------------------------------ */
-function banGithub() {
+function banGithub(chiDoc) {
   const c = CacheService.getScriptCache(), cu = c.get('GH');
   if (cu) return JSON.parse(cu);
+  if (chiDoc) {                    // 1.1.2: trang tự làm mới không gọi GitHub; hết cache thì lấy bản đã ghi ở GH_MOI
+    const g = docJ('GH_MOI', {}), kq = {};
+    Object.keys(g).forEach(function (f) { kq[f] = (g[f] && g[f].ban) || ''; });
+    return kq;
+  }
   const kq = {};
   CFG.FILES.forEach(function (f) {
     try {
@@ -728,15 +859,53 @@ function doGet(e) {
   e = e || { parameter: {} }; e.parameter = e.parameter || {};
   if (e.parameter.xem === 'nk') return trangNhatKy(e, P().getProperties());
   if (e.parameter.accessCode) return nhanTuNhanh(e.parameter.accessCode, e.parameter.verifyCode);
-  if (e.parameter.dong_ghep === '1') { P().deleteProperty('GHEP_MO'); nk('ghep', 'trang nơi tổng', '', 'đóng cửa ghép'); }
-  const now = Date.now(), tatCa = P().getProperties(), gh = banGithub();
-  const kt = Number(tatCa.LAN_KT || 0);
+  if (e.parameter.dong_ghep === '1') { P().deleteProperty('GHEP_MO'); try { CacheService.getScriptCache().remove('TRANG_VUNG'); } catch (x) {} nk('ghep', 'trang nơi tổng', '', 'đóng cửa ghép'); }
+  const now = Date.now(), tatCa = locDonDep_(now, P().getProperties()), gh = banGithub();
   const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nơi tổng canh đơn</title><base target="_top">'
     + '<style>body{font:15px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}.ok{color:#14853b;font-weight:700}.loi{color:#c0341d;font-weight:700}.xam{color:#8a857d}.cam{color:#b86e00;font-weight:700}tr.may{cursor:pointer}tr.may:hover{background:#faf7f2}tr.ct>td{background:#faf8f4;padding:4px 8px 12px 28px}tr.ct table{background:transparent}tr.ct td,tr.ct th{border-bottom:1px solid #eee;padding:4px 8px;font-size:14px}.canh{background:#fdecea;border:1px solid #c0341d;padding:8px 12px;margin:8px 0}</style></head><body>'
-    + '<h2>Nơi tổng canh đơn hoả tốc</h2><p>Lần kiểm gần nhất: ' + (kt ? gioPhut(kt) + ' (' + Math.round((now - kt) / 60000) + ' phút trước)' : 'chưa chạy') + ' · '
-    + (trongGio(now) ? 'trong giờ canh' : 'ngoài giờ canh') + ' · nơi tổng bản ' + CFG.PHIEN_BAN + ' · <a href="' + urlApp() + '?xem=nk">xem nhật ký</a>' + (imNhom() ? ' (chế độ yên)' : '') + '</p>'
-    + htmlMay(now, tatCa, gh) + htmlNhanhApi(now, tatCa) + htmlGhep(now, tatCa) + '</body></html>';
+    + '<h2>Nơi tổng canh đơn hoả tốc</h2><div id="vung">' + htmlVung_(now, tatCa, gh, false) + '</div>'
+    + '<p><small id="loilm" class="loi"></small></p>' + scriptLamMoi_() + '</body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('Nơi tổng canh đơn');
+}
+// 1.1.2: phần trang tự làm mới (dòng kiểm + bảng máy + Nhanh.vn API + ghép). chiDoc = không ghi gì, không gọi mạng.
+function htmlVung_(now, tatCa, gh, chiDoc) {
+  const kt = Number(tatCa.LAN_KT || 0);
+  return '<p>Lần kiểm gần nhất: ' + (kt ? gioPhut(kt) + ' (' + Math.round((now - kt) / 60000) + ' phút trước)' : 'chưa chạy') + ' · '
+    + (trongGio(now) ? 'trong giờ canh' : 'ngoài giờ canh') + ' · nơi tổng bản ' + CFG.PHIEN_BAN + ' · <a href="' + urlApp() + '?xem=nk">xem nhật ký</a>' + (imNhom() ? ' (chế độ yên)' : '')
+    + '<br><small class="xam" id="capnhat">cập nhật lúc ' + Utilities.formatDate(new Date(now), CFG.TZ, 'HH:mm:ss') + ' · tự làm mới ' + CFG.GIAY_LAM_MOI + ' giây/lần</small></p>'
+    + htmlMay(now, tatCa, gh) + htmlNhanhApi(now, tatCa, chiDoc) + htmlGhep(now, tatCa);
+}
+// Trang gọi qua google.script.run ~20 giây/lần. CHỈ ĐỌC: không gọi Lark, Nhanh.vn, GitHub, không ghi Script Properties.
+// Nhiều người cùng mở trang thì dùng chung 1 lần đọc (Cache 15 giây) để đỡ lượt đọc Properties.
+function trangThaiMoi() {
+  const c = CacheService.getScriptCache(), cu = c.get('TRANG_VUNG');
+  if (cu) return cu;
+  const now = Date.now(), tatCa = locDonDep_(now, P().getProperties());
+  const h = htmlVung_(now, tatCa, banGithub(true), true);
+  if (soByte(h) < 90000) c.put('TRANG_VUNG', h, 15);
+  return h;
+}
+// Mã chạy trên trình duyệt: làm mới phần #vung, 1 lệnh 1 lúc, tab ẩn thì dừng, lỗi thì thử lại sau 40 giây.
+function scriptLamMoi_() {
+  return '<script>(function(){var CHU_KY=' + (CFG.GIAY_LAM_MOI * 1000) + ',THU_LAI=40000,CHET=90000,hen=0,dangChay=false,batDau=0;'
+    + 'function henLai(ms){clearTimeout(hen);hen=setTimeout(lamMoi,ms);}'
+    + 'function gioVN(){try{return new Date().toLocaleTimeString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour12:false});}catch(e){return new Date().toLocaleTimeString();}}'
+    + 'function dongMo(){var a=[],r=document.querySelectorAll("tr.ct");for(var i=0;i<r.length;i++)if(r[i].style.display!=="none")a.push(r[i].getAttribute("data-may"));return a;}'
+    + 'function moLai(a){var r=document.querySelectorAll("tr.ct");for(var i=0;i<r.length;i++)if(a.indexOf(r[i].getAttribute("data-may"))>=0)r[i].style.display="";}'
+    + 'function lamMoi(){'
+    +   'if(dangChay&&Date.now()-batDau<CHET)return;'                         // đang có 1 lệnh chạy: không chồng lệnh
+    +   'if(document.hidden)return;'                                           // tab ẩn: dừng, hiện lại thì làm mới ngay
+    +   'if(!(window.google&&google.script&&google.script.run)){henLai(THU_LAI);return;}'
+    +   'dangChay=true;batDau=Date.now();henLai(CHET);'                        // lệnh treo quá 90 giây thì coi như hỏng
+    +   'google.script.run.withSuccessHandler(function(h){dangChay=false;var v=document.getElementById("vung");'
+    +     'if(v&&typeof h==="string"&&h){var mo=dongMo();v.innerHTML=h;moLai(mo);}'
+    +     'var l=document.getElementById("loilm");if(l)l.textContent="";henLai(CHU_KY);})'
+    +   '.withFailureHandler(function(){dangChay=false;var l=document.getElementById("loilm");'
+    +     'if(l)l.textContent="Không làm mới được lúc "+gioVN()+" (mất mạng hoặc nơi tổng bận), tự thử lại sau 40 giây.";henLai(THU_LAI);})'
+    +   '.trangThaiMoi();}'
+    // tab ẩn: hẹn giờ tới lượt sẽ tự dừng (lamMoi thấy document.hidden). Hiện lại: làm mới ngay, hoặc chờ lệnh đang chạy.
+    + 'document.addEventListener("visibilitychange",function(){if(document.hidden)return;if(dangChay&&Date.now()-batDau<CHET)henLai(CHET-(Date.now()-batDau)+500);else lamMoi();});'
+    + 'henLai(CHU_KY);})();</script>';
 }
 
 /* 1.0.9: mỗi máy 1 dòng (gộp theo tên máy), bấm dòng mở chi tiết từng shop và từng script. */
@@ -748,7 +917,7 @@ function luc(now, t) {
 }
 function tenSan(san) { return san === 'shopee' ? 'Shopee' : san === 'tiktok' ? 'TikTok' : san; }
 function htmlMay(now, tatCa, gh) {
-  const bb = bangBan(now, tatCa), mainTen = tatCa.MAIN_TEN || '', song = dangCanh(now), gio = trongGio(now);
+  const bb = bangBan(now, tatCa, gh), mainTen = tatCa.MAIN_TEN || '', song = dangCanh(now), gio = trongGio(now);
   const may = {};
   const lay = function (ten) { return may[ten] = may[ten] || { ten: ten, main: ten === mainTen, nguon: [], file: {}, cuoi: 0 }; };
   Object.keys(tatCa).forEach(function (k) {
@@ -806,9 +975,9 @@ function htmlMay(now, tatCa, gh) {
     if (!m.nguon.length) ct += '<tr><td colspan=5 class="xam">Máy này không gửi tín hiệu canh đơn</td></tr>';
     ct += '</table>';
     if (f.length) ct += '<p><small>Script trên máy: ' + f.map(function (x) { const v = m.file[x]; return esc(CFG.TEN_FILE[x] || x) + ' ' + esc(v.ban || '?') + (v.gh ? ' (GitHub ' + esc(v.gh) + ')' : '') + ', thấy ' + luc(now, v.t); }).join(' · ') + '</small></p>';
-    h += '<tr class="ct" id="ct' + i + '" style="display:none"><td colspan=4>' + ct + '</td></tr>';
+    h += '<tr class="ct" id="ct' + i + '" style="display:none" data-may="' + esc(m.ten) + '"><td colspan=4>' + ct + '</td></tr>';
   });
-  return h + '</table><p><small>★ = máy Main (máy Cao) · bấm 1 dòng để xem chi tiết · xám = máy đang tắt (bình thường, không báo) · ✗ đỏ = chưa lên bản mới trên GitHub · máy tắt quá ' + CFG.NGAY_GIU_MAY + ' ngày tự xoá khỏi bảng.</small></p>';
+  return h + '</table><p><small>★ = máy Main (máy Cao) · bấm 1 dòng để xem chi tiết · xám = máy đang tắt (bình thường, không báo) · ✗ đỏ = chưa lên bản mới trên GitHub · script hay nguồn im lặng quá ' + CFG.GIO_BO_NGUON + ' giờ tự ẩn (vẫn giữ nguồn cuối của mỗi shop), script 1 shop đã thay bằng bản gộp tự xoá sau ' + CFG.GIO_BO_SCRIPT_CU + ' giờ.</small></p>';
 }
 
 
@@ -893,8 +1062,8 @@ function nhanhApi(now) {
   let moi = 0, ht = 0;
   ds.forEach(function (o) {
     const info = o.info || {}, ch = o.channel || {}, car = o.carrier || {};
-    const tCre = Number(timKhoa(info, /^createdAt$|^createdDateTime$|^created/i) || 0);
-    const tMs = tCre > 1e12 ? tCre : tCre > 1e9 ? tCre * 1000 : Date.parse(String(tCre).replace(' ', 'T') + '+07:00') || 0;
+    const tCre = timKhoa(info, /^createdAt$|^createdDateTime$|^created/i);
+    const tMs = tCre === undefined ? 0 : hetMs(tCre);               // số giây / mili giây hoặc chữ "yyyy-MM-dd HH:mm:ss" giờ VN
     if (tMs && now - tMs > 3 * 3600000) return;
     const dv = car.service || {}, hangId = Number(car.id || car.carrierId || 0);
     const laHT = HT_RE.test([dv.name, dv.typeName, dv.code, car.name].join(' ')) || !!NH_HANG_NHANH[hangId]
@@ -919,6 +1088,9 @@ function nhanhApi(now) {
     const kq = donDuPhong({ ten: 'Nhanh.vn API' }, { ma: ma, san: san, shop: shop, text: text });
     if (kq.ok) { da[ma] = now; if (kq.cho) moi++; }
   });
+  // 1.1.1: giữ dưới 9 KB/ô: quá thì bỏ mã cũ nhất (mã đã báo vẫn được Cache M| 6 giờ chặn báo lại).
+  const maDa = Object.keys(da).sort(function (a, b) { return da[a] - da[b]; });
+  while (maDa.length > 1 && soByte(JSON.stringify(da)) > 8500) delete da[maDa.shift()];
   ghiJ('NAPI_DA', da);
   dem('nhanh_api|nơi tổng');
   if (moi) nk('nhanh_api', 'nơi tổng', 'Nhanh.vn API', ds.length + ' đơn hôm nay · ' + ht + ' hoả tốc · ' + moi + ' đơn mới vào hàng chờ');
@@ -947,10 +1119,17 @@ function maXacMinh() {
   ghiJ('NHANH_VERIFY', { v: v, t: now });
   return v;
 }
-function linkCapQuyen() {
+function linkCapQuyen(chiDoc) {
   const id = P().getProperty('NHANH_APP_ID');
-  return id ? 'https://nhanh.vn/oauth?appId=' + encodeURIComponent(id) + '&service=pos&verifyCode=' + maXacMinh()
-    + '&returnLink=' + encodeURIComponent(urlApp()) : '';
+  if (!id) return '';
+  let vc;
+  if (chiDoc) {                    // 1.1.2: trang tự làm mới không tạo mã mới; mã sắp hết thì trỏ về trang (tải lại tạo mã)
+    const cu = docJ('NHANH_VERIFY', null);
+    if (!cu || Date.now() - cu.t > 50 * 60000) return urlApp();
+    vc = cu.v;
+  } else vc = maXacMinh();
+  return 'https://nhanh.vn/oauth?appId=' + encodeURIComponent(id) + '&service=pos&verifyCode=' + vc
+    + '&returnLink=' + encodeURIComponent(urlApp());
 }
 // Nhanh.vn quay về link web app kèm ?accessCode=… sau khi Cao bấm Cho phép: đổi lấy accessToken, lưu lại.
 function nhanTuNhanh(code, vc) {
@@ -994,16 +1173,16 @@ function htmlGhep(now, tatCa) {
   return '<p><b>Ghép máy mới:</b> <span class="ok">đang mở tới ' + gioPhut(mo.het) + '</span> (do ' + esc(mo.boi) + ' mở) · đã vào: '
     + esc((mo.vao || []).join(', ') || 'chưa máy nào') + ' · <a href="' + urlApp() + '?dong_ghep=1">đóng ghép</a></p>' + maDp;
 }
-function htmlNhanhApi(now, tatCa) {
+function htmlNhanhApi(now, tatCa, chiDoc) {
   let t;
   if (!tatCa.NHANH_APP_ID || !tatCa.NHANH_SECRET) t = 'chưa có khoá (Cao dán NHANH_APP_ID, NHANH_SECRET trong Script Properties)';
-  else if (!tatCa.NHANH_TOKEN) t = 'chưa cấp quyền · <a href="' + linkCapQuyen() + '">Cấp quyền Nhanh.vn</a>';
+  else if (!tatCa.NHANH_TOKEN) t = 'chưa cấp quyền · <a href="' + linkCapQuyen(chiDoc) + '">Cấp quyền Nhanh.vn</a>';
   else {
     const ok = tatCa.NHANH_OK ? JSON.parse(tatCa.NHANH_OK) : null, loi = tatCa.NHANH_LOI ? JSON.parse(tatCa.NHANH_LOI) : null;
     t = (loi ? '<span class="loi">lỗi từ ' + gioPhut(loi.t) + ': ' + esc(loi.loi) + '</span>' : '<span class="ok">đang đọc</span>')
       + (ok ? ' · lần đọc được gần nhất ' + gioPhut(ok.t) + ' (' + ok.n + ' đơn hôm nay)' : ' · chưa đọc lần nào') + ' · ' + CFG.NHANH_PHUT + ' phút/lần trong giờ canh'
       + (tatCa.NHANH_HET ? ' · hạn ' + (sapHet(tatCa.NHANH_HET, now) ? '<span class="loi">' + ngayHet(tatCa.NHANH_HET) + ', sắp hết, cấp quyền lại</span>' : ngayHet(tatCa.NHANH_HET)) : '')
-      + ' · <a href="' + linkCapQuyen() + '">cấp quyền lại</a>';
+      + ' · <a href="' + linkCapQuyen(chiDoc) + '">cấp quyền lại</a>';
   }
   return '<p><b>Nơi tổng tự đọc đơn Nhanh.vn (API):</b> ' + t + '</p>';
 }

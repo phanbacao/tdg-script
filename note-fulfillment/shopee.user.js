@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Note fulfillment shopee
 // @namespace    sonmochuong.notefulfillment
-// @version      1.0
+// @version      1.0.1
 // @description  PC in đơn (đóng gói/in đơn): banner nhỏ gọn giữa-trên màn hình báo đơn hoả tốc, đơn có Note, đơn có mã số lượng ≥10, đơn giá trị ≥3 triệu + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab. Có tự kiểm tra để không bỏ sót.
 // @match        https://banhang.shopee.vn/*
 // @run-at       document-idle
@@ -11,17 +11,21 @@
 // @grant        none
 // ==/UserScript==
 
-/* Lưu ý cài đặt: từ bản 2.0 mỗi bản có TÊN RIÊNG ("Note fulfillment 3.2", "3.3"...),
-   Tampermonkey coi là script khác nhau -> cài bản mới xong phải TẮT/XOÁ bản cũ.
-   Quên tắt thì bản khởi động sau sẽ tự tắt và hiện dòng đỏ nhắc. */
+/* Lưu ý cài đặt: tên script cố định "Note fulfillment shopee", Tampermonkey tự cập nhật qua GitHub.
+   Nếu máy còn sót bản cũ tên khác ("Note fulfillment 3.x") thì bản khởi động sau sẽ tự tắt
+   và hiện dòng đỏ nhắc tắt/xoá bản cũ.
+   1.0.1 (17/12/2026): sửa dòng nhắc trùng bản ghi sai số bản; vòng đọc bị "gỡ kẹt" không còn ghi đè
+   kết quả vòng mới; mất đăng nhập thì dừng hỏi các bộ lọc còn lại; nút "Xem ngay" tìm được cả đơn
+   chưa đọc được chi tiết (tìm theo mã order_id); "Xem ngay" hoả tốc không báo nhầm "không còn đơn". */
 
 (function () {
   'use strict';
 
+  const BAN_NAY = '1.0.1';   // phải trùng @version và PHIEN_BAN bên dưới
   if (window.__NOTE_FULFILLMENT) {
     const banKia = window.__NOTE_FULFILLMENT === true ? 'bản cũ' : 'bản ' + window.__NOTE_FULFILLMENT;
-    console.log('%c[Note fulfillment 3.5]', 'color:#ee4d2d;font-weight:bold',
-      'Đã có ' + banKia + ' đang chạy — bản 3.5 tự tắt.');
+    console.log('%c[Note fulfillment ' + BAN_NAY + ']', 'color:#ee4d2d;font-weight:bold',
+      'Đã có ' + banKia + ' đang chạy — bản ' + BAN_NAY + ' tự tắt.');
     const nhac = () => {
       if (!document.body || document.getElementById('ntf-trung-ban')) return;
       const d = document.createElement('div');
@@ -29,20 +33,20 @@
       d.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2147483647;background:#c62828;' +
         'color:#fff;font:800 13px system-ui,sans-serif;padding:8px 12px;border-radius:8px;' +
         'box-shadow:0 4px 14px rgba(0,0,0,.3);max-width:420px;line-height:1.4';
-      d.textContent = '⚠ Đang có 2 bản Note fulfillment cùng cài: ' + banKia + ' đang chạy nên bản 3.5 KHÔNG chạy. ' +
+      d.textContent = '⚠ Đang có 2 bản Note fulfillment cùng cài: ' + banKia + ' đang chạy nên bản ' + BAN_NAY + ' KHÔNG chạy. ' +
         'Vào Tampermonkey tắt/xoá bản cũ rồi tải lại trang.';
       document.body.appendChild(d);
     };
     if (document.body) nhac(); else document.addEventListener('DOMContentLoaded', nhac);
     return;
   }
-  window.__NOTE_FULFILLMENT = '1.0';
+  window.__NOTE_FULFILLMENT = BAN_NAY;
 
   /* ===================================================================
      PHẦN CÀI ĐẶT
      =================================================================== */
 
-  const PHIEN_BAN          = '1.0';
+  const PHIEN_BAN          = BAN_NAY;
   const NGUONG_SO_LUONG    = 10;        // 1 mã sản phẩm trong đơn có số lượng từ mức này
   const NGUONG_GIA_TRI_DON = 3000000;   // tổng tiền hàng của đơn (giá bán × SL, bỏ quà) từ mức này
   const CHU_KY_DOC_GIAY   = 45;       // tự đọc lại mỗi 45 giây
@@ -209,8 +213,14 @@
         kq.ids.forEach((id) => gop.add(id));
         if (!kq.du) thieuTrang = true;
       } catch (e) {
-        if (e.matDN) matDN = true;
-        if (i > 0 && e.maSan && !e.matDN) {
+        if (e.matDN) {
+          // 1.0.1: mất đăng nhập thì các bộ lọc sau cũng hỏng -> dừng luôn, khỏi gửi thêm lệnh
+          matDN = true; hong++;
+          if (i === 0) hongChinh = true;
+          log('Bộ lọc ' + khoa + ' lỗi: ' + e.message + ' — dừng hỏi các bộ lọc còn lại');
+          break;
+        }
+        if (i > 0 && e.maSan) {
           locSanTuChoi.set(khoa, Date.now() + 30 * 60000);
           log('Sàn không nhận bộ lọc ' + khoa + ' (' + e.message + ') — tạm bỏ qua 30 phút');
           continue;
@@ -852,6 +862,7 @@
   /* ---------- Một vòng đọc ---------- */
 
   let dangDoc = false, mocDoc = 0, lanOkCuoi = 0, soLanHongLienTiep = 0, henThuLai = null;
+  let luotDoc = 0;                // 1.0.1: số thứ tự vòng đọc — vòng cũ bị "gỡ kẹt" không được ghi đè vòng mới
   let canDocLai = false;          // có yêu cầu đọc mới trong lúc đang đọc -> đọc xong đọc tiếp
   let idsLanCuoi = new Set();     // các đơn chưa xử lý của lần đọc gần nhất
 
@@ -869,6 +880,7 @@
     dangDoc = true;
     canDocLai = false;
     mocDoc = Date.now();
+    const luot = ++luotDoc;
     const batDauDoc = Date.now();
     try {
       await layShop();
@@ -942,6 +954,7 @@
         dangHien.forEach((o) => { if (!thay.has(o.id)) moi.push(o); });
       }
       moi.sort((a, b) => (b.ht ? 1 : 0) - (a.ht ? 1 : 0));   // hoả tốc lên đầu
+      if (luot !== luotDoc) { log('Vòng đọc cũ (đã bị gỡ kẹt) xong muộn — bỏ kết quả'); return; }
       dangHien = moi;
       idsLanCuoi = new Set(tatCa);
       if (dieuPhoi.size) log(dieuPhoi.size + ' đơn "Đang Điều Phối ĐVVC" — bỏ qua (không báo Note, không tô màu)');
@@ -966,6 +979,7 @@
       log('Xong: ' + ds.ids.length + ' đơn chưa xử lý (sàn báo ' + dem + '), ' + dangHien.length + ' dòng hiện');
       if (!tronVen || hongCT.length) henDocLai(15000);   // chưa trọn vẹn thì 15 giây sau thử lại
     } catch (e) {
+      if (luot !== luotDoc) return;   // vòng cũ đã bị gỡ kẹt: không ghi trạng thái
       soLanHongLienTiep++;
       log('Đọc lỗi (lần ' + soLanHongLienTiep + '):', e.message);
       // Lỗi thì KHÔNG xoá dòng nào đang hiện. Chỉ báo trạng thái.
@@ -977,11 +991,13 @@
       // Lần đầu mở trang mà lỗi (trang chưa sẵn sàng) thì thử lại nhanh: 5s, 10s, 20s...
       henDocLai(Math.min(5000 * Math.pow(2, soLanHongLienTiep - 1), CHU_KY_DOC_GIAY * 1000));
     } finally {
-      dangDoc = false;
-      ve();
-      datTieuDe();
-      try { danhDauHang(); } catch (e) {}
-      if (canDocLai) { canDocLai = false; setTimeout(docVaVe, 300); }
+      if (luot === luotDoc) {
+        dangDoc = false;
+        ve();
+        datTieuDe();
+        try { danhDauHang(); } catch (e) {}
+        if (canDocLai) { canDocLai = false; setTimeout(docVaVe, 300); }
+      }
     }
   }
 
@@ -1202,7 +1218,9 @@
   async function xnChonHoaToc() {
     const gLoai = await xnCho(function () { return xnNhom(/^Đơn Ho[aả]\s*T[oốộ]c/i); }, 20000, 'bộ lọc "Đơn Hoả Tốc"');
     const lHT = [...gLoai.querySelectorAll('label')].find(function (l) { return /^Đơn Ho[aả]\s*T[oốộ]c/i.test(l.textContent.trim()); });
-    if (!xnSo(lHT)) return 0;
+    // 1.0.1: chỉ coi là "hết đơn" khi nhãn ghi rõ (0); nhãn không có số thì vẫn bấm lọc thử
+    const coSoHT = /\(\d+\)/.test(lHT.textContent);
+    if (coSoHT && !xnSo(lHT)) return 0;
     await xnBamRadio(gLoai, /^Đơn Ho[aả]\s*T[oốộ]c/i, 'Đơn Hoả Tốc');
     const gHan = await xnCho(function () { return xnNhom(/^Quá hạn giao hàng/); }, 8000, 'bộ lọc Hạn giao hàng');
     await xnBamRadio(gHan, /^Tất cả/, 'Tất cả');
@@ -1216,10 +1234,16 @@
       if (khac.length) log('Xem ngay: còn đơn hoả tốc của ' + khac.map(function (l) { return l.textContent.trim(); }).join(', ') + ' — chọn ĐVVC đó để giao tiếp');
     }
     // chờ bảng đứng yên rồi tick tất cả
+    // 1.0.1: dòng đơn là ".mass-ship-row"; không có thì dự phòng ".mass-ship-card" (khối đơn script vẫn tô màu)
+    const layDong = function () { const r = document.querySelectorAll('.mass-ship-row'); return r.length ? r : document.querySelectorAll('.mass-ship-card'); };
     let ky = '', tu = 0;
-    await xnCho(function () { const n = document.querySelectorAll('.mass-ship-row').length; const k = String(n); if (k !== ky) { ky = k; tu = Date.now(); return false; } return Date.now() - tu > 1500; }, 20000, 'danh sách đơn');
-    const rows = [...document.querySelectorAll('.mass-ship-row')];
-    if (!rows.length) return 0;
+    await xnCho(function () { const n = layDong().length; const k = String(n); if (k !== ky) { ky = k; tu = Date.now(); return false; } return Date.now() - tu > 1500; }, 20000, 'danh sách đơn');
+    const rows = [...layDong()];
+    if (!rows.length) {
+      // nhãn báo còn đơn mà bảng trống -> không báo nhầm "hết đơn", để người dùng kiểm tay
+      if (coSoHT && xnSo(lHT)) throw new Error('nhãn ghi ' + xnSo(lHT) + ' đơn hoả tốc nhưng chưa thấy dòng đơn trên bảng');
+      return 0;
+    }
     // bản 3.8: KHÔNG tick nữa — chỉ lọc, nhân sự tự tick
     try { rows[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
     return rows.length;
@@ -1422,30 +1446,37 @@
     try { const st = document.createElement('style'); st.id = P + '-v10css'; st.textContent = css; (document.head || document.documentElement).appendChild(st); } catch (e) {}
   })();
   function xn2DuongDich() { return XN2.SAN === 'sp' ? '/portal/sale/order?type=toship' : '/order?tab=to_ship'; }
-  function xn2The(ma) {
+  // 1.0.1: tìm theo mã đơn (chữ) hoặc theo order_id trong link (đơn chưa đọc được chi tiết chỉ có order_id)
+  function xn2The(ma, id) {
     const sel = XN2.SAN === 'sp' ? '.mass-ship-card, a.order-card' : 'tbody tr';
+    const reId = id ? new RegExp('/order/' + id + '(?:\\D|$)') : null;
     return [...document.querySelectorAll(sel)].find(function (e) {
-      return !e.closest('#' + XN2.POPUP) && (e.textContent || '').indexOf(ma) !== -1 && e.getBoundingClientRect().height > 0;
+      if (e.closest('#' + XN2.POPUP) || !(e.getBoundingClientRect().height > 0)) return false;
+      if (ma && (e.textContent || '').indexOf(ma) !== -1) return true;
+      if (!reId) return false;
+      if (reId.test(e.getAttribute('href') || '')) return true;
+      return [...e.querySelectorAll('a[href*="/order/"]')].some(function (a) { return reId.test(a.getAttribute('href') || ''); });
     });
   }
-  async function xn2Chay(ma) {
+  async function xn2Chay(ma, id) {
     try { localStorage.removeItem(XN2.KEY); } catch (e) {}
-    xnBao('⏳ Đang tìm đơn ' + ma + ' trong danh sách…');
-    log('Xem ngay đơn ' + ma + ': tìm trong danh sách');
+    const ten = ma || ('#' + id);
+    xnBao('⏳ Đang tìm đơn ' + ten + ' trong danh sách…');
+    log('Xem ngay đơn ' + ten + ': tìm trong danh sách');
     try {
-      const the = await xnCho(function () { return xn2The(ma); }, 20000, 'đơn ' + ma + ' trên trang này');
+      const the = await xnCho(function () { return xn2The(ma, id); }, 20000, 'đơn ' + ten + ' trên trang này');
       document.querySelectorAll('.' + XN2.MK + '-xn2').forEach(function (x) { x.classList.remove(XN2.MK + '-xn2'); });
       the.classList.add(XN2.MK + '-xn2');
       the.scrollIntoView({ block: 'center', behavior: 'smooth' });
       setTimeout(function () { the.classList.remove(XN2.MK + '-xn2'); }, 60000);
-      xnBao('✔ Đơn ' + ma + ' đang ở giữa màn hình — anh tick chọn rồi in', '#14853b');
-      log('Xem ngay đơn ' + ma + ': đã đưa ra giữa màn hình');
+      xnBao('✔ Đơn ' + ten + ' đang ở giữa màn hình — anh tick chọn rồi in', '#14853b');
+      log('Xem ngay đơn ' + ten + ': đã đưa ra giữa màn hình');
     } catch (e) {
-      xnBao('⚠ Không thấy đơn ' + ma + ' trên trang này — có thể đơn ở trang sau hoặc đã giao. Anh tìm tay giúp.', '#c62828');
-      log('Xem ngay đơn ' + ma + ' LỖI: ' + e.message);
+      xnBao('⚠ Không thấy đơn ' + ten + ' trên trang này — có thể đơn ở trang sau hoặc đã giao. Anh tìm tay giúp.', '#c62828');
+      log('Xem ngay đơn ' + ten + ' LỖI: ' + e.message);
     }
   }
-  function xn2Bam(ma, laHT, b) {
+  function xn2Bam(ma, laHT, b, id) {
     b.textContent = '⏳ Đang mở…';
     setTimeout(function () { b.textContent = '👁 Xem ngay'; }, 5000);
     if (laHT) {
@@ -1454,9 +1485,9 @@
       if (xnLaTrangDich()) xnChay(); else location.href = xnDuongDich();
       return;
     }
-    log('Bấm "Xem ngay" trên dòng đơn ' + ma);
-    if (xn2The(ma)) { xn2Chay(ma); return; }
-    try { localStorage.setItem(XN2.KEY, JSON.stringify({ ma: ma, t: Date.now() })); } catch (e) {}
+    log('Bấm "Xem ngay" trên dòng đơn ' + (ma || ('#' + id)));
+    if (xn2The(ma, id)) { xn2Chay(ma, id); return; }
+    try { localStorage.setItem(XN2.KEY, JSON.stringify({ ma: ma, id: id || '', t: Date.now() })); } catch (e) {}
     location.href = xn2DuongDich();
   }
   function xn2GanNut() {
@@ -1470,14 +1501,17 @@
         let b = r.querySelector('.' + XN2.P + '-xn2');
         if (b && b === r.lastElementChild) return;
         const maEl = r.querySelector('.' + XN2.P + '-ma');
-        const ma = maEl ? (maEl.textContent || '').trim() : '';
-        if (!ma) return;
+        let ma = maEl ? (maEl.textContent || '').trim() : '';
+        const id = maEl ? (((maEl.getAttribute('href') || '').match(/\/order\/(\d+)/) || [])[1] || '') : '';
+        if (/^Đơn \d+$/.test(ma)) ma = '';   // đơn chưa đọc được chi tiết: chưa có mã đơn, tìm theo order_id
+        if (!ma && !id) return;
+        const ten = ma || ('#' + id);
         if (!b) {
           b = document.createElement('button');
           b.type = 'button'; b.className = XN2.P + '-xn2'; b.textContent = '👁 Xem ngay';
           const laHT = !!r.querySelector(XN.NHAN);
-          b.title = laHT ? 'Mở trang và lọc sẵn đơn hoả tốc — anh tự tick rồi in' : 'Mở danh sách và đưa đơn ' + ma + ' ra giữa màn hình';
-          b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); xn2Bam(ma, laHT, b); };
+          b.title = laHT ? 'Mở trang và lọc sẵn đơn hoả tốc — anh tự tick rồi in' : 'Mở danh sách và đưa đơn ' + ten + ' ra giữa màn hình';
+          b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); xn2Bam(ma, laHT, b, id); };
         }
         r.appendChild(b);   // luôn nằm cuối dòng
       });
@@ -1485,7 +1519,7 @@
   }
   (function cho2(n) {
     let j = null; try { j = JSON.parse(localStorage.getItem(XN2.KEY) || 'null'); } catch (e) {}
-    if (j && j.ma && Date.now() - j.t < 90000) { setTimeout(function () { xn2Chay(j.ma); }, 1500); return; }
+    if (j && (j.ma || j.id) && Date.now() - j.t < 90000) { setTimeout(function () { xn2Chay(j.ma, j.id); }, 1500); return; }
     if (n > 0) setTimeout(function () { cho2(n - 1); }, 1000);
   })(20);
 
