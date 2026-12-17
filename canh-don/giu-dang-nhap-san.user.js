@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap san (Shopee + TikTok)
 // @namespace    tdg-script
-// @version      1.0.3
+// @version      1.0.4
 // @description  Giữ tài khoản Shopee, TikTok Seller và Lazada Seller Center luôn đăng nhập: gõ cửa giữ phiên từ bất kỳ trang nào đang mở (Duoke, Pancake, Facebook, Lazada, Shopee, TikTok), bị văng thì tự đăng nhập lại bằng tài khoản riêng của máy, sàn hỏi mã thì tự lấy trong Gmail của máy. Gặp hộp xác minh / thanh trượt thì báo người qua nơi tổng.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -32,6 +32,12 @@
 /* ============================================================================
    GIỮ ĐĂNG NHẬP SÀN — Shopee (banhang.shopee.vn) + TikTok (seller-vn.tiktok.com)
    + Lazada (sellercenter.lazada.vn)
+   Bản 1.0.4 (17/12/2026): thử thật trên Chrome "CAOPC canh đơn smh":
+   - Shopee: trang đăng nhập luôn có khung rỗng #anti_fraud_captcha (cao 0px) → bản 1.0.3 tưởng
+     có thanh trượt, báo "cần người" rồi dừng, không điền, không bấm. Giờ chỉ tính hộp đang hiện thật.
+   - TikTok: bấm nút báo lỗi "Failed to construct 'MouseEvent'" (truyền view: window trong
+     Tampermonkey) → dừng giữa chừng. Bỏ view, mỗi lần bấm bọc riêng.
+   - Bỏ đếm ngược "Tự đăng nhập sau 12 giây": điền xong bấm Đăng nhập luôn.
    Bản 1.0.3 (17/12/2026): sửa theo Cao báo "không hoạt động":
    - Đang có sẵn tab trang đăng nhập (hoặc tab sàn) thì đăng nhập ngay tại tab đó,
      không mở tab mới. Không có tab nào mới mở tab đăng nhập như cũ (phương án B).
@@ -67,7 +73,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.3';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
+  const PHIEN_BAN = '1.0.4';   // 1.0.3: đăng nhập ngay tại tab có sẵn, TikTok bấm "Đăng nhập bằng email" trước, chắc chắn bấm nút Đăng nhập
   const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const PHUT = 60000;
   const GIU_MIN = 8, GIU_MAX = 11;          // phút giữa 2 lần gõ cửa
@@ -323,8 +329,9 @@
   function bam(e) {
     if (!e) return;
     try { e.scrollIntoView({ block: 'center' }); } catch (x) {}
-    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach((t) => e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })));
-    e.click();
+    // 1.0.4: không truyền view: window (trong Tampermonkey window là bản sao → TikTok báo lỗi "Failed to construct 'MouseEvent'" và dừng)
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach((t) => { try { e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true })); } catch (x) {} });
+    try { e.click(); } catch (x) {}
   }
   const oNhap = () => [...document.querySelectorAll('input')].filter((i) => dangHien(i) && !i.disabled && !/^(hidden|checkbox|radio|submit|button|file)$/.test(i.type) && !i.closest('#__gdn_bang'));
   const oMatKhau = () => oNhap().find((i) => i.type === 'password');
@@ -393,7 +400,14 @@
   }
 
   function canNguoi() {
-    if (document.querySelector('iframe[src*="captcha" i], [id*="captcha" i], [class*="captcha" i], .secsdk-captcha-drag-icon, #secsdk-captcha-drag-wrapper, [class*="slider"][class*="verif" i], [class*="puzzle" i], iframe[src*="verify" i], [id^="nc_"][id$="_n1z"], .nc-container, #nocaptcha, .baxia-dialog, iframe[src*="punish" i]')) return 'hộp xác minh / thanh trượt';
+    // 1.0.4: chỉ tính hộp xác minh ĐANG HIỆN và có nội dung. Shopee luôn để sẵn 1 khung rỗng #anti_fraud_captcha cao 0px
+    // → bản cũ tưởng có thanh trượt, báo "cần người" và không điền/bấm gì.
+    const hopThat = (e) => {
+      const r = e.getBoundingClientRect(); if (r.width < 40 || r.height < 30) return false;
+      const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || (cs.opacity !== '' && +cs.opacity === 0)) return false;
+      return e.tagName === 'IFRAME' || e.tagName === 'CANVAS' || e.tagName === 'IMG' || e.children.length > 0 || !!(e.innerText || '').trim();
+    };
+    if ([...document.querySelectorAll('iframe[src*="captcha" i], [id*="captcha" i], [class*="captcha" i], .secsdk-captcha-drag-icon, #secsdk-captcha-drag-wrapper, [class*="slider"][class*="verif" i], [class*="puzzle" i], iframe[src*="verify" i], [id^="nc_"][id$="_n1z"], .nc-container, #nocaptcha, .baxia-dialog, iframe[src*="punish" i]')].some((e) => !e.closest('#__gdn_bang, #__gdn_dem, #__gdn_tt') && hopThat(e))) return 'hộp xác minh / thanh trượt';
     const t = chuTrang().toLowerCase();
     if (/kéo thanh trượt|kéo mảnh ghép|ghép hình|xác minh bạn không phải|drag the slider|complete the puzzle|trượt để xác minh|vui lòng trượt|slide to verify|please slide|i'?m not a robot|tôi không phải là người máy/.test(t)) return 'hộp xác minh / thanh trượt';
     if (/xác minh (bằng|qua) ứng dụng shopee|duyệt đăng nhập trên ứng dụng|approve.*(app|device)|thiết bị (mới|lạ).*xác nhận trên/.test(t)) return 'xác nhận đăng nhập trên điện thoại';
@@ -469,7 +483,7 @@
       const dangDn = get('gdn_dang_dn_' + san, 0);
       if (dangDn && now() - dangDn < 4 * PHUT && !ngam) return;          // tab khác đang tự đăng nhập
       if (soLanThu(san) >= THU_TOI_DA) { baoNguoi(san, 'qua_so_lan', 'đã tự đăng nhập ' + THU_TOI_DA + ' lần trong ' + CUA_SO_THU + ' phút không được, tạm dừng để tránh bị khoá tài khoản'); dauHieuThatBai(san); return; }
-      if (!ngam && await huyBoiNguoi()) return;
+      // 1.0.4: bỏ đếm ngược 12 giây (Cao: đếm xong chả có gì chạy) → đăng nhập luôn
       set('gdn_dang_dn_' + san, now());
       daThuChuyen = [];
       const t0 = now();
