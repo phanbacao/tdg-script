@@ -1,0 +1,167 @@
+// ==UserScript==
+// @name         TDG Lark doc nhom
+// @namespace    tdg
+// @version      1.0.0
+// @description  Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
+// @match        https://*.larksuite.com/next/messenger*
+// @run-at       document-idle
+// @noframes
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_xmlhttpRequest
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
+// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/lark-doc-nhom.user.js
+// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/lark-doc-nhom.user.js
+// ==/UserScript==
+(function () {
+  'use strict';
+  var VER = '1.0.0';
+  var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
+  var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
+  var KY_TIEN = 60e3;          // đọc nhóm Tiền vào 1 phút/lần (nằm sẵn ở nhóm này)
+  var NGAY_DON = 3;            // đọc lại chuỗi của tin trong 3 ngày (giống bot quét)
+  var NGHI_TAY = 3 * 60e3;     // người đang dùng tab → chờ 3 phút không động tay mới đổi nhóm
+  var LS = window.localStorage;
+  var tab = 't' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
+  var st = { don: 0, tien: 0, loi: '', guiDon: '', guiTien: '', dang: '' };
+  var tay = 0; ['mousedown', 'keydown', 'wheel'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.isTrusted && !(e.target && e.target.closest && e.target.closest('#tdg-lark-doc'))) tay = Date.now(); }, true); });
+  function g(k, d) { try { var v = GM_getValue(k); return v == null ? d : v; } catch (e) { return d; } }
+  function s(k, v) { try { GM_setValue(k, v); } catch (e) { } }
+  function hook() { var h = g('hook', ''); if (!h) { try { h = LS.getItem('tdg_lark_hook') || ''; if (h) s('hook', h); } catch (e) { } } return h; }
+  function cho(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function doi(fn, ms) { var t = Date.now(); while (Date.now() - t < ms) { try { if (fn()) return true; } catch (e) { } await cho(250); } return false; }
+  function luc(id) { try { return Number(BigInt(id) >> 32n) * 1000; } catch (e) { return 0; } } // mã tin Lark: 32 bit cao = giây tạo tin
+  function hhmm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  // ---------- gửi Apps Script (GM_xmlhttpRequest: không bị trang Lark chặn) ----------
+  function gui(obj) {
+    var h = hook(); if (!h) return Promise.reject(new Error('chưa có link Apps Script (bấm ô TDG Lark ở góc dưới để dán)'));
+    obj.ver = VER;
+    return new Promise(function (ok, no) {
+      GM_xmlhttpRequest({ method: 'POST', url: h, data: JSON.stringify(obj), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, timeout: 90000,
+        onload: function (r) { try { var j = JSON.parse(r.responseText); if (j && j.ok) ok(j); else no(new Error((j && j.error) || 'Apps Script trả lỗi')); } catch (e) { no(new Error('Apps Script trả ' + r.status)); } },
+        onerror: function () { no(new Error('mạng lỗi')); }, ontimeout: function () { no(new Error('quá 90 giây')); } });
+    });
+  }
+  async function guiLai(obj) { var e0; for (var i = 0; i < 3; i++) { try { return await gui(obj); } catch (e) { e0 = e; if (/chưa có link/.test(e.message)) break; await cho(15000 * (i + 1)); } } throw e0; } // dự phòng: thử lại 3 lần
+
+  // ---------- 1 tab duy nhất chạy ----------
+  function giuKhoa() { try { var k = JSON.parse(LS.getItem('tdg_lark_doc_khoa') || '{}'); if (k.tab && k.tab !== tab && Date.now() - k.at < 150e3) return false; LS.setItem('tdg_lark_doc_khoa', JSON.stringify({ tab: tab, at: Date.now() })); return true; } catch (e) { return true; } }
+
+  // ---------- đọc trang ----------
+  function tieuDe() { var e = document.querySelector('.chatWindow_chatName'); return e ? e.textContent.trim() : ''; }
+  function nhanChuot(el) { var r = el.getBoundingClientRect(); var o = { bubbles: true, cancelable: true, clientX: r.x + Math.min(40, r.width / 3), clientY: r.y + r.height / 2, button: 0, view: window }; ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (t) { el.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t, o)); }); }
+  function tenFeed(e) { var x = [].slice.call(e.querySelectorAll('*')).filter(function (y) { return y.children.length === 0 && y.textContent.trim(); })[0]; return x ? x.textContent.trim() : ''; }
+  async function moNhom(ten) {
+    if (tieuDe() === ten) return true;
+    var f = [].slice.call(document.querySelectorAll('[data-feed-id]')).filter(function (e) { return tenFeed(e) === ten; })[0];
+    if (f) { nhanChuot(f); if (await doi(function () { return tieuDe() === ten; }, 6000)) return true; }
+    // dự phòng: ô tìm kiếm của Lark
+    var o = document.querySelector('.appNavbar-search-input'); if (!o) throw new Error('không thấy ô tìm kiếm Lark');
+    o.click(); await doi(function () { return document.querySelector('.larklet-modal-container [contenteditable=true]'); }, 4000);
+    var ed = document.querySelector('.larklet-modal-container [contenteditable=true]'); if (!ed) throw new Error('không mở được ô tìm kiếm Lark');
+    ed.focus(); document.execCommand('selectAll', false, null); document.execCommand('insertText', false, ten);
+    var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
+    var hang = null; await doi(function () { hang = [].slice.call(document.querySelectorAll('.larklet-modal-container .common-items-wrapper')).filter(function (e) { return rx.test(e.textContent); })[0]; return hang; }, 6000);
+    if (!hang) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); throw new Error('tìm không thấy nhóm "' + ten + '"'); }
+    nhanChuot(hang.firstElementChild || hang);
+    if (!(await doi(function () { return tieuDe() === ten; }, 8000))) throw new Error('không mở được nhóm "' + ten + '"');
+    return true;
+  }
+  function tinTrang() { return [].slice.call(document.querySelectorAll('.messageItem-wrapper[data-id]')); }
+  function khung() { var m = tinTrang()[0]; var p = m && m.parentElement; while (p && p !== document.body) { var cs = getComputedStyle(p); if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 20) return p; p = p.parentElement; } return null; }
+  async function cuonLen(denLuc, toiDa) { // cuộn lên tới khi tin cũ nhất trước mốc denLuc
+    for (var i = 0; i < toiDa; i++) {
+      var ms = tinTrang(); if (!ms.length) return; var cu = luc(ms[0].getAttribute('data-id')); if (cu && cu < denLuc) return;
+      var k = khung(); if (!k) return; var id0 = ms[0].getAttribute('data-id'); k.scrollTop = 0;
+      await doi(function () { var m = tinTrang()[0]; return m && m.getAttribute('data-id') !== id0; }, 5000);
+    }
+  }
+  async function cuonXuong() { var k = khung(); if (k) { k.scrollTop = k.scrollHeight; await cho(600); } }
+  function chuTin(e) { // nội dung tin gốc (bỏ tên người gửi, giờ, chuỗi trả lời)
+    var c = [].slice.call(e.querySelectorAll('.message-content')).filter(function (x) { return !x.closest('.thread-reply-exposure-view'); })[0];
+    var t = c ? c.innerText : ''; return t.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function nguoi(e) { var n = e.querySelector('.message-info-name'); return n ? n.textContent.trim() : ''; }
+  function traLoiXem(e) { // trả lời hiện sẵn dưới tin gốc
+    return [].slice.call(e.querySelectorAll('.exposure-reply-item')).map(function (x) {
+      var idEl = x.closest('[data-doubao-message-id]') || x.querySelector('[data-doubao-message-id]'); var id = idEl ? idEl.getAttribute('data-doubao-message-id') : '';
+      var n = x.querySelector('.exposure-reply-item__name'); var ten = n ? n.textContent.trim() : '';
+      var t = x.innerText.replace(/\r/g, ''); if (ten && t.indexOf(ten) === 0) t = t.slice(ten.length);
+      return { id: id, nguoi: ten, text: t.trim() };
+    }).filter(function (r) { return /^\d{15,22}$/.test(r.id); });
+  }
+  async function traLoiDu(e) { // có "Xem N câu trả lời trước đây" → mở bảng Chủ đề đọc đủ
+    var more = e.querySelector('.exposure-reply-more'); if (!more) return null;
+    var gocId = e.getAttribute('data-id'); more.click();
+    var ok = await doi(function () { var p = document.querySelector('[class*=ReplyThreadDetail]'); return p && p.querySelector('[data-id="' + gocId + '"]') && p.querySelector('.threadMsgWrap-re, [class*=threadMsgWrap-re]'); }, 6000);
+    if (!ok) return null; await cho(800);
+    var p = document.querySelector('[class*=ReplyThreadDetail]');
+    var out = [].slice.call(p.querySelectorAll('[data-id]')).filter(function (x) { return /threadMsgWrap-re/.test(String(x.className)); }).map(function (x) {
+      var c = x.querySelector('.message-content'); return { id: x.getAttribute('data-id'), nguoi: nguoi(x), text: c ? c.innerText.replace(/\r/g, '').trim() : '' };
+    });
+    return out;
+  }
+  function dongChuDe() { var b = [].slice.call(document.querySelectorAll('[class*=groupDetail] [class*=close], [class*=groupDetail] button')).filter(function (x) { return /close|Đóng/i.test(String(x.className) + (x.getAttribute('aria-label') || '')); })[0]; if (b) b.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }
+
+  async function docDon() {
+    await moNhom(NHOM_DON); await doi(function () { return tinTrang().length; }, 8000); await cho(1000);
+    var tu = Date.now() - NGAY_DON * 864e5; await cuonLen(tu, 40);
+    var items = [], soGoc = 0, soTl = 0;
+    var ms = tinTrang(); if (!ms.length) throw new Error('nhóm Tạo đơn TDG không hiện tin nào');
+    for (var i = 0; i < ms.length; i++) {
+      var e = ms[i]; var id = e.getAttribute('data-id'); var at = luc(id); if (!at || at < tu) continue;
+      var t = chuTin(e); if (t) { items.push({ id: id, luc: at, nguoi: nguoi(e), goc: '', text: t }); soGoc++; }
+      var tl = traLoiXem(e);
+      if (e.querySelector('.exposure-reply-more')) { try { var du = await traLoiDu(e); if (du && du.length) tl = du; } catch (x) { } }
+      tl.forEach(function (r) { items.push({ id: r.id, luc: luc(r.id), nguoi: r.nguoi, goc: id, text: r.text }); soTl++; });
+    }
+    if (document.querySelector('[class*=ReplyThreadDetail]')) dongChuDe();
+    await cuonXuong();
+    var cu = g('daGuiDon', {}); var moi = items.filter(function (x) { return cu[x.id] !== x.text.length; });
+    var j = await guiLai({ action: 'larktinlo', nhom: NHOM_DON, items: moi });
+    moi.forEach(function (x) { cu[x.id] = x.text.length; }); Object.keys(cu).forEach(function (k) { if (luc(k) < Date.now() - 10 * 864e5) delete cu[k]; }); s('daGuiDon', cu);
+    st.guiDon = hhmm(Date.now()) + ' · ' + soGoc + ' tin, ' + soTl + ' trả lời, mới ' + moi.length + ' (bảng thêm ' + (j.them || 0) + ')';
+  }
+  async function docTien(lanDau) {
+    await moNhom(NHOM_TIEN); await doi(function () { return tinTrang().length; }, 8000);
+    if (lanDau) { await cuonLen(Date.now() - 6 * 3600e3, 10); await cuonXuong(); }
+    var items = tinTrang().map(function (e) { var id = e.getAttribute('data-id'); return { id: id, luc: luc(id), text: chuTin(e) }; }).filter(function (x) { return x.luc && x.text; });
+    var cu = g('daGuiTien', {}); var moi = items.filter(function (x) { return !cu[x.id]; });
+    var j = await guiLai({ action: 'larktv', nhom: NHOM_TIEN, items: moi }); // gửi cả khi rỗng: báo trang còn chạy
+    moi.forEach(function (x) { cu[x.id] = 1; }); Object.keys(cu).forEach(function (k) { if (luc(k) < Date.now() - 3 * 864e5) delete cu[k]; }); s('daGuiTien', cu);
+    st.guiTien = hhmm(Date.now()) + ' · ' + items.length + ' tin, mới ' + moi.length + ' (bảng thêm ' + (j.them || 0) + ')';
+  }
+  function baoMay() { var mid = g('may', ''); if (!mid) { mid = 'LARK-' + Date.now().toString(36); s('may', mid); } gui({ action: 'ver', row: [mid, 'TDG Lark doc nhom (Chrome Quatang)', VER, 'Tampermonkey', new Date().toISOString(), (navigator.userAgent.match(/Chrome\/[\d.]+/) || [''])[0]] }).catch(function () { }); }
+
+  // ---------- vòng chạy ----------
+  var lanDon = 0, lanTien = 0, dangChay = false, batDau = Date.now();
+  async function vong() {
+    if (dangChay || g('dung', false) || !giuKhoa()) { ve(); return; }
+    if (Date.now() - tay < NGHI_TAY) { st.dang = '⏸ đang có người dùng tab – chờ'; ve(); return; }
+    dangChay = true;
+    try {
+      if (Date.now() - lanDon >= KY_DON) { st.dang = 'đọc ' + NHOM_DON; ve(); try { await docDon(); lanDon = Date.now(); st.loi = ''; } catch (e) { st.loi = 'Tạo đơn: ' + e.message; lanDon = Date.now() - KY_DON + 2 * 60e3; gui({ action: 'larktinlo', nhom: NHOM_DON, items: [], loi: e.message }).catch(function () { }); } }
+      if (Date.now() - lanTien >= KY_TIEN) { st.dang = 'đọc ' + NHOM_TIEN; ve(); try { await docTien(!lanTien); lanTien = Date.now(); if (/^Tiền/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tiền vào: ' + e.message; lanTien = Date.now(); gui({ action: 'larktv', nhom: NHOM_TIEN, items: [], loi: e.message }).catch(function () { }); } }
+    } finally { dangChay = false; st.dang = ''; ve(); }
+    if (Date.now() - batDau > 6 * 3600e3 && Date.now() - tay > NGHI_TAY) location.reload(); // 6 tiếng tải lại trang cho nhẹ
+  }
+
+  // ---------- ô trạng thái ----------
+  var o = document.createElement('div'); o.id = 'tdg-lark-doc';
+  o.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#fff;color:#333;border:1px solid #ccc;border-radius:6px;padding:4px 8px;font:11px/1.45 sans-serif;max-width:340px;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer';
+  o.title = 'Bấm: dán link Apps Script TDG-pancake · Bấm giữ Shift: tạm dừng / chạy lại';
+  o.addEventListener('click', function (e) {
+    if (e.shiftKey) { s('dung', !g('dung', false)); ve(); return; }
+    var h = prompt('Link Apps Script của bot TDG-pancake (…/exec):', hook()); if (h != null && /^https:\/\/script\.google\.com\/.+\/exec/.test(h.trim())) { s('hook', h.trim()); baoMay(); }
+    ve();
+  });
+  function ve() {
+    o.innerHTML = '<b>TDG Lark doc nhom ' + VER + '</b>' + (g('dung', false) ? ' · <b style="color:#c62828">tạm dừng</b>' : '') + (!hook() ? ' · <b style="color:#c62828">chưa có link Apps Script</b>' : '')
+      + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + '<br>Tiền vào: ' + (st.guiTien || '–') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
+  }
+  document.body.appendChild(o); ve();
+  if (hook()) baoMay();
+  setTimeout(vong, 8000); setInterval(vong, 30000);
+})();
