@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.1.5
+// @version      1.1.6
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -272,7 +272,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.1.5'; // 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.1.6'; // 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -1343,7 +1343,7 @@
       const now = Date.now();
       if (HUB.song.tt === tt && now - HUB.song.t < 55000) return;
       HUB.song = { tt: tt, t: now };
-      hubGoi({ loai: 'song', token: HUB.token, nguon: KE ? 'ke' : 'san', san: SAN_HUB, shop: CAU_HINH.VIET_TAT, tt: tt,
+      hubGoi({ loai: 'song', token: HUB.token, nguon: KE ? 'ke' : 'san', trang: location.hostname, san: SAN_HUB, shop: CAU_HINH.VIET_TAT, tt: tt,
         ck: CAU_HINH.CHU_KY_GIAY, ban: PHIEN_BAN, ct: String(chiTiet || '').slice(0, 80) }, function (j) {
         if (!j || !j.ok) HUB.song.t = 0;   // hỏng thì lần sau gửi lại ngay
       });
