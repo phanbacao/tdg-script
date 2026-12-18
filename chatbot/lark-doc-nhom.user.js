@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.0.2
+// @version      1.0.3
 // @description  Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.2';
+  var VER = '1.0.3';
   var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
   var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
   var KY_TIEN = 60e3;          // đọc nhóm Tiền vào 1 phút/lần (nằm sẵn ở nhóm này)
@@ -135,7 +135,7 @@
     }
     if (document.querySelector('[class*=ReplyThreadDetail]')) dongChuDe();
     await cuonXuong();
-    var cu = g('daGuiDon', {}); var moi = items.filter(function (x) { return cu[x.id] !== x.text.length; });
+    var cu = g('daGuiDon', {}); var moi = items.filter(function (x) { return cu[x.id] !== x.text.length && luc(x.id) > Date.now() - 10 * 864e5; });
     var j = await guiLai({ action: 'larktinlo', nhom: NHOM_DON, items: moi });
     moi.forEach(function (x) { cu[x.id] = x.text.length; }); Object.keys(cu).forEach(function (k) { if (luc(k) < Date.now() - 10 * 864e5) delete cu[k]; }); s('daGuiDon', cu);
     st.guiDon = hhmm(Date.now()) + ' · ' + soGoc + ' tin, ' + soTl + ' trả lời, mới ' + moi.length + ' (bảng thêm ' + (j.them || 0) + ')';
@@ -144,7 +144,7 @@
     await moNhom(NHOM_TIEN); await doi(function () { return tinTrang().length; }, 8000);
     if (lanDau) { await cuonLen(Date.now() - 6 * 3600e3, 10); await cuonXuong(); }
     var items = tinTrang().map(function (e) { var id = e.getAttribute('data-id'); return { id: id, luc: luc(id), text: chuTin(e) }; }).filter(function (x) { return x.luc && x.text; });
-    var cu = g('daGuiTien', {}); var moi = items.filter(function (x) { return !cu[x.id]; });
+    var cu = g('daGuiTien', {}); var moi = items.filter(function (x) { return !cu[x.id] && x.luc > Date.now() - 3 * 864e5; }); /* 1.0.3: tin quá 3 ngày không gửi lại mỗi phút */
     var j = await guiLai({ action: 'larktv', nhom: NHOM_TIEN, items: moi }); // gửi cả khi rỗng: báo trang còn chạy
     moi.forEach(function (x) { cu[x.id] = 1; }); Object.keys(cu).forEach(function (k) { if (luc(k) < Date.now() - 3 * 864e5) delete cu[k]; }); s('daGuiTien', cu);
     st.guiTien = hhmm(Date.now()) + ' · ' + items.length + ' tin, mới ' + moi.length + ' (bảng thêm ' + (j.them || 0) + ')';
