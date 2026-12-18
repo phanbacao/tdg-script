@@ -5,6 +5,7 @@
                             (DHT); xem: link web app + ?xem=bc; gửi thử: chạy thuBaoCaoThang().
                             BẢNG ĐƠN ĐÃ BÁO: trang trạng thái hiện từng đơn hoả tốc hôm nay (máy nào thấy, giờ nào, trạng
                             thái màu), nút Lịch sử = 30 ngày (?xem=don). Đọc Nhanh.vn API 1 phút/lần (trước 3 phút).
+                            Nhận đơn hoả tốc trên Nhanh.vn theo loại dịch vụ (Shopee 5, TikTok 17) – trước đó API không nhận ra.
    Bản 1.1.3 (18/12/2026) — BẢNG GỌN, GHI RÕ CHROME + TRANG:
                             - tên máy khác nhau chỉ ở chữ hoa/thường (vd "canh đơn SMH" và "canh đơn smh") gộp 1 dòng,
                               hiện tên báo gần nhất;
@@ -1022,6 +1023,17 @@ const HT_RE = /h[oỏ][aả]\s*t[oố]c|si[eê]u\s*t[oố]c|instant|trong\s*ng[a
 // Hằng số Nhanh.vn (developers.nhanh.group/pos/model-constant): kênh bán, hãng giao, trạng thái đơn.
 const NH_KENH = { 41: 'lazada', 42: 'shopee', 48: 'tiktok' };
 const NH_HANG_NHANH = { 18: 'Ahamove', 31: 'Grab' };                       // hãng chỉ chạy giao nhanh trong ngày
+// 1.1.4: Nhanh.vn ghi đơn hoả tốc bằng loại dịch vụ carrier.service.type, không ghi chữ "hoả tốc":
+// Shopee (kênh 42) loại 5, TikTok (kênh 48) loại 17. Đối chiếu 12–17/12/2026: 36/36 đơn nhóm Lark "Hoả tốc"
+// khớp, thêm 2 đơn huỷ sớm chưa kịp báo. Cách đoán theo chữ cũ giữ lại làm dự phòng (vd Lazada).
+const NH_LOAI_HT = { 42: [5], 48: [17] };
+function laHoaToc(o) {
+  const ch = o.channel || {}, car = o.carrier || {}, dv = car.service || {}, hangId = Number(car.id || car.carrierId || 0);
+  const loai = NH_LOAI_HT[Number(ch.saleChannel)];
+  if (loai && dv.type !== undefined && dv.type !== null && dv.type !== '') return loai.indexOf(Number(dv.type)) >= 0;
+  return HT_RE.test([dv.name, dv.typeName, dv.code, car.name].join(' ')) || !!NH_HANG_NHANH[hangId]
+    || HT_RE.test(JSON.stringify(car)) || HT_RE.test(String(timKhoa(o, /service|shipping.*type/i) || ''));
+}
 const NH_CHUA_XONG = [40, 42, 43, 54, 55, 56, 57, 73];                    // đã/đang đóng gói, chờ thu gom, mới, xác nhận, đổi kho
 const NH_XONG = [58, 59, 60, 61, 63, 64, 68, 71, 72, 74];                 // hãng huỷ, đang chuyển, thành công, thất bại, huỷ, hết hàng, hoàn
 const XONG_RE2 = /h[uủ]y|cancel|thành công|success|đang chuyển|đang giao|shipping|delivered|trả hàng|return|hoàn|thất bại|failed|đã giao/i;
@@ -1097,10 +1109,7 @@ function nhanhApi(now) {
     const tCre = timKhoa(info, /^createdAt$|^createdDateTime$|^created/i);
     const tMs = tCre === undefined ? 0 : hetMs(tCre);               // số giây / mili giây hoặc chữ "yyyy-MM-dd HH:mm:ss" giờ VN
     if (tMs && now - tMs > 3 * 3600000) return;
-    const dv = car.service || {}, hangId = Number(car.id || car.carrierId || 0);
-    const laHT = HT_RE.test([dv.name, dv.typeName, dv.code, car.name].join(' ')) || !!NH_HANG_NHANH[hangId]
-      || HT_RE.test(JSON.stringify(car)) || HT_RE.test(String(timKhoa(o, /service|shipping.*type/i) || ''));
-    if (!laHT) return;
+    if (!laHoaToc(o)) return;
     ht++;
     const tt = Number(info.status);
     if (tt && NH_XONG.indexOf(tt) >= 0) return;
@@ -1372,10 +1381,7 @@ function bcTenShop(k) { const a = k.split('|'); return tenSan(a[0]) + ' ' + a[1]
 // Đơn Nhanh -> {ma, san, shop, tt} nếu là đơn hoả tốc, không thì null. Dùng chung cách nhận như nhanhApi.
 function bcDon(o) {
   const info = o.info || {}, ch = o.channel || {}, car = o.carrier || {};
-  const dv = car.service || {}, hangId = Number(car.id || car.carrierId || 0);
-  const laHT = HT_RE.test([dv.name, dv.typeName, dv.code, car.name].join(' ')) || !!NH_HANG_NHANH[hangId]
-    || HT_RE.test(JSON.stringify(car)) || HT_RE.test(String(timKhoa(o, /service|shipping.*type/i) || ''));
-  if (!laHT) return null;
+  if (!laHoaToc(o)) return null;
   const ma = String(ch.appOrderId || ch.apiOrderId || '').trim().toUpperCase() || maKenh(ch) || maKenh(info) || ('NH' + (info.id || o.id || ''));
   const txt = JSON.stringify(ch) + ' ' + JSON.stringify(info);
   const shop = shopTen(ch.shopName) || shopTen(ch.sellerName) || shopTen(txt) || '?';
