@@ -51,7 +51,7 @@
 
   // ---------- đọc trang ----------
   function tieuDe() { var e = document.querySelector('.chatWindow_chatName'); return e ? e.textContent.trim() : ''; }
-  function nhanChuot(el) { var r = el.getBoundingClientRect(); var o = { bubbles: true, cancelable: true, clientX: r.x + Math.min(40, r.width / 3), clientY: r.y + r.height / 2, button: 0 }; // 1.0.2: bỏ view (Tampermonkey: window là bản sandbox, PointerEvent báo lỗi) ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (t) { el.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t, o)); }); }
+  function nhanChuot(el) { var r = el.getBoundingClientRect(); var o = { bubbles: true, cancelable: true, clientX: r.x + Math.min(40, r.width / 3), clientY: r.y + r.height / 2, button: 0 }; /* 1.0.2: bỏ view (Tampermonkey: window là bản sandbox, PointerEvent báo lỗi) */ ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (t) { el.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t, o)); }); }
   function tenFeed(e) { var x = [].slice.call(e.querySelectorAll('*')).filter(function (y) { return y.children.length === 0 && y.textContent.trim(); })[0]; return x ? x.textContent.trim() : ''; }
   async function timFeed(ten) { // danh sách nhóm bên trái chỉ vẽ phần đang hiện → cuộn tìm
     function tim() { return [].slice.call(document.querySelectorAll('[data-feed-id]')).filter(function (e) { return tenFeed(e) === ten; })[0]; }
