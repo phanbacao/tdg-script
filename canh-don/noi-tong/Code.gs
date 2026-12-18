@@ -1,5 +1,12 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.1.4 (18/12/2026) — BÁO CÁO THÁNG: 8:00 ngày 1 hàng tháng báo vào nhóm Lark riêng (Script Property BC_HOOK) · baoCaoNgay(30): tổng hợp 30 ngày gần nhất
+                            số đơn hoả tốc tháng trước, tổng + huỷ, tổng 4 shop và từng shop; lưu đơn hoả tốc 40 ngày
+                            (DHT); xem: link web app + ?xem=bc; gửi thử: chạy thuBaoCaoThang().
+                            BẢNG ĐƠN ĐÃ BÁO: trang trạng thái hiện từng đơn hoả tốc hôm nay (máy nào thấy, giờ nào, trạng
+                            thái màu), nút Lịch sử = 30 ngày (?xem=don). Đọc Nhanh.vn API 1 phút/lần (trước 3 phút).
+                            Nhận đơn hoả tốc trên Nhanh.vn theo loại dịch vụ (Shopee 5, TikTok 17) và shop theo mã shop –
+                            trước đó đường Nhanh.vn API dự phòng không nhận ra đơn hoả tốc nào.
    Bản 1.1.3 (18/12/2026) — BẢNG GỌN, GHI RÕ CHROME + TRANG:
                             - tên máy khác nhau chỉ ở chữ hoa/thường (vd "canh đơn SMH" và "canh đơn smh") gộp 1 dòng,
                               hiện tên báo gần nhất;
@@ -105,7 +112,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.1.3',
+  PHIEN_BAN: '1.1.4',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -116,7 +123,7 @@ const CFG = {
   GIO_TINH_CANH: 36,                           // cảnh báo chỉ tính máy có tín hiệu trong 36 giờ
   NHANH_API: 'https://pos.open.nhanh.vn/v3.0',
   NHANH_BID: '158688',                         // businessId của TDG trên Nhanh.vn
-  NHANH_PHUT: 3,                               // nơi tổng đọc đơn Nhanh.vn 3 phút 1 lần
+  NHANH_PHUT: 1,                               // 1.1.4: nơi tổng đọc đơn Nhanh.vn 1 phút 1 lần (trước 3); Nhanh cho 150 lượt/30 giây
 };
 
 const P = function () { return PropertiesService.getScriptProperties(); };
@@ -413,7 +420,7 @@ function guiTin(may, d) {
   const c = CacheService.getScriptCache();
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    if (c.get(khoa)) { lock.releaseLock(); nk('trung', may.ten, dich, (ma.join(',') || text)); return { ok: true, trung: true }; }
+    if (c.get(khoa)) { lock.releaseLock(); nk('trung', may.ten, dich, (ma.join(',') || text)); donGhiTin(may, dich, text, 't'); return { ok: true, trung: true }; }
     c.put(khoa, '1', ma.length ? 21600 : 600);
   } finally { try { lock.releaseLock(); } catch (e) {} }
   if (dich === 'he_thong' && imNhom()) {           // chế độ yên: tin hệ thống chỉ ghi nhật ký
@@ -424,8 +431,9 @@ function guiTin(may, d) {
   if (!body || typeof body !== 'object') body = { msg_type: 'text', content: { text: text } };
   let kq = postLark(url, body);
   if (!kq.ok && kq.tuChoi && body.msg_type !== 'text' && text) kq = postLark(url, { msg_type: 'text', content: { text: text } });
-  if (!kq.ok) { c.remove(khoa); nk('lark_loi', may.ten, dich, kq.loi + ' · ' + text); return { ok: false, loi: kq.loi, tu_choi: !!kq.tuChoi }; }
+  if (!kq.ok) { c.remove(khoa); nk('lark_loi', may.ten, dich, kq.loi + ' · ' + text); donGhiTin(may, dich, text, 'l', kq.loi); return { ok: false, loi: kq.loi, tu_choi: !!kq.tuChoi }; }
   if (ma.length && dich !== 'he_thong') ma.forEach(function (m) { c.put('M|' + m, '1', 21600); });
+  donGhiTin(may, dich, text, 'b');
   nk(dich === 'don' ? 'bao_don' : dich === 'qua_han' ? 'bao_qua_han' : 'bao_he_thong', may.ten, ma.join(','), text);
   return { ok: true };
 }
@@ -463,6 +471,7 @@ function tinNhom(dich, mau, tieuDe, than, chan, ep) {
 function donDuPhong(may, d) {
   const ma = String(d.ma || '').trim();
   if (!/^[0-9A-Z]{10,22}$/.test(ma)) return { ok: false, loi: 'ma_la' };
+  donGhiNhanh(may, d);
   if (CacheService.getScriptCache().get('M|' + ma)) { nk('du_phong', may.ten, d.san + ' ' + d.shop, ma + ' · máy sàn đã báo rồi'); return { ok: true, da_bao: true }; }
   let boCho = [];
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -515,6 +524,7 @@ function xuLyChoNhanh(now) {
 /* ------------------- kiểm mỗi phút: shop nào mất canh ------------------- */
 function kiemTra() {
   kiemTra_();
+  try { bcTick(Date.now()); } catch (e) { nk('bao_cao_loi', 'nơi tổng', 'bcTick', String(e && e.message || e)); }
   try { donNhatKy(Date.now()); } catch (e) { console.log('nhat ky loi', e); }
 }
 function kiemTra_() {
@@ -875,11 +885,13 @@ function urlApp() { try { return ScriptApp.getService().getUrl(); } catch (x) { 
 function doGet(e) {
   e = e || { parameter: {} }; e.parameter = e.parameter || {};
   if (e.parameter.xem === 'nk') return trangNhatKy(e, P().getProperties());
+  if (e.parameter.xem === 'bc') return trangBaoCao(P().getProperties());
+  if (e.parameter.xem === 'don') return trangDon(P().getProperties());
   if (e.parameter.accessCode) return nhanTuNhanh(e.parameter.accessCode, e.parameter.verifyCode);
   if (e.parameter.dong_ghep === '1') { P().deleteProperty('GHEP_MO'); try { CacheService.getScriptCache().remove('TRANG_VUNG'); } catch (x) {} nk('ghep', 'trang nơi tổng', '', 'đóng cửa ghép'); }
   const now = Date.now(), tatCa = locDonDep_(now, P().getProperties()), gh = banGithub();
   const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nơi tổng canh đơn</title><base target="_top">'
-    + '<style>body{font:15px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}.ok{color:#14853b;font-weight:700}.loi{color:#c0341d;font-weight:700}.xam{color:#8a857d}.cam{color:#b86e00;font-weight:700}tr.may{cursor:pointer}tr.may:hover{background:#faf7f2}tr.ct>td{background:#faf8f4;padding:4px 8px 12px 28px}tr.ct table{background:transparent}tr.ct td,tr.ct th{border-bottom:1px solid #eee;padding:4px 8px;font-size:14px}.canh{background:#fdecea;border:1px solid #c0341d;padding:8px 12px;margin:8px 0}</style></head><body>'
+    + '<style>body{font:15px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}.ok{color:#14853b;font-weight:700}.loi{color:#c0341d;font-weight:700}.xam{color:#8a857d}.cam{color:#b86e00;font-weight:700}tr.may{cursor:pointer}tr.may:hover{background:#faf7f2}tr.ct>td{background:#faf8f4;padding:4px 8px 12px 28px}tr.ct table{background:transparent}tr.ct td,tr.ct th{border-bottom:1px solid #eee;padding:4px 8px;font-size:14px}.canh{background:#fdecea;border:1px solid #c0341d;padding:8px 12px;margin:8px 0}table.don td,table.don th{padding:6px;font-size:14px;vertical-align:top}a.nut{display:inline-block;background:#1d5fc0;color:#fff;padding:4px 10px;border-radius:6px;text-decoration:none;font-size:14px}</style></head><body>'
     + '<h2>Nơi tổng canh đơn hoả tốc</h2><div id="vung">' + htmlVung_(now, tatCa, gh, false) + '</div>'
     + '<p><small id="loilm" class="loi"></small></p>' + scriptLamMoi_() + '</body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('Nơi tổng canh đơn');
@@ -890,7 +902,7 @@ function htmlVung_(now, tatCa, gh, chiDoc) {
   return '<p>Lần kiểm gần nhất: ' + (kt ? gioPhut(kt) + ' (' + Math.round((now - kt) / 60000) + ' phút trước)' : 'chưa chạy') + ' · '
     + (trongGio(now) ? 'trong giờ canh' : 'ngoài giờ canh') + ' · nơi tổng bản ' + CFG.PHIEN_BAN + ' · <a href="' + urlApp() + '?xem=nk">xem nhật ký</a>' + (imNhom() ? ' (chế độ yên)' : '')
     + '<br><small class="xam" id="capnhat">cập nhật lúc ' + Utilities.formatDate(new Date(now), CFG.TZ, 'HH:mm:ss') + ' · tự làm mới ' + CFG.GIAY_LAM_MOI + ' giây/lần</small></p>'
-    + htmlMay(now, tatCa, gh) + htmlNhanhApi(now, tatCa, chiDoc) + htmlGhep(now, tatCa);
+    + htmlDonHomNay(now, tatCa) + htmlMay(now, tatCa, gh) + htmlNhanhApi(now, tatCa, chiDoc) + htmlBaoCao(tatCa) + htmlGhep(now, tatCa);
 }
 // Trang gọi qua google.script.run ~20 giây/lần. CHỈ ĐỌC: không gọi Lark, Nhanh.vn, GitHub, không ghi Script Properties.
 // Nhiều người cùng mở trang thì dùng chung 1 lần đọc (Cache 15 giây) để đỡ lượt đọc Properties.
@@ -1012,6 +1024,20 @@ const HT_RE = /h[oỏ][aả]\s*t[oố]c|si[eê]u\s*t[oố]c|instant|trong\s*ng[a
 // Hằng số Nhanh.vn (developers.nhanh.group/pos/model-constant): kênh bán, hãng giao, trạng thái đơn.
 const NH_KENH = { 41: 'lazada', 42: 'shopee', 48: 'tiktok' };
 const NH_HANG_NHANH = { 18: 'Ahamove', 31: 'Grab' };                       // hãng chỉ chạy giao nhanh trong ngày
+// 1.1.4: Nhanh.vn ghi đơn hoả tốc bằng loại dịch vụ carrier.service.type, không ghi chữ "hoả tốc":
+// Shopee (kênh 42) loại 5, TikTok (kênh 48) loại 17. Đối chiếu 12–17/12/2026: 36/36 đơn nhóm Lark "Hoả tốc"
+// khớp, thêm 2 đơn huỷ sớm chưa kịp báo. Cách đoán theo chữ cũ giữ lại làm dự phòng (vd Lazada).
+const NH_LOAI_HT = { 42: [5], 48: [17] };
+// 1.1.4: đơn Nhanh.vn chỉ ghi mã shop (channel.shopId), không ghi tên: bảng mã -> shop, đối chiếu đơn nhóm Lark 12–17/12.
+const NH_SHOP = { '887926612': 'SMH', '541091594': 'THHX', '7494975343457503909': 'SMH', '7494653003840916348': 'THHX' };
+function nhShop(ch, txt) { return NH_SHOP[String((ch || {}).shopId || '')] || shopTen((ch || {}).shopName) || shopTen((ch || {}).sellerName) || shopTen(txt); }
+function laHoaToc(o) {
+  const ch = o.channel || {}, car = o.carrier || {}, dv = car.service || {}, hangId = Number(car.id || car.carrierId || 0);
+  const loai = NH_LOAI_HT[Number(ch.saleChannel)];
+  if (loai && dv.type !== undefined && dv.type !== null && dv.type !== '') return loai.indexOf(Number(dv.type)) >= 0;
+  return HT_RE.test([dv.name, dv.typeName, dv.code, car.name].join(' ')) || !!NH_HANG_NHANH[hangId]
+    || HT_RE.test(JSON.stringify(car)) || HT_RE.test(String(timKhoa(o, /service|shipping.*type/i) || ''));
+}
 const NH_CHUA_XONG = [40, 42, 43, 54, 55, 56, 57, 73];                    // đã/đang đóng gói, chờ thu gom, mới, xác nhận, đổi kho
 const NH_XONG = [58, 59, 60, 61, 63, 64, 68, 71, 72, 74];                 // hãng huỷ, đang chuyển, thành công, thất bại, huỷ, hết hàng, hoàn
 const XONG_RE2 = /h[uủ]y|cancel|thành công|success|đang chuyển|đang giao|shipping|delivered|trả hàng|return|hoàn|thất bại|failed|đã giao/i;
@@ -1056,7 +1082,7 @@ function nhanhApi(now) {
   if (now < khoa) return;                                                             // đang bị Nhanh.vn chặn vì gọi nhiều
   const dau = Math.floor(dauNgayVN(now) / 1000);
   let j;
-  try { j = nhanhGoi('/order/list', { filters: { createdAtFrom: dau, createdAtTo: Math.floor(now / 1000) }, paginator: { size: 100 } }); }
+  try { j = nhanhGoi('/order/list', { filters: { createdAtFrom: Math.max(dau, Math.floor(now / 1000) - 3 * 3600), createdAtTo: Math.floor(now / 1000) }, paginator: { size: 100 } }); }
   catch (e) { nhanhLoi(now, e.message); return; }
   if (j.code !== 1) {
     const ma = String(j.errorCode || ''), unl = Number(timKhoa(j, /unlockedAt/i) || 0);
@@ -1065,7 +1091,7 @@ function nhanhApi(now) {
     return;
   }
   const ds = Array.isArray(j.data) ? j.data : (j.data && typeof j.data === 'object' ? Object.keys(j.data).map(function (k) { return j.data[k]; }) : []);
-  p.setProperty('NHANH_OK', JSON.stringify({ t: now, n: ds.length }));
+  p.setProperty('NHANH_OK', JSON.stringify({ t: now, n: ds.length }));   // 1.1.4: n = số đơn tạo trong 3 giờ gần đây
   const het = p.getProperty('NHANH_HET');                                             // token Nhanh hạn 1 năm, không tự gia hạn
   if (het && sapHet(het, now)) lanMot('NHL|het', function () {
     nk('nhanh_api_het', 'nơi tổng', 'Nhanh.vn API', 'quyền hết hạn ' + ngayHet(het));
@@ -1087,10 +1113,7 @@ function nhanhApi(now) {
     const tCre = timKhoa(info, /^createdAt$|^createdDateTime$|^created/i);
     const tMs = tCre === undefined ? 0 : hetMs(tCre);               // số giây / mili giây hoặc chữ "yyyy-MM-dd HH:mm:ss" giờ VN
     if (tMs && now - tMs > 3 * 3600000) return;
-    const dv = car.service || {}, hangId = Number(car.id || car.carrierId || 0);
-    const laHT = HT_RE.test([dv.name, dv.typeName, dv.code, car.name].join(' ')) || !!NH_HANG_NHANH[hangId]
-      || HT_RE.test(JSON.stringify(car)) || HT_RE.test(String(timKhoa(o, /service|shipping.*type/i) || ''));
-    if (!laHT) return;
+    if (!laHoaToc(o)) return;
     ht++;
     const tt = Number(info.status);
     if (tt && NH_XONG.indexOf(tt) >= 0) return;
@@ -1099,7 +1122,7 @@ function nhanhApi(now) {
     const ma = String(ch.appOrderId || '').trim().toUpperCase() || maKenh(ch) || maKenh(info);
     if (!ma || da[ma]) return;
     const txt = JSON.stringify(ch) + ' ' + JSON.stringify(info);
-    const shop = shopTen(ch.shopName) || shopTen(txt);
+    const shop = nhShop(ch, txt);
     const san = NH_KENH[Number(ch.saleChannel)] || sanTen(txt) || sanTen(JSON.stringify(o));
     if (!shop) { lanMot('NHL|shop|' + (ch.shopId || ch.shopName || '?'), function () { nk('nhanh_api_la', 'nơi tổng', 'shop lạ', sach(String(ch.shopName || ch.shopId || '?'), 60)); }); return; }
     const hang = (Array.isArray(o.products) ? o.products : Object.keys(o.products || {}).map(function (k) { return o.products[k]; }))
@@ -1202,7 +1225,7 @@ function htmlNhanhApi(now, tatCa, chiDoc) {
   else {
     const ok = tatCa.NHANH_OK ? JSON.parse(tatCa.NHANH_OK) : null, loi = tatCa.NHANH_LOI ? JSON.parse(tatCa.NHANH_LOI) : null;
     t = (loi ? '<span class="loi">lỗi từ ' + gioPhut(loi.t) + ': ' + esc(loi.loi) + '</span>' : '<span class="ok">đang đọc</span>')
-      + (ok ? ' · lần đọc được gần nhất ' + gioPhut(ok.t) + ' (' + ok.n + ' đơn hôm nay)' : ' · chưa đọc lần nào') + ' · ' + CFG.NHANH_PHUT + ' phút/lần trong giờ canh'
+      + (ok ? ' · lần đọc được gần nhất ' + gioPhut(ok.t) + ' (' + ok.n + ' đơn trong 3 giờ)' : ' · chưa đọc lần nào') + ' · ' + CFG.NHANH_PHUT + ' phút/lần trong giờ canh'
       + (tatCa.NHANH_HET ? ' · hạn ' + (sapHet(tatCa.NHANH_HET, now) ? '<span class="loi">' + ngayHet(tatCa.NHANH_HET) + ', sắp hết, cấp quyền lại</span>' : ngayHet(tatCa.NHANH_HET)) : '')
       + ' · <a href="' + linkCapQuyen(chiDoc) + '">cấp quyền lại</a>';
   }
@@ -1334,3 +1357,384 @@ function caiDat() {
 }
 // Thử gọi đổ chuông Cao (chạy tay để kiểm app CAOA).
 function thuGoi() { const k = JSON.stringify(goiCao('🧪 Thử gọi từ nơi tổng canh đơn hoả tốc')); console.log(k); return k; }
+
+/* ---------------------- BÁO CÁO THÁNG ĐƠN HOẢ TỐC (bản 1.1.4) ----------------------
+   Cao dặn 18/12: 8:00 sáng ngày 1 hàng tháng báo vào nhóm Lark riêng (custom bot, webhook trong Script
+   Property BC_HOOK, KHÔNG có trên GitHub) số đơn hoả tốc tháng trước: tổng + số huỷ, tổng 4 shop và
+   từng shop. Cuối tin ghi nguồn. Bot có từ khoá an toàn: tin phải chứa "Hệ thống" hoặc "lỗi".
+   Không dùng API Lark (webhook không tính lượt).
+   Nguồn số liệu:
+   A. Nhanh.vn API: mỗi ngày tạo đơn đọc 1 lượt (/order/list theo createdAt trong ngày), lọc hoả tốc,
+      lấy trạng thái mới nhất. Nhanh chỉ cho lấy đơn trong 31 ngày, nên:
+   B. Bản lưu DHT|yyyy-MM-dd (đơn hoả tốc + trạng thái), 5:10 sáng mỗi ngày làm mới 7 ngày gần nhất
+      (bắt kịp đơn huỷ muộn), lần đầu tự lấy lại 31 ngày; giữ 40 ngày. Ngày Nhanh không trả thì dùng bản lưu.
+   C. Đơn nơi tổng đã báo nhóm Hoả tốc (bảng DON, giữ 31 ngày): dùng khi ngày đó không có A và B
+      (chỉ đếm tổng, số huỷ ghi "không xác định được"), và để đối chiếu.
+   Gửi lỗi: ghi nhật ký (bao_cao_loi), thử lại 30 phút/lần tới 21:00 ngày 1; vẫn lỗi thì gửi nhóm
+   Cao hệ thống. Báo cáo luôn xem được trên nơi tổng: link web app + ?xem=bc. */
+const BC = {
+  HUY: [58, 63, 64, 68],                // hãng vận chuyển huỷ, khách huỷ, hệ thống huỷ, hết hàng
+  HOAN: [61, 71, 72, 74],               // thất bại, đang/đã chuyển hoàn, xác nhận hoàn
+  NGAY_GIU: 40,
+  NGAY_LAM_MOI: 7,
+  GIO_GUI: 8,
+  NGUON: 'Nguồn: Hệ thống nơi tổng canh đơn hoả tốc · báo cáo tháng',
+};
+function bcShops() { return CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; }); }
+function bcTenShop(k) { const a = k.split('|'); return tenSan(a[0]) + ' ' + a[1]; }
+// Đơn Nhanh -> {ma, san, shop, tt} nếu là đơn hoả tốc, không thì null. Dùng chung cách nhận như nhanhApi.
+function bcDon(o) {
+  const info = o.info || {}, ch = o.channel || {}, car = o.carrier || {};
+  if (!laHoaToc(o)) return null;
+  const ma = String(ch.appOrderId || ch.apiOrderId || '').trim().toUpperCase() || maKenh(ch) || maKenh(info) || ('NH' + (info.id || o.id || ''));
+  const txt = JSON.stringify(ch) + ' ' + JSON.stringify(info);
+  const shop = nhShop(ch, txt) || '?';
+  const san = NH_KENH[Number(ch.saleChannel)] || sanTen(txt) || '?';
+  return { ma: ma, san: san, shop: shop, tt: Number(info.status) || 0 };
+}
+// Đọc mọi đơn tạo trong 1 ngày VN (đủ trang). Trả {ok, don:{ma:'san|shop|tt'}, n} hoặc {ok:false, loi}.
+function bcDocNgay(ng) {
+  const tu = Math.floor(new Date(ng + 'T00:00:00+07:00').getTime() / 1000), den = tu + 86399;
+  const don = {}; let next = null, n = 0;
+  for (let trang = 0; trang < 30; trang++) {
+    const pg = { size: 100 }; if (next) pg.next = next;
+    let j;
+    try { j = nhanhGoi('/order/list', { filters: { createdAtFrom: tu, createdAtTo: den }, paginator: pg }); }
+    catch (e) { return { ok: false, loi: String(e.message || e) }; }
+    if (j.code !== 1) {
+      const ma = String(j.errorCode || ''), unl = Number(timKhoa(j, /unlockedAt/i) || 0);
+      if (/429/.test(ma)) P().setProperty('NHANH_KHOA', String(unl ? unl * 1000 : Date.now() + 5 * 60000));
+      return { ok: false, loi: (ma ? ma + ' ' : '') + sach(JSON.stringify(j.messages || j.message || j.errorCode || ''), 120) };
+    }
+    const ds = Array.isArray(j.data) ? j.data : (j.data && typeof j.data === 'object' ? Object.keys(j.data).map(function (k) { return j.data[k]; }) : []);
+    n += ds.length;
+    ds.forEach(function (o) { const d = bcDon(o); if (d) don[d.ma] = d.san + '|' + d.shop + '|' + d.tt; });
+    next = j.paginator && j.paginator.next;
+    if (!next) return { ok: true, don: don, n: n };
+    Utilities.sleep(400);
+  }
+  return { ok: false, loi: 'quá 30 trang' };
+}
+function bcNgayLui(ng, k) { return ngayVN(new Date(ng + 'T12:00:00+07:00').getTime() - k * 86400000); }
+// Làm mới bản lưu DHT cho danh sách ngày. Trả số ngày lỗi.
+function bcLamMoi(ngays, lyDo) {
+  const p = P(); let loi = 0, tong = 0;
+  ngays.forEach(function (ng, i) {
+    if (i) Utilities.sleep(400);
+    const r = bcDocNgay(ng);
+    if (!r.ok) { loi++; nk('bao_cao_nguon', 'nơi tổng', ng, 'Nhanh.vn không trả: ' + r.loi); return; }
+    p.setProperty('DHT|' + ng, JSON.stringify({ t: Date.now(), n: r.n, don: r.don }));
+    tong += Object.keys(r.don).length;
+  });
+  nk('bao_cao_luu', 'nơi tổng', lyDo, ngays.length + ' ngày · ' + tong + ' đơn hoả tốc · ' + loi + ' ngày lỗi');
+  return loi;
+}
+// Tính báo cáo cho tháng 'yyyy-MM'. lamMoi = thử đọc lại Nhanh.vn từng ngày trước khi tính.
+function bcTinh(thang, lamMoi) {
+  const y = Number(thang.slice(0, 4)), m = Number(thang.slice(5, 7));
+  const soNgay = new Date(y, m, 0).getDate(), homNay = ngayVN();
+  const ngays = [];
+  for (let d = 1; d <= soNgay; d++) { const ng = thang + '-' + (d < 10 ? '0' : '') + d; if (ng < homNay) ngays.push(ng); }
+  if (lamMoi) bcLamMoi(ngays, 'tháng ' + thang);
+  return bcTinhDs(ngays, thang);
+}
+// Tính theo danh sách ngày bất kỳ (báo cáo tháng, hoặc tổng hợp N ngày gần nhất: kq.khoang = true).
+function bcTinhDs(ngays, thang, khoang) {
+  const p = P(), tatCa = p.getProperties(), shops = bcShops();
+  const kq = { thang: thang, khoang: !!khoang, tu: ngays[0], den: ngays[ngays.length - 1], shop: {}, khac: { tong: 0, huy: 0, hoan: 0 }, ngayA: 0, ngayC: [], ngayThieu: [], daBao: 0, soNgay: ngays.length };
+  shops.forEach(function (s) { kq.shop[s] = { tong: 0, huy: 0, hoan: 0 }; });
+  ngays.forEach(function (ng) {
+    const donNg = donDocNgay(tatCa, ng), daBao = {};
+    Object.keys(donNg).forEach(function (ma) { const r = donNg[ma]; if (r.b || (r.ng[0] && r.ng[0][2] === 'x')) daBao[ma] = r.s + '|' + r.h + '|' + (r.huy ? 63 : 0); });
+    kq.daBao += Object.keys(daBao).length;
+    let don = null, coHuy = true;
+    if (tatCa['DHT|' + ng]) { try { don = JSON.parse(tatCa['DHT|' + ng]).don; kq.ngayA++; } catch (e) {} }
+    if (!don && Object.keys(daBao).length) { don = daBao; coHuy = false; kq.ngayC.push(ng); }
+    if (!don) { kq.ngayThieu.push(ng); return; }
+    Object.keys(don).forEach(function (ma) {
+      const a = String(don[ma]).split('|'), k = a[0] + '|' + a[1], tt = Number(a[2] || 0);
+      const o = kq.shop[k] || kq.khac;
+      o.tong++;
+      if (coHuy && BC.HUY.indexOf(tt) >= 0) o.huy++;
+      if (coHuy && BC.HOAN.indexOf(tt) >= 0) o.hoan++;
+    });
+  });
+  return kq;
+}
+function bcDm(d) { return d.slice(8) + '/' + d.slice(5, 7); }
+function bcNoiDung(kq, thu) {
+  const shops = bcShops(), y = kq.thang.slice(0, 4), m = kq.thang.slice(5, 7);
+  let tong = 0, huy = 0, hoan = 0;
+  shops.forEach(function (s) { tong += kq.shop[s].tong; huy += kq.shop[s].huy; hoan += kq.shop[s].hoan; });
+  const pt = function (a, b) { return b ? ' (' + Math.round(a * 100 / b) + '%)' : ''; };
+  const dong = ['**Tổng 4 shop: ' + tong + ' đơn · huỷ ' + huy + pt(huy, tong) + '**'];
+  shops.forEach(function (s) { const o = kq.shop[s]; dong.push('- ' + bcTenShop(s) + ': ' + o.tong + ' đơn · huỷ ' + o.huy + pt(o.huy, o.tong)); });
+  if (hoan) dong.push('Thất bại / hoàn hàng (không tính vào huỷ): ' + hoan + ' đơn');
+  if (kq.khac.tong) dong.push('Ngoài 4 shop (Lazada, web, Facebook hoặc chưa rõ shop): ' + kq.khac.tong + ' đơn · huỷ ' + kq.khac.huy);
+  if (kq.ngayC.length) dong.push('⚠️ ' + kq.ngayC.length + ' ngày chỉ có số đơn nơi tổng đã báo nhóm, số huỷ những ngày đó không xác định được: ' + kq.ngayC.map(bcDm).join(', '));
+  if (kq.ngayThieu.length) dong.push('⚠️ ' + kq.ngayThieu.length + ' ngày không có số liệu (Nhanh.vn không trả, nơi tổng chưa lưu): ' + kq.ngayThieu.map(bcDm).join(', '));
+  if (kq.daBao) dong.push('Đối chiếu: nơi tổng đã báo nhóm Hoả tốc ' + kq.daBao + ' mã đơn trong ' + (kq.khoang ? 'khoảng này' : 'tháng') + '.');
+  const tieuDe = (thu ? '🧪 TIN THỬ · ' : '📊 ') + (kq.khoang
+    ? 'Báo cáo đơn hoả tốc ' + kq.soNgay + ' ngày qua (' + bcDm(kq.tu) + ' – ' + bcDm(kq.den) + '/' + kq.den.slice(0, 4) + ')'
+    : 'Báo cáo đơn hoả tốc tháng ' + m + '/' + y) + ' [Hệ thống]';
+  const chan = (kq.khoang ? BC.NGUON.replace('báo cáo tháng', 'báo cáo ' + kq.soNgay + ' ngày') : BC.NGUON) + ' · số liệu Nhanh.vn API ' + kq.ngayA + '/' + kq.soNgay + ' ngày · huỷ = hãng huỷ, khách huỷ, hệ thống huỷ, hết hàng'
+    + (thu ? ' · đây là tin thử, chưa phải báo cáo chính thức' : '');
+  return { tieuDe: tieuDe, than: dong.join('\n'), chan: chan, tong: tong, huy: huy };
+}
+// Gửi: nhóm báo cáo (BC_HOOK); lỗi thì trả lỗi để thử lại; duPhong = gửi nhóm Cao hệ thống.
+function bcGui(nd, duPhong) {
+  const hooks = docJ('HOOKS', {}), url = duPhong ? hooks.he_thong : P().getProperty('BC_HOOK');
+  if (!url || !CFG.HOOK_RE.test(url)) return { ok: false, loi: duPhong ? 'chưa có webhook nhóm hệ thống' : 'chưa có BC_HOOK trong Thuộc tính script' };
+  const chuThuong = nd.tieuDe + '\n' + nd.than.replace(/\*\*/g, '') + '\n' + nd.chan;
+  let kq = postLark(url, theDon(nd.huy ? 'orange' : 'blue', nd.tieuDe, nd.than, nd.chan));
+  if (!kq.ok) kq = postLark(url, { msg_type: 'text', content: { text: chuThuong } });
+  return kq;
+}
+// Chạy trong kiemTra mỗi phút. Chỉ làm việc vào 5:10 (làm mới bản lưu) và ngày 1 từ 8:00 (gửi).
+function bcTick(now) {
+  const p = P(), phut = phutTrongNgay(now), ng = ngayVN(now);
+  // Lần đầu (chưa có bản lưu nào): lấy lại 31 ngày gần nhất, 1 lần.
+  if (!p.getProperty('BC_KHOI_TAO')) {
+    p.setProperty('BC_KHOI_TAO', String(now));
+    const ds = []; for (let k = 31; k >= 1; k--) ds.push(bcNgayLui(ng, k));
+    bcLamMoi(ds, 'khởi tạo 31 ngày');
+    return;
+  }
+  if (phut === 5 * 60 + 10) {
+    const ds = []; for (let k = BC.NGAY_LAM_MOI; k >= 1; k--) ds.push(bcNgayLui(ng, k));
+    bcLamMoi(ds, 'làm mới ' + BC.NGAY_LAM_MOI + ' ngày');
+    const moc = bcNgayLui(ng, BC.NGAY_GIU);
+    Object.keys(p.getProperties()).forEach(function (k) { const m = /^DHT\|(\d{4}-\d{2}-\d{2})$/.exec(k); if (m && m[1] < moc) p.deleteProperty(k); });
+    try { donDon(now); } catch (e) { console.log('don don loi', e); }
+    return;
+  }
+  if (ng.slice(8) !== '01' || phut < BC.GIO_GUI * 60) return;
+  const thang = bcNgayLui(ng, 1).slice(0, 7), trang = docJ('BC|' + thang, null);
+  if (trang && (trang.gui || trang.duPhong)) return;
+  if (trang && now - (trang.lanThu || 0) < 30 * 60000) return;
+  if (trang && phut >= CFG.GIO_KT) {                       // hết ngày 1 vẫn lỗi: gửi nhóm Cao hệ thống 1 lần
+    const kq2 = bcGui(trang.nd, true);
+    trang.duPhong = kq2.ok ? now : 0; trang.loi2 = kq2.ok ? '' : kq2.loi; trang.lanThu = now; ghiJ('BC|' + thang, trang);
+    nk(kq2.ok ? 'bao_cao_du_phong' : 'bao_cao_loi', 'nơi tổng', thang, kq2.ok ? 'đã gửi nhóm Cao hệ thống thay' : kq2.loi);
+    return;
+  }
+  const kq = bcTinh(thang, !trang);
+  const nd = bcNoiDung(kq, false);
+  const g = bcGui(nd, false);
+  const moi = { thang: thang, nd: nd, t: now, gui: g.ok ? now : 0, loi: g.ok ? '' : g.loi, lanThu: now, so: (trang && trang.so || 0) + 1 };
+  ghiJ('BC|' + thang, moi);
+  nk(g.ok ? 'bao_cao_thang' : 'bao_cao_loi', 'nơi tổng', thang, g.ok ? nd.tong + ' đơn · huỷ ' + nd.huy : 'lần ' + moi.so + ': ' + g.loi);
+}
+// Chạy tay trong trình soạn thảo: gửi 1 tin thử vào nhóm báo cáo (tháng này tới hôm qua, đọc lại Nhanh.vn).
+// Tổng hợp N ngày gần nhất (không tính hôm nay), gửi BC_HOOK hoặc webhook truyền vào. Chạy tay khi cần.
+function baoCaoNgay(soNgay, url) {
+  soNgay = soNgay || 30;
+  const ng = ngayVN(), ds = []; for (let k = soNgay; k >= 1; k--) ds.push(bcNgayLui(ng, k));
+  bcLamMoi(ds, 'tổng hợp ' + soNgay + ' ngày');
+  const nd = bcNoiDung(bcTinhDs(ds, ng.slice(0, 7), true), false);
+  const u = url || P().getProperty('BC_HOOK');
+  const g = u && CFG.HOOK_RE.test(u) ? postLark(u, theDon(nd.huy ? 'orange' : 'blue', nd.tieuDe, nd.than, nd.chan)) : { ok: false, loi: 'chưa có webhook' };
+  nk(g.ok ? 'bao_cao_ngay' : 'bao_cao_loi', 'nơi tổng', soNgay + ' ngày', g.ok ? nd.tong + ' đơn · huỷ ' + nd.huy : g.loi);
+  const s = JSON.stringify({ gui: g, tieuDe: nd.tieuDe, than: nd.than, chan: nd.chan });
+  console.log(s); return s;
+}
+function thuBaoCaoThang() {
+  const thang = ngayVN().slice(0, 7), kq = bcTinh(thang, true), nd = bcNoiDung(kq, true), g = bcGui(nd, false);
+  ghiJ('BC_THU', { nd: nd, t: Date.now(), gui: g.ok, loi: g.ok ? '' : g.loi });
+  nk(g.ok ? 'bao_cao_thu' : 'bao_cao_loi', 'nơi tổng', thang, g.ok ? 'tin thử · ' + nd.tong + ' đơn · huỷ ' + nd.huy : g.loi);
+  const s = JSON.stringify({ gui: g, tieuDe: nd.tieuDe, than: nd.than, chan: nd.chan });
+  console.log(s); return s;
+}
+function htmlBaoCao(tatCa) {
+  const ks = Object.keys(tatCa).filter(function (k) { return /^BC\|\d{4}-\d{2}$/.test(k); }).sort();
+  const k = ks[ks.length - 1];
+  if (!k) return '<p><b>Báo cáo tháng:</b> chưa gửi lần nào (8:00 ngày 1 hàng tháng) · <a href="' + urlApp() + '?xem=bc">xem</a></p>';
+  const b = JSON.parse(tatCa[k]);
+  return '<p><b>Báo cáo tháng ' + esc(b.thang) + ':</b> ' + (b.gui ? '<span class="ok">đã gửi ' + ngayGio(b.gui) + '</span>'
+    : b.duPhong ? '<span class="cam">gửi nhóm báo cáo lỗi, đã gửi nhóm Cao hệ thống ' + ngayGio(b.duPhong) + '</span>'
+    : '<span class="loi">CHƯA GỬI ĐƯỢC (' + esc(b.loi || b.loi2 || '?') + ')</span>') + ' · <a href="' + urlApp() + '?xem=bc">xem báo cáo</a></p>';
+}
+function trangBaoCao(tatCa) {
+  const ks = Object.keys(tatCa).filter(function (k) { return /^BC\|\d{4}-\d{2}$/.test(k) || k === 'BC_THU'; }).sort().reverse();
+  let h = '';
+  ks.forEach(function (k) {
+    const b = JSON.parse(tatCa[k]), nd = b.nd || {};
+    h += '<div style="background:#fff;padding:12px;margin:12px 0"><h3>' + esc(nd.tieuDe) + '</h3><pre style="white-space:pre-wrap;font:inherit">' + esc(String(nd.than || '').replace(/\*\*/g, '')) + '</pre><small>' + esc(nd.chan)
+      + '<br>Tạo lúc ' + ngayGio(b.t) + ' · ' + (b.gui ? 'đã gửi' : b.duPhong ? 'gửi nhóm Cao hệ thống thay' : 'chưa gửi được: ' + esc(b.loi || b.loi2 || '')) + '</small></div>';
+  });
+  const dht = Object.keys(tatCa).filter(function (k) { return k.indexOf('DHT|') === 0; }).sort();
+  h += '<p><small>Bản lưu đơn hoả tốc: ' + dht.length + ' ngày' + (dht.length ? ' (' + dht[0].slice(4) + ' → ' + dht[dht.length - 1].slice(4) + ')' : '') + ', giữ ' + BC.NGAY_GIU + ' ngày.</small></p>';
+  return HtmlService.createHtmlOutput('<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Báo cáo tháng</title><base target="_top"><style>body{font:15px system-ui,sans-serif;margin:16px;background:#f4f2ee;color:#151311}a{color:#1d5fc0}</style></head><body><h2>Báo cáo tháng đơn hoả tốc</h2><p><a href="' + urlApp() + '">về trang trạng thái</a></p>'
+    + (h || '<p>Chưa có báo cáo.</p>') + '</body></html>').setTitle('Báo cáo tháng');
+}
+
+/* ---------------------- BẢNG "ĐƠN ĐÃ BÁO" (bản 1.1.4) ----------------------
+   Cao dặn 18/12: trang nơi tổng hiện từng đơn hoả tốc 1 hàng: shop, sàn, mã, sản phẩm, giờ đặt, giờ thanh
+   toán, giờ báo nhóm, hạn, các tín hiệu đã thấy đơn (máy nào, giờ nào; nguồn đầu tiên in đậm), trạng thái có
+   màu (đã báo, quá hạn, lỗi gửi, huỷ, chỉ 1 nguồn thấy). Mặc định đơn trong ngày; nút "Lịch sử" = 30 ngày.
+   Lưu: DON|yyyy-MM-dd|k (mỗi khúc ≤ 8,5 KB) theo ngày thấy đơn lần đầu, giữ 31 ngày. Mỗi đơn:
+   {m mã, s sàn, h shop, sp sản phẩm, tc giờ đặt, tt giờ thanh toán, han, b giờ báo nhóm, ng [[máy, giờ, kiểu]],
+    loi, huy, xl phút xử lý, qh quá hạn, gap}. Kiểu tín hiệu: b báo nhóm, t trùng (máy khác cũng thấy),
+   n Nhanh.vn dự phòng (máy), a Nhanh.vn API (nơi tổng), l gửi lỗi, x nạp từ lịch sử nhóm Lark. */
+const DON = { NGAY_GIU: 31, TIN_HIEU_TOI_DA: 8, KHUC: 8500 };
+function donNgayMs(ms) { return ngayVN(ms); }
+// "HH:mm" + "dd/MM/yyyy" (giờ VN) -> ms
+function donMs(hm, dmy) { const a = /(\d\d)\/(\d\d)\/(\d{4})/.exec(dmy || ''); if (!a || !/^\d\d:\d\d$/.test(hm || '')) return 0; return new Date(a[3] + '-' + a[2] + '-' + a[1] + 'T' + hm + ':00+07:00').getTime(); }
+// Hạn như script sàn: gốc = giờ thanh toán (nếu trễ hơn giờ đặt quá 5 phút) hoặc giờ đặt;
+// 8:00–18:00 -> +90 phút; ngoài khung -> 09:30 sáng (hôm sau nếu từ 18:00).
+function donHan(tc, tt) {
+  const g = tt && tt > tc + 300000 ? tt : tc; if (!g) return 0;
+  const h = Number(Utilities.formatDate(new Date(g), CFG.TZ, 'H'));
+  if (h >= 8 && h < 18) return g + 90 * 60000;
+  const ng = h >= 18 ? ngayVN(g + 12 * 3600000) : ngayVN(g);
+  return new Date(ng + 'T09:30:00+07:00').getTime();
+}
+// Tách tin đơn mới của script sàn / Nhanh: "1 đơn hoả tốc SMH Shopee: HÀNG\n09:33 - 01/10/2026 - MÃ (SPX Instant · thanh toán 10:05)"
+function donTach(text) {
+  const s = String(text || '').replace(/\s*\[[^\]]{1,20}\]\s*$/, '');
+  const a = /^(\d+) đơn hoả tốc (.+?):\s*([\s\S]*?)\n(\d\d:\d\d) - (\d\d\/\d\d\/\d{4}) - ([0-9A-Z]{10,22})(?: \(([^()]*)\))?/.exec(s);
+  if (!a) return null;
+  const tc = donMs(a[4], a[5]), tm = /thanh toán (\d\d:\d\d)/.exec(a[7] || '');
+  let tt = tm ? donMs(tm[1], a[5]) : 0; if (tt && tt < tc) tt += 86400000;
+  return { m: a[6], s: sanTen(a[2]) || '?', h: shopTen(a[2]) || '?', sp: sach(a[3], 60), tc: tc, tt: tt, vc: sach(String(a[7] || '').replace(/\s*·?\s*thanh toán \d\d:\d\d/, ''), 30) };
+}
+function donKhoaNgay(tatCa, ng) { return Object.keys(tatCa).filter(function (k) { return k.indexOf('DON|' + ng + '|') === 0; }).sort(); }
+// Sửa 1 đơn (tìm trong 3 ngày gần nhất; chưa có thì tạo nếu taoMoi). fn(rec) sửa tại chỗ. Ghi nhật ký SAU khi nhả khoá.
+function donSua(ma, taoMoi, fn) {
+  if (!ma) return;
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(8000)) { console.log('don sua bo', ma); return; }
+  try {
+    const p = P(), tatCa = p.getProperties(), now = Date.now();
+    let khoa = null, o = null;
+    for (let i = 0; i < 3 && !khoa; i++) {
+      donKhoaNgay(tatCa, ngayVN(now - i * 86400000)).forEach(function (k) { if (!khoa) { const x = JSON.parse(tatCa[k] || '{}'); if (x[ma]) { khoa = k; o = x; } } });
+    }
+    if (!khoa) {
+      if (!taoMoi) return;
+      const ng = ngayVN(now), ks = donKhoaNgay(tatCa, ng);
+      khoa = ks.length ? ks[ks.length - 1] : 'DON|' + ng + '|0';
+      o = JSON.parse(tatCa[khoa] || '{}');
+      if (soByte(JSON.stringify(o)) > DON.KHUC - 600) { khoa = 'DON|' + ng + '|' + ks.length; o = {}; }
+      o[ma] = { m: ma, s: '?', h: '?', sp: '', tc: 0, tt: 0, han: 0, b: 0, ng: [] };
+    }
+    fn(o[ma]);
+    if (o[ma].ng.length > DON.TIN_HIEU_TOI_DA) o[ma].ng = [o[ma].ng[0]].concat(o[ma].ng.slice(-(DON.TIN_HIEU_TOI_DA - 1)));
+    let chu = JSON.stringify(o);
+    while (soByte(chu) > 9000) {                       // khúc đầy: rút gọn sản phẩm các đơn cũ
+      Object.keys(o).some(function (k) { if (o[k].sp && o[k].sp.length > 20) { o[k].sp = o[k].sp.slice(0, 20) + '…'; return true; } return false; }) || Object.keys(o).forEach(function (k) { o[k].ng = o[k].ng.slice(0, 2); });
+      chu = JSON.stringify(o);
+      if (soByte(chu) > 9000 && Object.keys(o).every(function (k) { return o[k].ng.length <= 2 && (o[k].sp || '').length <= 21; })) break;
+    }
+    p.setProperty(khoa, chu);
+  } catch (e) { console.log('don sua loi', e); } finally { try { lock.releaseLock(); } catch (x) {} }
+}
+function donTinHieu(r, ten, kieu, t) {
+  const ten2 = String(ten || '?').slice(0, 30);
+  if (r.ng.some(function (x) { return x[0] === ten2 && x[2] === kieu && Math.abs(x[1] - t) < 120000; })) return;
+  r.ng.push([ten2, t, kieu]);
+}
+// Gọi trong guiTin: ghi mọi tin đơn của máy (đơn mới, trùng, huỷ, xử lý xong, GẤP, quá hạn).
+function donGhiTin(may, dich, text, kieu, loi) {
+  if (dich === 'he_thong') return;
+  const s = String(text || ''), now = Date.now(), d = donTach(s);
+  if (d && dich === 'don') {
+    donSua(d.m, true, function (r) {
+      if (r.s === '?') r.s = d.s; if (r.h === '?') r.h = d.h; if (!r.sp || /chưa đọc/.test(r.sp)) r.sp = d.sp; if (d.vc && !r.vc) r.vc = d.vc;
+      if (!r.tc) r.tc = d.tc; if (!r.tt && d.tt) r.tt = d.tt; r.han = donHan(r.tc, r.tt);
+      if (kieu === 'b' && !r.b) r.b = now;
+      if (kieu === 'l') r.loi = sach(loi, 60);
+      if (kieu === 'b') delete r.loi;
+      donTinHieu(r, may.ten, kieu, now);
+    });
+    return;
+  }
+  let m;
+  if (/^ĐÃ HUỶ /.test(s)) { maDon(s).forEach(function (ma) { donSua(ma, false, function (r) { r.huy = 1; }); }); return; }
+  if ((m = /^ĐÃ XỬ LÝ trong vòng (\d+) phút/.exec(s))) { maDon(s).forEach(function (ma) { donSua(ma, false, function (r) { r.xl = Number(m[1]); }); }); return; }
+  if (/^✅ Trước \S+ đã xử lý/.test(s)) { maDon(s).forEach(function (ma) { donSua(ma, false, function (r) { if (!r.xl) r.xl = -1; }); }); return; }
+  if ((m = /^\(GẤP\) (\S+) .+?ĐÃ QUÁ HẠN/.exec(s))) { donSua(m[1], false, function (r) { r.qh = now; }); return; }
+  if ((m = /^\(GẤP\) (\S+) .+? chỉ còn (\d+) phút/.exec(s))) { donSua(m[1], false, function (r) { r.gap = Number(m[2]); }); return; }
+}
+// Gọi trong donDuPhong: đơn từ Nhanh.vn (script Nhanh trên máy hoặc nơi tổng đọc API).
+function donGhiNhanh(may, d) {
+  const t = donTach(d.text), kieu = /API/.test(may.ten) ? 'a' : 'n';
+  donSua(String(d.ma), true, function (r) {
+    if (r.s === '?') r.s = String(d.san || (t && t.s) || '?'); if (r.h === '?') r.h = String(d.shop || (t && t.h) || '?');
+    if (t) { if (!r.sp || /chưa đọc/.test(r.sp)) r.sp = t.sp; if (!r.tc) r.tc = t.tc; r.han = donHan(r.tc, r.tt); }
+    donTinHieu(r, may.ten + (kieu === 'n' ? ' (Nhanh)' : ''), kieu, Date.now());
+  });
+}
+function donDocNgay(tatCa, ng) {
+  const o = {};
+  donKhoaNgay(tatCa, ng).forEach(function (k) { try { const x = JSON.parse(tatCa[k]); Object.keys(x).forEach(function (m) { o[m] = x[m]; }); } catch (e) {} });
+  return o;
+}
+function donHuyNhanh(tatCa, r) {          // Nhanh.vn báo huỷ (bản lưu báo cáo tháng)
+  const k = 'DHT|' + ngayVN(r.tc || r.b || (r.ng[0] && r.ng[0][1]) || 0);
+  if (!tatCa[k]) return false;
+  try { const v = JSON.parse(tatCa[k]).don[r.m]; return !!v && BC.HUY.indexOf(Number(String(v).split('|')[2])) >= 0; } catch (e) { return false; }
+}
+function donTrangThai(tatCa, r, now) {
+  const may = {}; r.ng.forEach(function (x) { if (x[2] !== 'x') may[x[0].replace(/ \(Nhanh\)$/, '')] = 1; });
+  const mot = Object.keys(may).length === 1 && r.ng.length && r.ng[0][2] !== 'x';
+  let t;
+  if (r.huy || donHuyNhanh(tatCa, r)) t = '<span class="xam">❌ huỷ</span>';
+  else if (r.qh) t = '<span class="loi">⛔ quá hạn</span>';
+  else if (r.loi && !r.b) t = '<span class="loi">⚠ lỗi gửi</span>';
+  else if (r.xl > 0) t = '<span class="ok">✅ xử lý ' + r.xl + ' phút</span>';
+  else if (r.xl) t = '<span class="ok">✅ đã xử lý</span>';
+  else if (r.b) t = '<span class="cam">🔥 đã báo</span>' + (r.han && now > r.han ? ' <span class="loi">(quá giờ hạn)</span>' : '');
+  else if (r.ng[0] && r.ng[0][2] === 'x') t = '<span class="cam">🔥 đã báo</span>';
+  else t = '<span class="cam">⏳ chờ máy sàn</span>';
+  if (r.gap && !r.xl && !r.huy) t += ' <span class="loi">GẤP</span>';
+  if (mot) t += ' <span class="cam">· chỉ 1 nguồn</span>';
+  return t;
+}
+function donHang(tatCa, r, now, coNgay) {
+  const g = function (t) { return t ? Utilities.formatDate(new Date(t), CFG.TZ, coNgay ? 'HH:mm dd/MM' : 'HH:mm') : '—'; };
+  const th = r.ng.map(function (x, i) {
+    const nhan = { b: '', t: '', n: '', a: '', l: ' lỗi gửi', x: '' }[x[2]] || '';
+    const chu = esc(x[0]) + ' ' + (x[2] === 'x' ? '' : g(x[1])) + nhan;
+    return i === 0 ? '<b>' + chu + '</b>' : chu;
+  }).join(', ');
+  return '<tr><td>' + donTrangThai(tatCa, r, now) + '</td><td>' + esc(r.h) + ' ' + esc(tenSan(r.s)) + '</td><td>' + esc(r.m) + (r.vc ? '<br><small class="xam">' + esc(r.vc) + '</small>' : '')
+    + '</td><td>' + esc(r.sp || '—') + '</td><td>' + g(r.tc) + (r.tt ? '<br><small>TT ' + g(r.tt) + '</small>' : '') + '</td><td>' + g(r.b) + '</td><td>' + g(r.han) + '</td><td>' + th + '</td></tr>';
+}
+const DON_DAU = '<tr><th>Trạng thái</th><th>Shop</th><th>Mã đơn</th><th>Sản phẩm</th><th>Đặt / TT</th><th>Báo nhóm</th><th>Hạn</th><th>Tín hiệu (đậm = thấy đầu tiên)</th></tr>';
+function donSapXep(o) { return Object.keys(o).map(function (k) { return o[k]; }).sort(function (a, b) { return (b.tc || b.b || 0) - (a.tc || a.b || 0); }); }
+function htmlDonHomNay(now, tatCa) {
+  const ds = donSapXep(donDocNgay(tatCa, ngayVN(now)));
+  return '<h3>Đơn hoả tốc hôm nay (' + ds.length + ') · <a class="nut" href="' + urlApp() + '?xem=don">Lịch sử 30 ngày</a></h3>'
+    + '<table class="don">' + DON_DAU + (ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm nay chưa có đơn hoả tốc nào.</td></tr>') + '</table>';
+}
+function trangDon(tatCa) {
+  const now = Date.now(); let h = '', tong = 0;
+  for (let i = 0; i < 30; i++) {
+    const ng = ngayVN(now - i * 86400000), ds = donSapXep(donDocNgay(tatCa, ng));
+    if (!ds.length) continue; tong += ds.length;
+    h += '<h3>' + Utilities.formatDate(new Date(ng + 'T12:00:00+07:00'), CFG.TZ, 'dd/MM/yyyy') + ' · ' + ds.length + ' đơn</h3><table class="don">' + DON_DAU + ds.map(function (r) { return donHang(tatCa, r, now, true); }).join('') + '</table>';
+  }
+  return HtmlService.createHtmlOutput('<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lịch sử đơn hoả tốc</title><base target="_top"><style>' + CSS_DON
+    + '</style></head><body><h2>Lịch sử đơn hoả tốc · 30 ngày · ' + tong + ' đơn</h2><p><a class="nut" href="' + urlApp() + '">về trang trạng thái</a> · đơn trước 18/12 nạp từ nhóm Lark Hoả tốc (chỉ có mã, giờ đặt, shop)</p>'
+    + (h || '<p>Chưa có đơn.</p>') + '</body></html>').setTitle('Lịch sử đơn hoả tốc');
+}
+const CSS_DON = 'body{font:14px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table.don{border-collapse:collapse;width:100%;background:#fff;margin-bottom:12px}table.don td,table.don th{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}.ok{color:#14853b;font-weight:700}.loi{color:#c0341d;font-weight:700}.xam{color:#8a857d}.cam{color:#b86e00;font-weight:700}a{color:#1d5fc0}a.nut{display:inline-block;background:#1d5fc0;color:#fff;padding:4px 10px;border-radius:6px;text-decoration:none;font-size:14px}';
+// Xoá DON quá 31 ngày; nếu Script Properties gần đầy (> 430 KB) thì bỏ nhật ký cũ nhất rồi DON cũ nhất (giữ 7 ngày).
+function donDon(now) {
+  const p = P(); let tatCa = p.getProperties();
+  const moc = ngayVN(now - DON.NGAY_GIU * 86400000);
+  Object.keys(tatCa).forEach(function (k) { const m = /^DON\|(\d{4}-\d{2}-\d{2})\|/.exec(k); if (m && m[1] < moc) { p.deleteProperty(k); delete tatCa[k]; } });
+  const co = function () { return Object.keys(tatCa).reduce(function (s, k) { return s + soByte(k) + soByte(tatCa[k]); }, 0); };
+  let n = co(), vong = 0;
+  while (n > 430000 && vong++ < 40) {
+    const nk1 = Object.keys(tatCa).filter(function (k) { return /^NKT?\|/.test(k); }).map(function (k) { return k.split('|')[1]; }).sort();
+    const don1 = Object.keys(tatCa).filter(function (k) { return k.indexOf('DON|') === 0; }).map(function (k) { return k.split('|')[1]; }).sort();
+    let bo = null;
+    if (nk1.length && nk1[0] < ngayVN(now - 3 * 86400000)) bo = function (k) { return /^NKT?\|/.test(k) && k.split('|')[1] === nk1[0]; };
+    else if (don1.length && don1[0] < ngayVN(now - 7 * 86400000)) bo = function (k) { return k.indexOf('DON|' + don1[0] + '|') === 0; };
+    if (!bo) break;
+    Object.keys(tatCa).filter(bo).forEach(function (k) { p.deleteProperty(k); delete tatCa[k]; });
+    n = co();
+  }
+  nk('dung_luong', 'nơi tổng', '', Math.round(n / 1024) + ' KB / 500 KB Script Properties');
+}
