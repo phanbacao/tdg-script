@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.0.4
+// @version      1.0.5
 // @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn hôm nay cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 6:00–21:00, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc chưa xử lý và gửi về nơi tổng. Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @match        https://ai.duoke.com/*
@@ -77,7 +77,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.4'; // 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
+  const PHIEN_BAN = '1.0.5'; // 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
 
   /* ==========================================================================
      BẢN 1.0.4 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -524,7 +524,7 @@
         }
         // tín hiệu còn sống nguồn Nhanh.vn cho từng shop của sàn này
         for (const shop of ['SMH', 'THHX']) {
-          if (tk() && Object.keys(shopIds[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', tt: 'ok', ck: ckPhut() * 60, ban: PHIEN_BAN, ct: ds.length + ' đơn hôm nay' });
+          if (tk() && Object.keys(shopIds[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', trang: location.hostname, tt: 'ok', ck: ckPhut() * 60, ban: PHIEN_BAN, ct: ds.length + ' đơn hôm nay' });
         }
         kq[san] = tai + '· ' + ds.length + ' đơn hôm nay · ' + ht.length + ' hoả tốc chưa giao' + (moi ? ' · gửi nơi tổng ' + moi : '');
       }
@@ -538,7 +538,7 @@
       if (lzdBat()) set('nh_next_lzd', now() + 2 * PHUT);           // Lazada cũng vậy (trước thử lại mỗi phút)
       if (e.dangXuat) {
         const biet = get('nh_shop', {});
-        for (const san of sanCanh()) for (const shop of ['SMH', 'THHX']) if (tk() && Object.keys(biet[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', tt: 'dang_xuat', ck: ckPhut() * 60, ban: PHIEN_BAN });
+        for (const san of sanCanh()) for (const shop of ['SMH', 'THHX']) if (tk() && Object.keys(biet[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', trang: location.hostname, tt: 'dang_xuat', ck: ckPhut() * 60, ban: PHIEN_BAN });
         baoHeThong('dang_xuat', 'Nhanh.vn bị đăng xuất, cần đăng nhập lại.' + (LA_NHANH ? '' : ' (phát hiện khi chạy ké trên ' + location.hostname + ')'));
       } else if (n >= 3) baoHeThong('loi', n + ' lượt liền không đọc được đơn (' + e.message + ').');
     } finally { set('nh_kq', kq); set('nh_khoa', 0); dangChay = false; veCham(); }

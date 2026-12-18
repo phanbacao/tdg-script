@@ -1,5 +1,13 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.1.3 (18/12/2026) — BẢNG GỌN, GHI RÕ CHROME + TRANG:
+                            - tên máy khác nhau chỉ ở chữ hoa/thường (vd "canh đơn SMH" và "canh đơn smh") gộp 1 dòng,
+                              hiện tên báo gần nhất;
+                            - script im lặng quá 3 giờ mà cùng Chrome vẫn có script khác báo trong 1 giờ (tức script đã
+                              gỡ hoặc tab cũ đã đóng) -> ẩn ngay khỏi bảng; Chrome tắt hẳn thì vẫn giữ 24 giờ như cũ;
+                            - nguồn im lặng quá 1 giờ (trước 2 giờ) mà cùng Chrome vẫn canh shop đó qua nguồn khác -> xoá;
+                            - chi tiết mỗi nguồn ghi "Chrome <tên máy> · trang <tên trang>" (script 1.1.6 / Nhanh 1.0.5 gửi
+                              tên trang đang chạy; bản cũ hiện "trang chưa rõ").
    Bản 1.1.2 (17/12/2026) — TRANG TỰ CẬP NHẬT + DỌN DỮ LIỆU CŨ:
                             - trang trạng thái tự làm mới số liệu 20 giây/lần (không tải lại cả trang, tab ẩn thì dừng,
                               giữ dòng máy đang mở chi tiết), có dòng "cập nhật lúc HH:mm:ss" giờ VN;
@@ -97,10 +105,11 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.1.2',
+  PHIEN_BAN: '1.1.3',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
-  GIO_BO_NGUON_TRUNG: 2,                       // nguồn im 2 giờ mà cùng máy vẫn canh shop đó qua nguồn khác -> xoá
+  GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
+  GIO_BO_NGUON_TRUNG: 1,                       // nguồn im 1 giờ (1.1.3, trước 2) mà cùng máy vẫn canh shop đó qua nguồn khác -> xoá
   GIO_BO_NGUON: 24,                            // nguồn im 24 giờ -> xoá (trừ nguồn cuối của shop)
   GIAY_LAM_MOI: 20,                            // trang trạng thái tự làm mới 20 giây/lần
   NGAY_GIU_MAY: 30,                            // giữ dòng máy im lặng 30 ngày rồi mới xoá
@@ -235,6 +244,7 @@ function dangKy_(d, ten) {
   } finally { lock.releaseLock(); }
 }
 
+function tenK(t) { return String(t || '').trim().toLowerCase(); }   // 1.1.3: khoá tên máy không phân biệt hoa/thường
 function laMain(may) { return !!may.cao && may.ten === P().getProperty('MAIN_TEN'); }
 // Ghi bản đang chạy + lần cuối thấy máy (chỉ ghi khi đổi bản hoặc đã quá 20 phút, để đỡ tốn lượt ghi)
 function ghiBan(may, d) {
@@ -260,16 +270,18 @@ function bangBan(now, tatCa, gh) {
   tatCa = tatCa || P().getProperties();
   gh = gh || banGithub();
   const mainTen = tatCa.MAIN_TEN || '';
-  const may = {};
+  const may = {}, tenMoi = {};
   Object.keys(tatCa).forEach(function (k) {
     if (k.indexOf('MAY|') !== 0) return;
     let m; try { m = JSON.parse(tatCa[k]); } catch (e) { return; }
     if (!m || m.an) return;                                   // 1.1.2: script im 24 giờ đã ẩn
     const f = m.file === 'giu-dang-nhap' ? 'giu-dang-nhap-san' : m.file;
     if (!f || !m.ten) return;
-    may[m.ten] = may[m.ten] || { ten: m.ten, main: m.ten === mainTen, file: {} };
-    const cu = may[m.ten].file[f];
-    if (!cu || (m.t || 0) > cu.t) may[m.ten].file[f] = { ban: m.ban || '', t: m.t || 0 };
+    const q = tenK(m.ten);
+    may[q] = may[q] || { ten: m.ten, main: q === tenK(mainTen), file: {} };
+    if (!tenMoi[q] || (m.t || 0) > tenMoi[q]) { tenMoi[q] = m.t || 0; may[q].ten = m.ten; }   // hiện tên báo gần nhất
+    const cu = may[q].file[f];
+    if (!cu || (m.t || 0) > cu.t) may[q].file[f] = { ban: m.ban || '', t: m.t || 0 };
   });
   const ds = Object.keys(may).map(function (t) {
     const m = may[t];
@@ -368,6 +380,7 @@ function song(may, d) {
     ok: tt === 'ok' ? now : (cu.ok || 0),
     dx: CAN_NGUOI.indexOf(tt) >= 0 ? (CAN_NGUOI.indexOf(cu.tt) >= 0 && cu.dx ? cu.dx : now) : 0,
     ct: String(d.ct || '').slice(0, 80),
+    tr: String(d.trang || '').replace(/^www\./, '').slice(0, 40),   // 1.1.3: trang đang chạy (script 1.1.6 / Nhanh 1.0.5)
   };
   ghiJ(k, v);
   const noi = san + ' ' + shop + (nguon === 'nhanh' ? ' (Nhanh.vn)' : nguon === 'ke' ? ' (chạy ké)' : '');
@@ -563,7 +576,7 @@ function gopTrung(now, tatCa) {
   Object.keys(tatCa).forEach(function (k) {
     if (k.indexOf('S|') !== 0) return;
     let v; try { v = JSON.parse(tatCa[k]); } catch (e) { return; }
-    const ss = k.split('|'), g = [v.ten, ss[1], ss[2], ss[3]].join('|');
+    const ss = k.split('|'), g = [tenK(v.ten), ss[1], ss[2], ss[3]].join('|');
     (nhom[g] = nhom[g] || []).push({ k: k, v: v });
   });
   const p = P(), song = dangCanh(now);
@@ -591,8 +604,12 @@ function tinhDonDep_(now, tatCa) {
   may.forEach(function (x) {
     const m = x.m, thay = THAY_GOP[m.file], tenF = CFG.TEN_FILE[m.file] || m.file || '?';
     if (thay && now - (m.t || 0) > CFG.GIO_BO_SCRIPT_CU * H
-      && may.some(function (y) { return y.m.ten === m.ten && y.m.file === thay && now - (y.m.t || 0) <= H; })) {   // bản gộp đang báo
+      && may.some(function (y) { return tenK(y.m.ten) === tenK(m.ten) && y.m.file === thay && now - (y.m.t || 0) <= H; })) {   // bản gộp đang báo
       xoa[x.k] = { t: m.t || 0, nk: ['don_script', m.ten, tenF, 'xoá script bản ' + (m.ban || '?') + ' (im lặng ' + imBao_(now, m.t) + ', máy đã chạy ' + CFG.TEN_FILE[thay] + ')'] };
+    } else if (!m.an && now - (m.t || 0) > CFG.GIO_AN_SCRIPT_GO * H
+      && may.some(function (y) { return y !== x && tenK(y.m.ten) === tenK(m.ten) && now - (y.m.t || 0) <= H; })) {
+      // 1.1.3: Chrome vẫn chạy mà script này im 3 giờ -> đã gỡ hoặc tab cũ đã đóng, ẩn ngay.
+      an[x.k] = { t: m.t || 0, nk: ['an_script', m.ten, tenF, 'ẩn script bản ' + (m.ban || '?') + ' khỏi bảng (im lặng ' + imBao_(now, m.t) + ' trong khi Chrome này vẫn chạy script khác: đã gỡ hoặc tab cũ đã đóng), báo lại thì tự hiện'] };
     } else if (!m.an && now - (m.t || 0) > CFG.GIO_AN_SCRIPT * H) {
       // Ẩn chứ không xoá khoá nối: máy bật lại vẫn gửi được, không phải ghép lại.
       an[x.k] = { t: m.t || 0, nk: ['an_script', m.ten, tenF, 'ẩn script bản ' + (m.ban || '?') + ' khỏi bảng (im lặng ' + imBao_(now, m.t) + '), báo lại thì tự hiện'] };
@@ -610,7 +627,7 @@ function tinhDonDep_(now, tatCa) {
   const tenLoai = function (l) { return l === 'nhanh' ? 'Nhanh.vn' : l === 'ke' ? 'chạy ké' : 'tab sàn'; };
   ng.forEach(function (n) {
     if (now - (n.v.t || 0) <= CFG.GIO_BO_NGUON_TRUNG * H) return;
-    const khac = ng.filter(function (u) { return u !== n && u.song && u.v.ten === n.v.ten && u.sh === n.sh && u.lop === n.lop; })[0];
+    const khac = ng.filter(function (u) { return u !== n && u.song && tenK(u.v.ten) === tenK(n.v.ten) && u.sh === n.sh && u.lop === n.lop; })[0];
     if (khac) xoa[n.k] = { t: n.v.t || 0, nk: ['don_nguon', n.v.ten, n.noi, 'xoá nguồn im lặng ' + imBao_(now, n.v.t) + ' (cùng máy vẫn canh shop này qua ' + tenLoai(khac.loai) + ')'] };
   });
   const nhom = {};
@@ -919,16 +936,20 @@ function tenSan(san) { return san === 'shopee' ? 'Shopee' : san === 'tiktok' ? '
 function htmlMay(now, tatCa, gh) {
   const bb = bangBan(now, tatCa, gh), mainTen = tatCa.MAIN_TEN || '', song = dangCanh(now), gio = trongGio(now);
   const may = {};
-  const lay = function (ten) { return may[ten] = may[ten] || { ten: ten, main: ten === mainTen, nguon: [], file: {}, cuoi: 0 }; };
+  const lay = function (ten, t) {   // 1.1.3: gộp tên khác hoa/thường, hiện tên báo gần nhất
+    const q = tenK(ten), m = may[q] = may[q] || { ten: ten, main: q === tenK(mainTen), nguon: [], file: {}, cuoi: 0, tenT: -1 };
+    if ((t || 0) > m.tenT) { m.tenT = t || 0; m.ten = ten; }
+    return m;
+  };
   Object.keys(tatCa).forEach(function (k) {
     if (k.indexOf('S|') !== 0) return;
     let v; try { v = JSON.parse(tatCa[k]); } catch (x) { return; }
     if (!v.ten) return;
-    const ss = k.split('|'), m = lay(v.ten);
+    const ss = k.split('|'), m = lay(v.ten, v.t);
     m.nguon.push({ san: ss[1], shop: ss[2], loai: ss[3], v: v, song: song(v) });
     m.cuoi = Math.max(m.cuoi, v.t || 0);
   });
-  bb.may.forEach(function (x) { const m = lay(x.ten); m.file = x.file; m.cuoi = Math.max(m.cuoi, x.cuoi || 0); m.du = x.du; });
+  bb.may.forEach(function (x) { const m = lay(x.ten, x.cuoi); m.file = x.file; m.cuoi = Math.max(m.cuoi, x.cuoi || 0); m.du = x.du; });
   // shop không còn máy nào canh (chỉ tính máy có tín hiệu trong 36 giờ, như cảnh báo)
   const hetMay = gio ? CFG.SHOPS.filter(function (ss) {
     const co = Object.keys(may).some(function (t) { return may[t].nguon.some(function (n) { return n.san === ss[0] && n.shop === ss[1] && n.loai !== 'nhanh' && now - n.v.t < CFG.GIO_TINH_CANH * 3600000; }); });
@@ -967,7 +988,8 @@ function htmlMay(now, tatCa, gh) {
     // chi tiết
     let ct = '<table><tr><th>Shop</th><th>Nguồn</th><th>Tình trạng</th><th>Tín hiệu</th><th>Bản</th></tr>';
     m.nguon.sort(function (a, b) { return (a.san + a.shop + a.loai).localeCompare(b.san + b.shop + b.loai) || b.v.t - a.v.t; }).forEach(function (n) {
-      const loai = n.loai === 'nhanh' ? 'Nhanh.vn' : n.loai === 'ke' ? 'chạy ké' : 'tab sàn';
+      const loai = (n.loai === 'nhanh' ? 'Nhanh.vn' : n.loai === 'ke' ? 'chạy ké' : 'tab sàn')
+        + '<br><small class="xam">Chrome ' + esc(n.v.ten) + ' · trang ' + esc(n.v.tr || (n.loai === 'san' ? tenSan(n.san).toLowerCase() : n.loai === 'nhanh' ? 'chưa rõ (Nhanh cũ)' : 'chưa rõ (script cũ)')) + '</small>';
       const mt = n.song ? 'đang canh' : moTaNguon(n.v, now).replace(/^[^:]+: /, '');
       const lopN = n.song ? 'ok' : CAN_NGUOI.indexOf(n.v.tt) >= 0 && now - n.v.t <= cuaSo(n.v.ck) ? 'cam' : 'xam';
       ct += '<tr><td>' + esc(n.loai === 'nhanh' ? n.shop + ' ' + tenSan(n.san) : tenShop(n.san, n.shop) + ' ' + tenSan(n.san)) + '</td><td>' + loai + '</td><td class="' + lopN + '">' + esc(mt) + '</td><td>' + luc(now, n.v.t) + '</td><td>' + esc(n.v.ban || '') + '</td></tr>';
@@ -977,7 +999,7 @@ function htmlMay(now, tatCa, gh) {
     if (f.length) ct += '<p><small>Script trên máy: ' + f.map(function (x) { const v = m.file[x]; return esc(CFG.TEN_FILE[x] || x) + ' ' + esc(v.ban || '?') + (v.gh ? ' (GitHub ' + esc(v.gh) + ')' : '') + ', thấy ' + luc(now, v.t); }).join(' · ') + '</small></p>';
     h += '<tr class="ct" id="ct' + i + '" style="display:none" data-may="' + esc(m.ten) + '"><td colspan=4>' + ct + '</td></tr>';
   });
-  return h + '</table><p><small>★ = máy Main (máy Cao) · bấm 1 dòng để xem chi tiết · xám = máy đang tắt (bình thường, không báo) · ✗ đỏ = chưa lên bản mới trên GitHub · script hay nguồn im lặng quá ' + CFG.GIO_BO_NGUON + ' giờ tự ẩn (vẫn giữ nguồn cuối của mỗi shop), script 1 shop đã thay bằng bản gộp tự xoá sau ' + CFG.GIO_BO_SCRIPT_CU + ' giờ.</small></p>';
+  return h + '</table><p><small>★ = máy Main (máy Cao) · bấm 1 dòng để xem chi tiết · xám = máy đang tắt (bình thường, không báo) · ✗ đỏ = chưa lên bản mới trên GitHub · mỗi máy = 1 Chrome (tên đặt trong Tampermonkey, không phân biệt hoa/thường) · script im lặng quá ' + CFG.GIO_AN_SCRIPT_GO + ' giờ khi Chrome đó vẫn chạy script khác thì tự ẩn (Chrome tắt hẳn thì giữ ' + CFG.GIO_AN_SCRIPT + ' giờ) · nguồn im lặng quá ' + CFG.GIO_BO_NGUON + ' giờ tự xoá (vẫn giữ nguồn cuối của mỗi shop), script 1 shop đã thay bằng bản gộp tự xoá sau ' + CFG.GIO_BO_SCRIPT_CU + ' giờ.</small></p>';
 }
 
 
