@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.0.1
+// @version      1.0.2
 // @description  Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.1';
+  var VER = '1.0.2';
   var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
   var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
   var KY_TIEN = 60e3;          // đọc nhóm Tiền vào 1 phút/lần (nằm sẵn ở nhóm này)
@@ -51,7 +51,7 @@
 
   // ---------- đọc trang ----------
   function tieuDe() { var e = document.querySelector('.chatWindow_chatName'); return e ? e.textContent.trim() : ''; }
-  function nhanChuot(el) { var r = el.getBoundingClientRect(); var o = { bubbles: true, cancelable: true, clientX: r.x + Math.min(40, r.width / 3), clientY: r.y + r.height / 2, button: 0, view: window }; ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (t) { el.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t, o)); }); }
+  function nhanChuot(el) { var r = el.getBoundingClientRect(); var o = { bubbles: true, cancelable: true, clientX: r.x + Math.min(40, r.width / 3), clientY: r.y + r.height / 2, button: 0 }; // 1.0.2: bỏ view (Tampermonkey: window là bản sandbox, PointerEvent báo lỗi) ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (t) { el.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t, o)); }); }
   function tenFeed(e) { var x = [].slice.call(e.querySelectorAll('*')).filter(function (y) { return y.children.length === 0 && y.textContent.trim(); })[0]; return x ? x.textContent.trim() : ''; }
   async function timFeed(ten) { // danh sách nhóm bên trái chỉ vẽ phần đang hiện → cuộn tìm
     function tim() { return [].slice.call(document.querySelectorAll('[data-feed-id]')).filter(function (e) { return tenFeed(e) === ten; })[0]; }
@@ -154,7 +154,7 @@
   // ---------- vòng chạy ----------
   var lanDon = 0, lanTien = 0, dangChay = false, batDau = Date.now();
   async function vong() {
-    if (dangChay || g('dung', false) || !giuKhoa()) { ve(); return; }
+    if (g('dung', false) || !giuKhoa() || dangChay) { ve(); return; } // 1.0.2: giữ khoá cả khi đang đọc lâu
     if (Date.now() - tay < NGHI_TAY) { st.dang = '⏸ đang có người dùng tab – chờ'; ve(); return; }
     dangChay = true;
     try {
