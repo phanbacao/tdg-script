@@ -5,7 +5,8 @@
                             (DHT); xem: link web app + ?xem=bc; gửi thử: chạy thuBaoCaoThang().
                             BẢNG ĐƠN ĐÃ BÁO: trang trạng thái hiện từng đơn hoả tốc hôm nay (máy nào thấy, giờ nào, trạng
                             thái màu), nút Lịch sử = 30 ngày (?xem=don). Đọc Nhanh.vn API 1 phút/lần (trước 3 phút).
-                            Nhận đơn hoả tốc trên Nhanh.vn theo loại dịch vụ (Shopee 5, TikTok 17) – trước đó API không nhận ra.
+                            Nhận đơn hoả tốc trên Nhanh.vn theo loại dịch vụ (Shopee 5, TikTok 17) và shop theo mã shop –
+                            trước đó đường Nhanh.vn API dự phòng không nhận ra đơn hoả tốc nào.
    Bản 1.1.3 (18/12/2026) — BẢNG GỌN, GHI RÕ CHROME + TRANG:
                             - tên máy khác nhau chỉ ở chữ hoa/thường (vd "canh đơn SMH" và "canh đơn smh") gộp 1 dòng,
                               hiện tên báo gần nhất;
@@ -1027,6 +1028,9 @@ const NH_HANG_NHANH = { 18: 'Ahamove', 31: 'Grab' };                       // h�
 // Shopee (kênh 42) loại 5, TikTok (kênh 48) loại 17. Đối chiếu 12–17/12/2026: 36/36 đơn nhóm Lark "Hoả tốc"
 // khớp, thêm 2 đơn huỷ sớm chưa kịp báo. Cách đoán theo chữ cũ giữ lại làm dự phòng (vd Lazada).
 const NH_LOAI_HT = { 42: [5], 48: [17] };
+// 1.1.4: đơn Nhanh.vn chỉ ghi mã shop (channel.shopId), không ghi tên: bảng mã -> shop, đối chiếu đơn nhóm Lark 12–17/12.
+const NH_SHOP = { '887926612': 'SMH', '541091594': 'THHX', '7494975343457503909': 'SMH', '7494653003840916348': 'THHX' };
+function nhShop(ch, txt) { return NH_SHOP[String((ch || {}).shopId || '')] || shopTen((ch || {}).shopName) || shopTen((ch || {}).sellerName) || shopTen(txt); }
 function laHoaToc(o) {
   const ch = o.channel || {}, car = o.carrier || {}, dv = car.service || {}, hangId = Number(car.id || car.carrierId || 0);
   const loai = NH_LOAI_HT[Number(ch.saleChannel)];
@@ -1118,7 +1122,7 @@ function nhanhApi(now) {
     const ma = String(ch.appOrderId || '').trim().toUpperCase() || maKenh(ch) || maKenh(info);
     if (!ma || da[ma]) return;
     const txt = JSON.stringify(ch) + ' ' + JSON.stringify(info);
-    const shop = shopTen(ch.shopName) || shopTen(txt);
+    const shop = nhShop(ch, txt);
     const san = NH_KENH[Number(ch.saleChannel)] || sanTen(txt) || sanTen(JSON.stringify(o));
     if (!shop) { lanMot('NHL|shop|' + (ch.shopId || ch.shopName || '?'), function () { nk('nhanh_api_la', 'nơi tổng', 'shop lạ', sach(String(ch.shopName || ch.shopId || '?'), 60)); }); return; }
     const hang = (Array.isArray(o.products) ? o.products : Object.keys(o.products || {}).map(function (k) { return o.products[k]; }))
@@ -1384,7 +1388,7 @@ function bcDon(o) {
   if (!laHoaToc(o)) return null;
   const ma = String(ch.appOrderId || ch.apiOrderId || '').trim().toUpperCase() || maKenh(ch) || maKenh(info) || ('NH' + (info.id || o.id || ''));
   const txt = JSON.stringify(ch) + ' ' + JSON.stringify(info);
-  const shop = shopTen(ch.shopName) || shopTen(ch.sellerName) || shopTen(txt) || '?';
+  const shop = nhShop(ch, txt) || '?';
   const san = NH_KENH[Number(ch.saleChannel)] || sanTen(txt) || '?';
   return { ma: ma, san: san, shop: shop, tt: Number(info.status) || 0 };
 }
