@@ -1,5 +1,7 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.1.6 (18/12/2026) — TẮT chế độ yên mặc định (Cao cần hệ thống báo liên tục): mất canh báo nhóm
+                            tới 5 lần, máy Cao ngừng canh báo tới 5 lần, Nhanh.vn lỗi 30 phút cũng báo. Bật lại: IM_NHOM = 1.
    Bản 1.1.5 (18/12/2026) — tin báo cáo: dòng sau danh sách shop xuống dòng riêng (trước bị dính trên Lark)
    Bản 1.1.4 (18/12/2026) — BÁO CÁO THÁNG: 8:00 ngày 1 hàng tháng báo vào nhóm Lark riêng (Script Property BC_HOOK) · baoCaoNgay(30): tổng hợp 30 ngày gần nhất
                             số đơn hoả tốc tháng trước, tổng + huỷ, tổng 4 shop và từng shop; lưu đơn hoả tốc 40 ngày
@@ -87,7 +89,7 @@
    - CAO_EMAIL hoặc CAO_OPEN_ID   : tài khoản Lark của Cao (người được gọi)
    - HC_URL (không bắt buộc)      : link Healthchecks riêng của nơi tổng
    - GOI_DIEN (không bắt buộc)    : 1 = gọi đổ chuông Cao khi mất canh; để trống = chỉ nhắn nhóm
-   - IM_NHOM (không bắt buộc)     : 0 = tắt chế độ yên (tin hệ thống lại nhắn nhóm như trước); để trống = yên
+   - IM_NHOM (không bắt buộc)     : 1 = bật chế độ yên (tin hệ thống chỉ ghi nhật ký); để trống hoặc 0 = báo nhóm (từ 1.1.6)
    - NHANH_APP_ID, NHANH_SECRET   : app trên open.nhanh.vn (Redirect URL = link web app này). Dán xong, mở trang
                                     trạng thái, bấm "Cấp quyền Nhanh.vn" rồi bấm Cho phép trên Nhanh.vn.
                                     Nơi tổng tự đổi mã và tự lưu NHANH_TOKEN / NHANH_BID (hạn 1 năm).
@@ -113,7 +115,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.1.5',
+  PHIEN_BAN: '1.1.6',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -1239,7 +1241,8 @@ function htmlNhanhApi(now, tatCa, chiDoc) {
 //   NK|yyyy-MM-dd|n  : các dòng "giờ  loại  máy  nơi  nội dung" (mỗi khúc ≤ 8 KB, tối đa NK_KHUC khúc/ngày)
 //   NKT|yyyy-MM-dd   : đếm theo loại trong ngày (vẫn đếm khi đã hết chỗ ghi dòng)
 // Đếm số lần mỗi máy gọi nơi tổng theo giờ (DEM|giờ trong Cache), đầu giờ sau ghi 1 dòng 'dem'.
-function imNhom() { return String(P().getProperty('IM_NHOM') || '1') !== '0'; }
+// 1.1.6 (18/12, Cao: "tắt cho tôi, tôi cần hệ thống liên tục hoạt động"): mặc định TẮT; chỉ IM_NHOM = 1 mới bật lại.
+function imNhom() { return String(P().getProperty('IM_NHOM') || '0') === '1'; }
 function ngayVN(t) { return Utilities.formatDate(new Date(t || Date.now()), CFG.TZ, 'yyyy-MM-dd'); }
 function gioVN(t) { return Utilities.formatDate(new Date(t || Date.now()), CFG.TZ, 'yyyy-MM-dd HH'); }
 function sach(x, n) { return String(x == null ? '' : x).replace(/https?:\/\/\S+/g, '[link]').replace(/[\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n || 180); }
