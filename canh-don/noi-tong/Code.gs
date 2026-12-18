@@ -1,5 +1,6 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.1.5 (18/12/2026) — tin báo cáo: dòng sau danh sách shop xuống dòng riêng (trước bị dính trên Lark)
    Bản 1.1.4 (18/12/2026) — BÁO CÁO THÁNG: 8:00 ngày 1 hàng tháng báo vào nhóm Lark riêng (Script Property BC_HOOK) · baoCaoNgay(30): tổng hợp 30 ngày gần nhất
                             số đơn hoả tốc tháng trước, tổng + huỷ, tổng 4 shop và từng shop; lưu đơn hoả tốc 40 ngày
                             (DHT); xem: link web app + ?xem=bc; gửi thử: chạy thuBaoCaoThang().
@@ -112,7 +113,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.1.4',
+  PHIEN_BAN: '1.1.5',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -1468,7 +1469,7 @@ function bcNoiDung(kq, thu) {
   shops.forEach(function (s) { tong += kq.shop[s].tong; huy += kq.shop[s].huy; hoan += kq.shop[s].hoan; });
   const pt = function (a, b) { return b ? ' (' + Math.round(a * 100 / b) + '%)' : ''; };
   const dong = ['**Tổng 4 shop: ' + tong + ' đơn · huỷ ' + huy + pt(huy, tong) + '**'];
-  shops.forEach(function (s) { const o = kq.shop[s]; dong.push('- ' + bcTenShop(s) + ': ' + o.tong + ' đơn · huỷ ' + o.huy + pt(o.huy, o.tong)); });
+  shops.forEach(function (s) { const o = kq.shop[s]; dong.push('• ' + bcTenShop(s) + ': ' + o.tong + ' đơn · huỷ ' + o.huy + pt(o.huy, o.tong)); });
   if (hoan) dong.push('Thất bại / hoàn hàng (không tính vào huỷ): ' + hoan + ' đơn');
   if (kq.khac.tong) dong.push('Ngoài 4 shop (Lazada, web, Facebook hoặc chưa rõ shop): ' + kq.khac.tong + ' đơn · huỷ ' + kq.khac.huy);
   if (kq.ngayC.length) dong.push('⚠️ ' + kq.ngayC.length + ' ngày chỉ có số đơn nơi tổng đã báo nhóm, số huỷ những ngày đó không xác định được: ' + kq.ngayC.map(bcDm).join(', '));
@@ -1479,7 +1480,9 @@ function bcNoiDung(kq, thu) {
     : 'Báo cáo đơn hoả tốc tháng ' + m + '/' + y) + ' [Hệ thống]';
   const chan = (kq.khoang ? BC.NGUON.replace('báo cáo tháng', 'báo cáo ' + kq.soNgay + ' ngày') : BC.NGUON) + ' · số liệu Nhanh.vn API ' + kq.ngayA + '/' + kq.soNgay + ' ngày · huỷ = hãng huỷ, khách huỷ, hệ thống huỷ, hết hàng'
     + (thu ? ' · đây là tin thử, chưa phải báo cáo chính thức' : '');
-  return { tieuDe: tieuDe, than: dong.join('\n'), chan: chan, tong: tong, huy: huy };
+  // 1.1.5: dòng sau danh sách tách bằng dòng trống, để Lark không dính vào dòng TikTok THHX.
+  const than = dong.slice(0, shops.length + 1).join('\n') + (dong.length > shops.length + 1 ? '\n\n' + dong.slice(shops.length + 1).join('\n\n') : '');
+  return { tieuDe: tieuDe, than: than, chan: chan, tong: tong, huy: huy };
 }
 // Gửi: nhóm báo cáo (BC_HOOK); lỗi thì trả lỗi để thử lại; duPhong = gửi nhóm Cao hệ thống.
 function bcGui(nd, duPhong) {
