@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.0.4
+// @version      1.0.5
 // @description  Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.4';
+  var VER = '1.0.5';
   var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
   var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
   var KY_TIEN = 60e3;          // đọc nhóm Tiền vào 1 phút/lần (nằm sẵn ở nhóm này)
@@ -79,7 +79,7 @@
     while (k && k !== document.body) { var cs = getComputedStyle(k); if (/(auto|scroll)/.test(cs.overflowY) && k.scrollHeight > k.clientHeight + 20) break; k = k.parentElement; }
     if (!k || k === document.body) return null;
     var dau = k.scrollTop; k.scrollTop = 0; await cho(400);
-    for (var i = 0; i < 25 && !(f = tim()); i++) { if (k.scrollTop + k.clientHeight >= k.scrollHeight - 5) break; k.scrollTop += k.clientHeight * 0.8; await cho(400); }
+    for (var i = 0; i < 60 && !(f = tim()); i++) { if (k.scrollTop + k.clientHeight >= k.scrollHeight - 5) break; k.scrollTop += k.clientHeight * 0.9; await cho(350); } // 1.0.5: danh sách dài, nhóm ít tin nằm rất sâu
     if (!f) k.scrollTop = dau; return f || null;
   }
   async function moNhom(ten) {
@@ -93,16 +93,17 @@
     var o = document.querySelector('.appNavbar-search-input'); if (!o) throw new Error('không thấy ô tìm kiếm Lark');
     nhanChuot(o); await doi(function () { return document.querySelector('.larklet-modal-container'); }, 4000);
     var md = document.querySelector('.larklet-modal-container'); if (!md) throw new Error('không mở được ô tìm kiếm Lark');
-    var dung = function () { return [].slice.call(md.querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); };
-    var hang = null; await doi(function () { return (hang = dung()); }, 2000);
-    if (!hang) {
+    var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
+    var ketQua = function () { return [].slice.call(md.querySelectorAll('.group-chat-card-info, .common-items-wrapper')).filter(function (e) { return rx.test(e.textContent); })[0]; };
+    var chip = [].slice.call(md.querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
+    if (chip) nhanChuot(chip);
+    else {
       var ed = md.querySelector('[contenteditable=true], input');
       if (ed) { ed.focus(); if (ed.tagName === 'INPUT') { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(ed, ten); ed.dispatchEvent(new Event('input', { bubbles: true })); } else { document.execCommand('selectAll', false, null); document.execCommand('insertText', false, ten); } }
-      var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
-      await doi(function () { hang = [].slice.call(md.querySelectorAll('.common-items-wrapper')).filter(function (e) { return rx.test(e.textContent); })[0] || dung(); return hang; }, 6000);
     }
+    var hang = null; await doi(function () { return (hang = ketQua()); }, 6000);
     if (!hang) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); throw new Error('tìm không thấy nhóm "' + ten + '"'); }
-    nhanChuot(hang.firstElementChild || hang);
+    nhanChuot(hang);
     if (!(await doi(function () { return tieuDe() === ten; }, 8000))) throw new Error('không mở được nhóm "' + ten + '"');
     return true;
   }
