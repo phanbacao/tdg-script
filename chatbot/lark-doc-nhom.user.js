@@ -174,18 +174,26 @@
   function baoMay(loi) { var mid = g('may', ''); if (!mid) { mid = 'LARK-' + Date.now().toString(36); s('may', mid); } gui({ action: 'ver', row: [mid, 'TDG Lark doc nhom (Chrome Quatang)' + (loi ? ' ' + loi : ''), VER, 'Tampermonkey', new Date().toISOString(), (navigator.userAgent.match(/Chrome\/[\d.]+/) || [''])[0]] }).catch(function () { }); }
 
   // ---------- 1.0.4: chỉ mở nhóm khi có tin mới; đọc xong trả lại dấu "chưa đọc" ----------
+  var nhip = {};
+  var docLuc = {};
+  function cuoiTrang() { var ms = tinTrang(); return ms.length ? ms[ms.length - 1].getAttribute('data-id') : ''; }
   async function chayNhom(ten, lan, kyToiDa, doc) {
-    var lanDau = !lan, f = await timFeed(ten), co = soChuaDoc(f), dau = kyFeed(f), dangMo = tieuDe() === ten;
-    var moi = !!dau && dau !== g('ky_' + ten, '');
-    if (!lanDau && f && !moi && Date.now() - lan < kyToiDa) return Date.now(); // không có gì mới: không mở nhóm
+    var lanDau = !lan, dangMo = tieuDe() === ten, f = null, co = 0, moi;
+    if (dangMo) { var cuoi = cuoiTrang(); moi = !!cuoi && cuoi !== g('cuoi_' + ten, ''); } // nhóm đang mở: xem tin cuối, khỏi cuộn danh sách
+    else { f = await timFeed(ten); co = soChuaDoc(f); var dau = kyFeed(f); moi = !!dau && dau !== g('ky_' + ten, ''); }
+    if (!lanDau && (f || dangMo) && !moi && Date.now() - (docLuc[ten] || 0) < kyToiDa) { // không có gì mới: không mở nhóm, chỉ báo Apps Script trang còn chạy (4 phút/lần)
+      if (Date.now() - (nhip[ten] || 0) > 4 * 60e3) { nhip[ten] = Date.now(); gui({ action: ten === NHOM_DON ? 'larktinlo' : 'larktv', nhom: ten, items: [] }).catch(function () { }); }
+      return Date.now();
+    }
     var canDanh = co > 0 || (dangMo && moi && !lanDau); // có tin anh Cao chưa đọc (số đỏ), hoặc nhóm đang mở ở tab này nên Lark tự đọc tin mới
     st.dang = 'đọc ' + ten; ve();
-    await doc(lanDau);
+    await doc(lanDau); docLuc[ten] = nhip[ten] = Date.now();
     if (canDanh) {
       try { await danhDauChuaDoc(ten); st.chuaDoc = ten + ' ' + hhmm(Date.now()); }
       catch (e) { var m = e.message; st.loi = m; gui({ action: ten === NHOM_DON ? 'larktinlo' : 'larktv', nhom: ten, items: [], loi: m }).catch(function () { }); baoMay('⚠ ' + m); }
     }
-    s('ky_' + ten, kyFeed(feedNgay(ten)) || dau);
+    var fs = feedNgay(ten); if (fs) s('ky_' + ten, kyFeed(fs));
+    if (tieuDe() === ten) s('cuoi_' + ten, cuoiTrang());
     return Date.now();
   }
 
