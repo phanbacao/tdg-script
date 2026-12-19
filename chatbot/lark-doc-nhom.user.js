@@ -94,7 +94,7 @@
     nhanChuot(o); await doi(function () { return document.querySelector('.larklet-modal-container'); }, 4000);
     var md = document.querySelector('.larklet-modal-container'); if (!md) throw new Error('không mở được ô tìm kiếm Lark');
     var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
-    var ketQua = function () { return [].slice.call(md.querySelectorAll('.group-chat-card-info, .common-items-wrapper')).filter(function (e) { return rx.test(e.textContent); })[0]; };
+    var ketQua = function () { var t = function (q) { return [].slice.call(md.querySelectorAll(q)).filter(function (e) { return rx.test(e.textContent); })[0]; }; return t('.group-chat-card-info') || t('.common-items-wrapper'); };
     var chip = [].slice.call(md.querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
     if (chip) nhanChuot(chip);
     else {
