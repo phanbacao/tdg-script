@@ -184,11 +184,14 @@
   const cacLanThu = () => get('smh_thu', []).filter((t) => now() - t < CUA_SO_THU * PHUT);
 
   async function trangDangNhap() {
-    const f = document.forms.frmLogin || [...document.forms].find((x) => x.querySelector('input[type=password]'));
+    // Trang này viết HTML lệch: các ô nằm ngoài thẻ form trong cây trang, nên phải lấy qua form.elements (querySelector không thấy)
+    const oCua = (x) => [...(x.elements || [])];
+    const f = document.forms.frmLogin || [...document.forms].find((x) => oCua(x).some((e) => e.type === 'password'));
     if (!f) { log('trang đăng nhập không thấy ô nhập (web đổi giao diện?)'); return; }
-    const oTk = f.querySelector('input[name=txtUser]') || f.querySelector('input[type=text],input[type=email]');
-    const oMk = f.querySelector('input[type=password]');
-    const nut = f.querySelector('input[type=image],input[type=submit],button[type=submit],button');
+    const oTk = f.elements.txtUser || oCua(f).find((e) => e.type === 'text' || e.type === 'email');
+    const oMk = oCua(f).find((e) => e.type === 'password');
+    const nut = f.elements.Signin || oCua(f).find((e) => e.type === 'image' || e.type === 'submit');
+    if (!oTk || !oMk) { log('trang đăng nhập thiếu ô tài khoản / mật khẩu (web đổi giao diện?)'); return; }
     set('smh_trang', 'vang');
 
     // Tab đăng nhập riêng (mở từ nút trên trang đang soạn): vào xong thì tự đóng, không quay về
