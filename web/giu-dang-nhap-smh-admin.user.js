@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Giu dang nhap sonmochuong.com admin
 // @namespace    tdg-script
-// @version      1.0.2
-// @description  Giữ trang quản trị sonmochuong.com/admin luôn đăng nhập: cứ 8–11 phút gõ cửa để phiên không hết hạn; bị văng ra trang đăng nhập thì dùng tài khoản Chrome đã lưu sẵn để vào lại, rồi quay về đúng trang đang làm. Script không gõ, không đọc ra, không lưu mật khẩu.
+// @version      1.0.3
+// @description  Giữ trang quản trị sonmochuong.com/admin luôn đăng nhập: cứ 2,5–3,5 phút gõ cửa để phiên không hết hạn; bị văng ra trang đăng nhập thì xin Chrome tài khoản đã lưu, tự điền và đăng nhập (không cần bấm), rồi quay về đúng trang đang làm. Mật khẩu chỉ dùng lúc điền, không lưu, không ghi nhật ký, không gửi đi đâu.
 // @match        https://sonmochuong.com/admin/*
 // @match        https://www.sonmochuong.com/admin/*
 // @match        https://*/*
@@ -12,6 +12,7 @@
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
 // @connect      sonmochuong.com
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/web/giu-dang-nhap-smh-admin.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/web/giu-dang-nhap-smh-admin.user.js
@@ -19,6 +20,12 @@
 
 /* ============================================================================
    GIỮ ĐĂNG NHẬP sonmochuong.com/admin — chỉ cài trên Chrome Quatang (máy CAO PC)
+   Bản 1.0.3 (19/12/2026): Cao chọn "B. Tự vào hẳn: script xin Chrome tài khoản đã lưu rồi tự điền".
+   - Bị văng: script xin trình quản lý mật khẩu của Chrome (navigator.credentials, kiểu không hỏi) tài khoản đã lưu
+     cho sonmochuong.com, điền vào 2 ô rồi tự bấm Đăng nhập. Mật khẩu chỉ nằm trong bộ nhớ lúc điền: không lưu
+     (Tampermonkey/localStorage), không ghi nhật ký, không gửi đi đâu ngoài form đăng nhập của chính trang.
+   - Chrome không đưa (tắt "Tự động đăng nhập", nhiều tài khoản đã lưu, trình duyệt khác…) → giữ cách cũ: thanh xanh,
+     anh bấm 1 lần là vào.
    Bản 1.0.2 (19/12/2026): đo thật trên Chrome Quatang thấy phiên chết ngay sau khi vào lại (11:44 vào xong lại văng
      trong cùng phút; 11:46 hai tab cùng tự đăng nhập). Nguyên nhân khả dĩ: nhiều tab admin cùng bị văng, Chrome nhả chữ
      cho các tab → mấy tab cùng gửi đăng nhập một lúc, lần sau đè lần trước, cookie giữ lại phiên đã bị huỷ → văng tiếp.
@@ -57,7 +64,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.2';
+  const PHIEN_BAN = '1.0.3';
   const PHUT = 60000;
   const GIU_MIN = 2.5, GIU_MAX = 3.5;        // 1.0.1: phút giữa 2 lần gõ cửa (1.0 là 8–11 phút: phiên vẫn hết sau ~12 phút)
   const THU_TOI_DA = 3, CUA_SO_THU = 15;     // tối đa 3 lần tự đăng nhập / 15 phút
@@ -275,6 +282,43 @@
 
     // Người tự bấm Đăng nhập: vẫn ghi để quay về trang cũ
     f.addEventListener('submit', () => { if (!daGui) { daGui = true; set('smh_vua_bam', now()); log('người tự bấm Đăng nhập'); } }, true);
+
+    // 1.0.3: xin Chrome tài khoản đã lưu (không hỏi) → tự điền → tự đăng nhập. Không lưu, không ghi mật khẩu.
+    async function xinChrome(kieu, han) {
+      const cacNav = [];
+      try { if (typeof unsafeWindow !== 'undefined' && unsafeWindow.navigator) cacNav.push(unsafeWindow.navigator); } catch (e) {}
+      cacNav.push(navigator);
+      for (const nav of cacNav) {
+        try {
+          if (!nav.credentials || !nav.credentials.get) continue;
+          const c = await Promise.race([nav.credentials.get({ password: true, mediation: kieu }), cho(han).then(() => 'het_gio')]);
+          if (c === 'het_gio') return { loi: 'Chrome chưa trả lời sau ' + Math.round(han / 1000) + ' giây' };
+          if (c && c.type === 'password' && c.id && c.password) return { c };
+          return { loi: 'Chrome không đưa tài khoản (' + kieu + ')' };
+        } catch (e) { var loiCuoi = e && e.name ? e.name : 'lỗi'; }
+      }
+      return { loi: 'trình duyệt không cho xin tài khoản' + (typeof loiCuoi !== 'undefined' ? ' (' + loiCuoi + ')' : '') };
+    }
+    function dienVao(o, v) {
+      try {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(o, v);
+      } catch (e) { o.value = v; }
+      o.dispatchEvent(new Event('input', { bubbles: true }));
+      o.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (!(now() - get('smh_dn_khoa', 0) < 25000)) {
+      let kq = await xinChrome('silent', 8000);
+      if (!kq.c) { log(kq.loi + ' → thử lại kiểu "có thể hỏi"'); kq = await xinChrome('optional', 15000); }
+      if (kq.c) {
+        let c = kq.c; kq = null;
+        dienVao(oTk, c.id); dienVao(oMk, c.password);
+        c = null;                                       // không giữ mật khẩu lại
+        await cho(300);
+        if (await gui('Chrome đưa tài khoản đã lưu')) return;
+        log('đã điền nhưng chưa gửi được → chuyển sang cách 1 cú bấm');
+      } else log(kq.loi + ' → chuyển sang cách 1 cú bấm');
+    } else if (await choTabKhac()) return;          // tab khác đang đăng nhập: chờ xong rồi tải lại
 
     // Chờ Chrome điền
     const t0 = now();
