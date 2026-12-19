@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.0.5
+// @version      1.0.6
 // @description  Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
 // @run-at       document-idle
@@ -16,9 +16,10 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.5';
+  var VER = '1.0.6';
   var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
   var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
+  var DOC_TIEN = false;        // 1.0.6: tạm bỏ đọc nhóm Tiền vào (anh Cao 19/12: nhân viên tự kiểm tiền) – bật lại = true
   var KY_TIEN = 60e3;          // đọc nhóm Tiền vào 1 phút/lần (nằm sẵn ở nhóm này)
   var NGAY_DON = 3;            // đọc lại chuỗi của tin trong 3 ngày (giống bot quét)
   var NGHI_TAY = 3 * 60e3;     // người đang dùng tab → chờ 3 phút không động tay mới đổi nhóm
@@ -205,7 +206,7 @@
     dangChay = true;
     try {
       if (Date.now() - lanDon >= KY_DON) { try { lanDon = await chayNhom(NHOM_DON, lanDon, 60 * 60e3, docDon); if (/^Tạo đơn/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tạo đơn: ' + e.message; lanDon = Date.now() - KY_DON + 2 * 60e3; gui({ action: 'larktinlo', nhom: NHOM_DON, items: [], loi: e.message }).catch(function () { }); } }
-      if (Date.now() - lanTien >= KY_TIEN) { try { lanTien = await chayNhom(NHOM_TIEN, lanTien, 10 * 60e3, docTien); if (/^Tiền/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tiền vào: ' + e.message; lanTien = Date.now(); gui({ action: 'larktv', nhom: NHOM_TIEN, items: [], loi: e.message }).catch(function () { }); } }
+      if (DOC_TIEN && Date.now() - lanTien >= KY_TIEN) { try { lanTien = await chayNhom(NHOM_TIEN, lanTien, 10 * 60e3, docTien); if (/^Tiền/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tiền vào: ' + e.message; lanTien = Date.now(); gui({ action: 'larktv', nhom: NHOM_TIEN, items: [], loi: e.message }).catch(function () { }); } }
     } finally { dangChay = false; st.dang = ''; ve(); }
     if (Date.now() - batDau > 6 * 3600e3 && Date.now() - tay > NGHI_TAY) location.reload(); // 6 tiếng tải lại trang cho nhẹ
   }
@@ -221,7 +222,7 @@
   });
   function ve() {
     o.innerHTML = '<b>TDG Lark doc nhom ' + VER + '</b>' + (g('dung', false) ? ' · <b style="color:#c62828">tạm dừng</b>' : '') + (!hook() ? ' · <b style="color:#c62828">chưa có link Apps Script</b>' : '')
-      + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + '<br>Tiền vào: ' + (st.guiTien || '–') + (st.chuaDoc ? '<br>Trả dấu chưa đọc: ' + st.chuaDoc : '') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
+      + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + (DOC_TIEN ? '<br>Tiền vào: ' + (st.guiTien || '–') : '<br>Tiền vào: tạm tắt') + (st.chuaDoc ? '<br>Trả dấu chưa đọc: ' + st.chuaDoc : '') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
   }
   document.body.appendChild(o); ve();
   if (hook()) baoMay();

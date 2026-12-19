@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.4.2
-// @whatsnew    Chống ghi ô Thông tin 2 lần và gửi tin 2 lần khi Pancake chậm
+// @version      1.4.3
+// @whatsnew    Tạm tắt tự kiểm tiền vào: khách báo đã chuyển khoản thì nhân viên tự kiểm trong nhóm Lark Tiền vào
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -18,7 +18,8 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.4.2';
+  const VERSION = '1.4.3';
+  const KIEM_TIEN = false; // 1.4.3: tạm tắt tự kiểm nhóm Lark "Tiền vào" (anh Cao 19/12) – nhân viên tự kiểm; bật lại = true
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
@@ -965,11 +966,12 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const c = sg.ck; if (!c) return;
     if (!c.amt) { const A0 = S.active && S.active.convId === convId ? S.active : null; c.amt = moneyOf((sg.don || {}).thu) || 0; if (!c.amt && A0) { const sh = (A0.msgs || []).filter((m) => !m.k && /đơn của (bạn|anh|chị|mình)|tổng|chuyển khoản/i.test(m.text || '')).pop(); c.amt = sh ? moneyOf((sh.text.match(/(\d+(?:[.,]\d{3})*\s*(?:k|tr\d*|đ|vnđ))/i) || [])[1]) : 0; } }
     const old = CK[convId]; if (old && old.status === 'ok' && old.amt === c.amt && Math.abs(old.claim - c.claim) < 30 * 60e3) { c.status = 'ok'; c.found = old.found; ckApply(convId, true); return; }
-    Object.assign(c, { status: c.amt ? 'cho' : 'thieu', tries: 0, deadline: c.claim + 12 * 60e3 }); CK[convId] = c;
+    Object.assign(c, { status: !KIEM_TIEN ? 'tay' : c.amt ? 'cho' : 'thieu', tries: 0, deadline: c.claim + 12 * 60e3 }); CK[convId] = c;
     sg.ckOpts = sg.opts.map((o) => o.text); const x = norm(sg.pron || 'bạn') || 'bạn'; sg.opts = ckWait(x).map((t, i) => ({ text: t, kieu: i ? 'Chờ kiểm tra' : 'Kiểm tra tiền', sent: false })); sg.orig = sg.opts.map((o) => o.text);
     if (S.active && S.active.convId === convId && cfg.autoFill) { const ta = chatBox(); if (ta && (!(ta.value || '').trim() || isBotText(ta.value))) { setChat(ta, sg.opts[0].text); sg.cur = 0; } }
-    log(c.amt ? `Khách báo đã chuyển khoản ${fmtVnd(c.amt)} → kiểm tra nhóm Lark "Tiền vào"` : 'Khách báo đã chuyển khoản nhưng chưa rõ số tiền → nhân viên tự kiểm tra', c.amt ? '' : 'warn', { conv: convId });
-    render(); if (c.amt) ckCheck(convId);
+    if (!KIEM_TIEN) log(`Khách báo đã chuyển khoản${c.amt ? ' ' + fmtVnd(c.amt) : ''} → nhân viên tự kiểm trong nhóm Lark "Tiền vào"`, 'warn', { conv: convId });
+    else log(c.amt ? `Khách báo đã chuyển khoản ${fmtVnd(c.amt)} → kiểm tra nhóm Lark "Tiền vào"` : 'Khách báo đã chuyển khoản nhưng chưa rõ số tiền → nhân viên tự kiểm tra', c.amt ? '' : 'warn', { conv: convId });
+    render(); if (c.amt && KIEM_TIEN) ckCheck(convId);
   }
   async function ckCheck(convId) {
     const c = CK[convId]; if (!c || c.status !== 'cho' || c.busy) return;
@@ -999,6 +1001,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (c.status === 'ok') return `<div class="ckline ok">✓ Đã nhận ${amt} lúc ${fmtT(c.found.at)} (nhóm ${esc(c.chat || 'Tiền vào')})${c.found.n > 1 ? ` · có ${c.found.n} khoản cùng số tiền – kiểm tra tay` : ''}</div>`;
     if (c.status === 'cho') return `<div class="ckline cho">⏳ Khách báo đã CK ${amt} – chưa thấy tiền vào${c.checkedAt ? ' (kiểm tra lúc ' + fmtT(c.checkedAt) + ')' : ''} · tự kiểm tra lại tới ${fmtT(c.deadline)}</div>`;
     if (c.status === 'het') return `<div class="ckline err">⚠ Quá 10 phút chưa thấy ${amt} trong nhóm Tiền vào – nhân viên kiểm tra tay trước khi xác nhận</div>`;
+    if (c.status === 'tay') return `<div class="ckline cho">Khách báo đã CK ${amt} – nhân viên kiểm tra nhóm Lark "Tiền vào" trước khi xác nhận</div>`;
     if (c.status === 'thieu') return `<div class="ckline err">⚠ Khách báo đã CK nhưng bot chưa rõ số tiền – nhân viên kiểm tra nhóm Tiền vào</div>`;
     return `<div class="ckline err">⚠ Chưa đọc được nhóm Tiền vào (${esc(String(c.err || '').slice(0, 80))}) – nhân viên kiểm tra tay</div>`;
   }
