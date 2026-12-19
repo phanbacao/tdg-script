@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap sonmochuong.com admin
 // @namespace    tdg-script
-// @version      1.0.1
+// @version      1.0.2
 // @description  Giữ trang quản trị sonmochuong.com/admin luôn đăng nhập: cứ 8–11 phút gõ cửa để phiên không hết hạn; bị văng ra trang đăng nhập thì dùng tài khoản Chrome đã lưu sẵn để vào lại, rồi quay về đúng trang đang làm. Script không gõ, không đọc ra, không lưu mật khẩu.
 // @match        https://sonmochuong.com/admin/*
 // @match        https://www.sonmochuong.com/admin/*
@@ -19,6 +19,13 @@
 
 /* ============================================================================
    GIỮ ĐĂNG NHẬP sonmochuong.com/admin — chỉ cài trên Chrome Quatang (máy CAO PC)
+   Bản 1.0.2 (19/12/2026): đo thật trên Chrome Quatang thấy phiên chết ngay sau khi vào lại (11:44 vào xong lại văng
+     trong cùng phút; 11:46 hai tab cùng tự đăng nhập). Nguyên nhân khả dĩ: nhiều tab admin cùng bị văng, Chrome nhả chữ
+     cho các tab → mấy tab cùng gửi đăng nhập một lúc, lần sau đè lần trước, cookie giữ lại phiên đã bị huỷ → văng tiếp.
+   - Khoá chung: chỉ 1 tab được tự đăng nhập; tab khác chờ tab đó xong rồi tự tải lại (không đăng nhập lần 2).
+   - Tab ở trang đăng nhập mà tab khác vừa vào xong (< 1 phút) → tải lại trang admin, không đăng nhập lại.
+   - Ghi "dấu" mã phiên (6 ký tự băm, không phải mã thật) lúc còn phiên và lúc văng, để biết văng do cookie bị đổi
+     hay do web tự huỷ phiên.
    Bản 1.0.1 (19/12/2026): Cao báo "phải bấm mới vào" + "đảm bảo duy trì đăng nhập":
    - Nguyên nhân phải bấm (đã kiểm trên Chrome Quatang): Chrome điền sẵn admin + mật khẩu nhưng GIẤU chữ với mọi
      script (đọc ra rỗng) tới khi có 1 cú bấm/phím thật của người — chính sách bảo mật của Chrome, script không vượt được
@@ -50,7 +57,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.1';
+  const PHIEN_BAN = '1.0.2';
   const PHUT = 60000;
   const GIU_MIN = 2.5, GIU_MAX = 3.5;        // 1.0.1: phút giữa 2 lần gõ cửa (1.0 là 8–11 phút: phiên vẫn hết sau ~12 phút)
   const THU_TOI_DA = 3, CUA_SO_THU = 15;     // tối đa 3 lần tự đăng nhập / 15 phút
@@ -72,6 +79,8 @@
     try { console.log('[Giữ đăng nhập SMH admin ' + PHIEN_BAN + '] ' + m); } catch (e) {}
   }
 
+  // Dấu mã phiên: băm ngắn của cookie PHPSESSID (chỉ để so sánh, không lưu mã thật)
+  const dauPhien = () => { const v = (document.cookie.match(/(?:^|;\s*)PHPSESSID=([^;]+)/) || [])[1] || ''; if (!v) return 'không có'; let h = 5381; for (let i = 0; i < v.length; i++) h = ((h << 5) + h + v.charCodeAt(i)) >>> 0; return h.toString(16).slice(-6); };
   const phutTruoc = (t) => t ? Math.round((now() - t) / PHUT) + ' phút trước' : 'chưa có';
   const laSmh = /(^|\.)sonmochuong\.com$/.test(location.host);
   const laAdmin = laSmh && ADMIN.test(location.pathname);
@@ -199,7 +208,15 @@
     const oMk = oCua(f).find((e) => e.type === 'password');
     const nut = f.elements.Signin || oCua(f).find((e) => e.type === 'image' || e.type === 'submit');
     if (!oTk || !oMk) { log('trang đăng nhập thiếu ô tài khoản / mật khẩu (web đổi giao diện?)'); return; }
-    if (get('smh_trang', '') !== 'vang') log('bị văng ra trang đăng nhập (lần gõ cửa OK cuối ' + phutTruoc(get('smh_ok', 0)) + ')');
+    // 1.0.2: tab khác vừa đăng nhập xong (< 1 phút) → tải lại trang admin, không đăng nhập lần nữa (1 lần/tab/phút)
+    let lanTai = 0; try { lanTai = +sessionStorage.getItem('gdn_smh_tai') || 0; } catch (e) {}
+    if (now() - get('smh_dn_xong', 0) < 60000 && now() - lanTai > 60000) {
+      try { sessionStorage.setItem('gdn_smh_tai', String(now())); } catch (e) {}
+      log('tab khác vừa đăng nhập xong → tải lại trang admin, không đăng nhập lần nữa');
+      location.replace(goc + '/admin/');
+      return;
+    }
+    if (get('smh_trang', '') !== 'vang') log('bị văng ra trang đăng nhập (lần gõ cửa OK cuối ' + phutTruoc(get('smh_ok', 0)) + '; dấu phiên lúc OK ' + get('smh_fp', '?') + ', bây giờ ' + dauPhien() + ')');
     set('smh_trang', 'vang');
 
     // Tab đăng nhập riêng (mở từ nút trên trang đang soạn): vào xong thì tự đóng, không quay về
@@ -228,9 +245,23 @@
     let daGui = false;
     const coChu = () => oTk && oMk && oTk.value.trim() && oMk.value;
     const dienSan = () => { try { return oMk.matches(':-webkit-autofill') || oMk.matches(':autofill'); } catch (e) { return false; } };
+    // 1.0.2: chờ tab khác đang đăng nhập (khoá 25 giây); xong thì tải lại trang admin
+    async function choTabKhac() {
+      hienThanh('#1565c0', 'Tab khác đang đăng nhập lại, tab này chờ rồi tự tải lại…');
+      const t = now();
+      while (now() - t < 30000) {
+        await cho(1000);
+        if (now() - get('smh_dn_xong', 0) < 60000) { log('tab khác đã đăng nhập xong → tab này tải lại'); location.replace(goc + '/admin/'); return true; }
+        if (now() - get('smh_dn_khoa', 0) >= 25000) break;
+      }
+      anThanh();
+      return false;
+    }
     async function gui(lyDo) {
       if (daGui || !coChu()) return false;
+      if (now() - get('smh_dn_khoa', 0) < 25000) { daGui = true; if (await choTabKhac()) return true; daGui = false; if (!coChu()) return false; }
       daGui = true;
+      set('smh_dn_khoa', now());
       set('smh_thu', cacLanThu().concat(now()));
       set('smh_vua_bam', now());
       log('tự bấm Đăng nhập (' + lyDo + ')');
@@ -278,8 +309,11 @@
       const cu = get('smh_trang', '');
       set('smh_trang', 'ok'); set('smh_ok', now()); set('smh_thu', []);
       const vua = get('smh_vua_bam', 0);
-      if (vua && now() - vua < 2 * PHUT) { log('ĐÃ ĐĂNG NHẬP LẠI THÀNH CÔNG'); set('smh_vua_bam', 0); }
+      const fp = dauPhien();
+      if (vua && now() - vua < 2 * PHUT) { log('ĐÃ ĐĂNG NHẬP LẠI THÀNH CÔNG (dấu phiên mới ' + fp + ')'); set('smh_vua_bam', 0); set('smh_dn_xong', now()); set('smh_dn_khoa', 0); }
+      else if (get('smh_fp', '') && get('smh_fp', '') !== fp) log('mã phiên trong cookie đổi mà không do script đăng nhập: ' + get('smh_fp', '') + ' → ' + fp);
       else if (cu === 'vang') log('phiên đã có lại');
+      set('smh_fp', fp);
       let rieng = false; try { rieng = sessionStorage.getItem('gdn_smh_rieng') === '1'; sessionStorage.removeItem('gdn_smh_rieng'); } catch (e) {}
       if (rieng) {                                  // tab đăng nhập riêng: xong việc thì đóng, tab đang soạn tự tắt thanh đỏ
         log('tab đăng nhập riêng: đã vào lại → đóng tab');
