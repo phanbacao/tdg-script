@@ -1,13 +1,11 @@
 // ==UserScript==
 // @name         Giu dang nhap sonmochuong.com admin
 // @namespace    tdg-script
-// @version      1.0
+// @version      1.0.1
 // @description  Giữ trang quản trị sonmochuong.com/admin luôn đăng nhập: cứ 8–11 phút gõ cửa để phiên không hết hạn; bị văng ra trang đăng nhập thì dùng tài khoản Chrome đã lưu sẵn để vào lại, rồi quay về đúng trang đang làm. Script không gõ, không đọc ra, không lưu mật khẩu.
 // @match        https://sonmochuong.com/admin/*
 // @match        https://www.sonmochuong.com/admin/*
-// @match        https://www.facebook.com/*
-// @match        https://*.larksuite.com/*
-// @match        https://docs.google.com/*
+// @match        https://*/*
 // @noframes
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -21,6 +19,13 @@
 
 /* ============================================================================
    GIỮ ĐĂNG NHẬP sonmochuong.com/admin — chỉ cài trên Chrome Quatang (máy CAO PC)
+   Bản 1.0.1 (19/12/2026): Cao báo "phải bấm mới vào" + "đảm bảo duy trì đăng nhập":
+   - Nguyên nhân phải bấm (đã kiểm trên Chrome Quatang): Chrome điền sẵn admin + mật khẩu nhưng GIẤU chữ với mọi
+     script (đọc ra rỗng) tới khi có 1 cú bấm/phím thật của người — chính sách bảo mật của Chrome, script không vượt được
+     nếu không tự cầm mật khẩu.
+   - Phiên 1.0 vẫn hết sau ~12 phút (đăng nhập 11:33, văng trước 11:45) → gõ cửa dày hơn: 2,5–3,5 phút/lần, và gõ từ
+     MỌI tab đang mở trên Chrome Quatang (không chỉ Facebook/Lark/Sheet), để chỉ cần Chrome mở là phiên còn sống.
+   - Ghi nhật ký "gõ cửa OK từ trang nào" và "mất phiên sau bao lâu" để đo thời gian sống thật của phiên.
    Bản 1.0 (19/12/2026)
 
    1. Giữ phiên: cứ 8–11 phút, MỘT tab (trang admin, Facebook, Lark hoặc Google Sheet đang mở)
@@ -45,9 +50,9 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0';
+  const PHIEN_BAN = '1.0.1';
   const PHUT = 60000;
-  const GIU_MIN = 8, GIU_MAX = 11;           // phút giữa 2 lần gõ cửa
+  const GIU_MIN = 2.5, GIU_MAX = 3.5;        // 1.0.1: phút giữa 2 lần gõ cửa (1.0 là 8–11 phút: phiên vẫn hết sau ~12 phút)
   const THU_TOI_DA = 3, CUA_SO_THU = 15;     // tối đa 3 lần tự đăng nhập / 15 phút
   const CHO_DIEN = 20000;                    // chờ Chrome điền tối đa 20 giây
   const VE_HAN = 5 * PHUT;                   // sau khi đăng nhập, 5 phút còn quay về trang cũ
@@ -67,6 +72,7 @@
     try { console.log('[Giữ đăng nhập SMH admin ' + PHIEN_BAN + '] ' + m); } catch (e) {}
   }
 
+  const phutTruoc = (t) => t ? Math.round((now() - t) / PHUT) + ' phút trước' : 'chưa có';
   const laSmh = /(^|\.)sonmochuong\.com$/.test(location.host);
   const laAdmin = laSmh && ADMIN.test(location.pathname);
   const goc = laSmh ? location.origin : 'https://sonmochuong.com';
@@ -111,10 +117,11 @@
     if (kq === true) {
       const cu = get('smh_trang', '');
       set('smh_trang', 'ok'); set('smh_ok', now());
-      if (cu !== 'ok' || bamTay || now() - get('smh_log_ok', 0) > 60 * PHUT) { set('smh_log_ok', now()); log('giữ phiên OK (từ ' + location.host + ')'); }
+      const daGhi = get('smh_ok_host', {});
+      if (cu !== 'ok' || bamTay || now() - (daGhi[location.host] || 0) > 60 * PHUT) { daGhi[location.host] = now(); set('smh_ok_host', daGhi); log('giữ phiên OK (từ ' + location.host + ')'); }
     } else if (kq === false) {
       // Trang khác (Facebook/Lark) có thể không mang theo phiên: chỉ tin kết quả "văng" khi gõ từ chính trang admin
-      if (laAdmin) { if (get('smh_trang', '') !== 'vang') log('PHÁT HIỆN MẤT PHIÊN khi gõ cửa'); set('smh_trang', 'vang'); }
+      if (laAdmin) { if (get('smh_trang', '') !== 'vang') log('PHÁT HIỆN MẤT PHIÊN khi gõ cửa (lần OK cuối ' + phutTruoc(get('smh_ok', 0)) + ')'); set('smh_trang', 'vang'); }
       else if (now() - get('smh_log_ngoai', 0) > 60 * PHUT) { set('smh_log_ngoai', now()); log('gõ cửa từ ' + location.host + ': web trả trang đăng nhập (có thể tab này không mang phiên) → để trang admin tự kiểm'); }
     } else {
       set('smh_next', now() + 2 * PHUT);
@@ -192,6 +199,7 @@
     const oMk = oCua(f).find((e) => e.type === 'password');
     const nut = f.elements.Signin || oCua(f).find((e) => e.type === 'image' || e.type === 'submit');
     if (!oTk || !oMk) { log('trang đăng nhập thiếu ô tài khoản / mật khẩu (web đổi giao diện?)'); return; }
+    if (get('smh_trang', '') !== 'vang') log('bị văng ra trang đăng nhập (lần gõ cửa OK cuối ' + phutTruoc(get('smh_ok', 0)) + ')');
     set('smh_trang', 'vang');
 
     // Tab đăng nhập riêng (mở từ nút trên trang đang soạn): vào xong thì tự đóng, không quay về
@@ -310,6 +318,9 @@
   }
 
   veCham();
+  // Để kiểm từ xa: bản đang chạy + 20 dòng nhật ký cuối gắn vào thẻ html của trang admin (không có mật khẩu trong nhật ký)
+  const ganNhatKy = () => { try { document.documentElement.setAttribute('data-gdn-smh', PHIEN_BAN); document.documentElement.setAttribute('data-gdn-smh-log', JSON.stringify(get('smh_log', []).slice(-20).map((x) => gio(x.t) + ' ' + x.m))); } catch (e) {} };
+  ganNhatKy(); setInterval(ganNhatKy, 30000);
   if (laTrangLogin()) {
     trangDangNhap();
   } else {
