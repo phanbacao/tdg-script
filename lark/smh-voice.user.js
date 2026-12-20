@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMH Voice (Lark MKT 10)
 // @namespace    tdg-script
-// @version      1.0
+// @version      1.0.1
 // @description  Tạo MP3/WAV giọng Vbee ngay trên Lark Sheet MKT 10: chọn ô hoặc tự nhập chữ, chọn giọng, tốc độ 0,75–1,5×, nghe và tải ngay. Tự chuyển phương án: máy xử lý (máy ADMIN) → API Vbee → trang Vbee (chỉ máy Cao). Tự cập nhật qua GitHub.
 // @match        https://zgml41unmm8.sg.larksuite.com/wiki/G9gOwWa7OiQxuCkYWKJlkHt4g2f*
 // @match        https://studio.vbee.vn/*
@@ -29,7 +29,7 @@
 
 /* ============================================================================
    SMH VOICE — bản Tampermonkey (thay extension SMH Voice 3.2.3)
-   Bản 1.0 (20/12/2026). Máy dùng: máy Cao + máy Giao.
+   Bản 1.0.1 (20/12/2026): sửa đọc chữ ô trên trang Lark (ô công thức mới). Bản 1.0: bản đầu. Máy dùng: máy Cao + máy Giao.
    3 phương án, tự chuyển khi phương án trước lỗi / quá giờ / kết quả không đạt:
      A. Máy xử lý trên máy ADMIN (127.0.0.1 nếu đang ở máy đó, rồi 2 đường Cloudflare chính + dự phòng).
         Máy xử lý tự đọc ô Lark bằng API và gọi Vbee. Giống hệt extension cũ.
@@ -280,8 +280,10 @@
     function address() { const el = document.querySelector('.formulabar__map input'); const raw = el && el.value ? el.value.trim().toUpperCase().replace(/\$/g, '') : ''; return /^[A-Z]{1,3}[1-9]\d{0,5}$/.test(raw) ? raw : ''; }
     // Đọc chữ của ô đang chọn trên trang (cho phương án B, C). Ưu tiên ô công thức.
     function cellTextOnPage() {
-      const sels = ['.formulabar__editor', '.formulabar .formula-editor', '.formulabar [contenteditable]', '.formulabar__content', '.formulabar textarea'];
-      for (const s of sels) { const e = document.querySelector(s); const t = e && (e.value !== undefined && e.tagName === 'TEXTAREA' ? e.value : e.innerText); if (t && t.trim()) return t.replace(/\u200b/g, '').trim(); }
+      // Lark có 2 ô: simple-text-editor (chữ thường) và rich-text-editor (chữ định dạng); lấy ô đang hiện có chữ.
+      const areas = [...document.querySelectorAll('.formulabar__inputarea, .formulabar [contenteditable], .formulabar textarea')];
+      const pick = areas.filter((e) => e.offsetParent !== null).concat(areas);
+      for (const e of pick) { const t = e.tagName === 'TEXTAREA' ? e.value : e.innerText; if (t && t.trim()) return t.replace(/\u200b/g, '').trim(); }
       return '';
     }
     const manualText = () => (($('smhv-manual-text') || {}).value || '').trim();
