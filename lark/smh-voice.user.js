@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SMH Voice (Lark MKT 10)
 // @namespace    tdg-script
-// @version      1.0.2
+// @version      1.0.3
 // @description  Tạo MP3/WAV giọng Vbee ngay trên Lark Sheet MKT 10: chọn ô hoặc tự nhập chữ, chọn giọng, tốc độ 0,75–1,5×, nghe và tải ngay. Tự chuyển phương án: máy xử lý (máy ADMIN) → API Vbee → trang Vbee (chỉ máy Cao). Tự cập nhật qua GitHub.
 // @match        https://zgml41unmm8.sg.larksuite.com/wiki/G9gOwWa7OiQxuCkYWKJlkHt4g2f*
 // @match        https://studio.vbee.vn/*
@@ -29,7 +29,7 @@
 
 /* ============================================================================
    SMH VOICE — bản Tampermonkey (thay extension SMH Voice 3.2.3)
-   Bản 1.0.2 (20/12/2026): phương án C mở trang Vbee ở thẻ đang xem (thẻ nền Vbee không nạp file nên không lấy được), xong tự đóng và quay về Lark. Bản 1.0.1: sửa đọc chữ ô trên trang Lark (ô công thức mới). Bản 1.0: bản đầu. Máy dùng: máy Cao + máy Giao.
+   Bản 1.0.3 (20/12/2026): máy Giao bỏ qua đường 127.0.0.1, đi thẳng Cloudflare (nhanh hơn 1,5 giây). Bản 1.0.2: phương án C mở trang Vbee ở thẻ đang xem (thẻ nền Vbee không nạp file nên không lấy được), xong tự đóng và quay về Lark. Bản 1.0.1: sửa đọc chữ ô trên trang Lark (ô công thức mới). Bản 1.0: bản đầu. Máy dùng: máy Cao + máy Giao.
    3 phương án, tự chuyển khi phương án trước lỗi / quá giờ / kết quả không đạt:
      A. Máy xử lý trên máy ADMIN (127.0.0.1 nếu đang ở máy đó, rồi 2 đường Cloudflare chính + dự phòng).
         Máy xử lý tự đọc ô Lark bằng API và gọi Vbee. Giống hệt extension cũ.
@@ -93,7 +93,8 @@
     if (!c.serverToken) throw Error('Chưa nhập mã cài đặt (mã máy xử lý).');
     const learned = (get('smhv_servers', []) || []).filter(validServer).map((s) => s.replace(/\/$/, ''));
     const servers = [...new Set([...learned, ...DEFAULT_SERVERS])];
-    try {
+    // Máy xử lý nằm trên máy Cao (máy ADMIN): chỉ máy Cao thử đường 127.0.0.1, máy khác đi thẳng Cloudflare.
+    if (c.may !== 'Giao') try {
       const r = await gm({ method: 'GET', url: LOCAL + '/api/info', headers: { Authorization: 'Bearer ' + c.serverToken }, timeout: 1500 });
       if (r.status === 200 && JSON.parse(r.responseText).version === 2) return (chosen = { servers: [LOCAL, ...servers], token: c.serverToken });
     } catch (e) {}
