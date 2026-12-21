@@ -97,13 +97,15 @@
     var md = document.querySelector('.larklet-modal-container'); if (!md) throw new Error('không mở được ô tìm kiếm Lark');
     var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
     var ketQua = function () { var t = function (q) { return [].slice.call(mdNay().querySelectorAll(q)).filter(function (e) { return rx.test(e.textContent); })[0]; }; return t('.group-chat-card-info') || t('.common-items-wrapper'); };
-    var chip = [].slice.call(md.querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
-    if (chip) nhanChuot(chip);
-    else {
-      var ed = md.querySelector('[contenteditable=true], input');
+    await cho(1500); // 1.0.7: chờ khung tìm kiếm sẵn sàng rồi mới bấm (bấm sớm thì Lark bỏ qua)
+    var hang = null;
+    var chip = [].slice.call(mdNay().querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
+    if (chip) { nhanChuot(chip); await doi(function () { return (hang = ketQua()); }, 6000); }
+    if (!hang) { // dự phòng: gõ tên vào ô tìm kiếm
+      var ed = mdNay().querySelector('[contenteditable=true], input');
       if (ed) { ed.focus(); if (ed.tagName === 'INPUT') { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(ed, ten); ed.dispatchEvent(new Event('input', { bubbles: true })); } else { document.execCommand('selectAll', false, null); document.execCommand('insertText', false, ten); } }
+      await doi(function () { return (hang = ketQua()); }, 10000);
     }
-    var hang = null; await doi(function () { return (hang = ketQua()); }, 12000);
     if (!hang) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); throw new Error('tìm không thấy nhóm "' + ten + '"'); }
     nhanChuot(hang);
     if (!(await doi(function () { return tieuDe() === ten; }, 8000))) throw new Error('không mở được nhóm "' + ten + '"');
