@@ -204,7 +204,7 @@
   // ---------- vòng chạy ----------
   var lanDon = 0, lanTien = 0, dangChay = false, batDau = Date.now();
   async function vong() {
-    if (g('dung', false) || !giuKhoa() || dangChay) { ve(); return; } // 1.0.2: giữ khoá cả khi đang đọc lâu
+    if (g('dung107', false) || !giuKhoa() || dangChay) { ve(); return; } // 1.0.2: giữ khoá cả khi đang đọc lâu
     if (Date.now() - tay < NGHI_TAY) { st.dang = '⏸ đang có người dùng tab – chờ'; ve(); return; }
     dangChay = true;
     try {
@@ -219,12 +219,12 @@
   o.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#fff;color:#333;border:1px solid #ccc;border-radius:6px;padding:4px 8px;font:11px/1.45 sans-serif;max-width:340px;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer';
   o.title = 'Bấm: dán link Apps Script TDG-pancake · Bấm giữ Shift: tạm dừng / chạy lại';
   o.addEventListener('click', function (e) {
-    if (e.shiftKey) { s('dung', !g('dung', false)); ve(); return; }
+    if (e.shiftKey) { s('dung107', !g('dung107', false)); ve(); return; }
     var h = prompt('Link Apps Script của bot TDG-pancake (…/exec):', hook()); if (h != null && /^https:\/\/script\.google\.com\/.+\/exec/.test(h.trim())) { s('hook', h.trim()); baoMay(); }
     ve();
   });
   function ve() {
-    o.innerHTML = '<b>TDG Lark doc nhom ' + VER + '</b>' + (g('dung', false) ? ' · <b style="color:#c62828">tạm dừng</b>' : '') + (!hook() ? ' · <b style="color:#c62828">chưa có link Apps Script</b>' : '')
+    o.innerHTML = '<b>TDG Lark doc nhom ' + VER + '</b>' + (g('dung107', false) ? ' · <b style="color:#c62828">tạm dừng</b>' : '') + (!hook() ? ' · <b style="color:#c62828">chưa có link Apps Script</b>' : '')
       + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + (DOC_TIEN ? '<br>Tiền vào: ' + (st.guiTien || '–') : '<br>Tiền vào: tạm tắt') + (st.chuaDoc ? '<br>Trả dấu chưa đọc: ' + st.chuaDoc : '') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
   }
   document.body.appendChild(o); ve();
