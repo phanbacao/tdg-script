@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.1.6
+// @version      1.1.7
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -272,7 +272,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.1.6'; // 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.1.7'; // 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -1357,6 +1357,14 @@
       if (tre < 10 * 60000 || Date.now() - HUB.baoKt < 60 * 60000) return;
       HUB.baoKt = Date.now();
       tinHeThong('nơi tổng ngừng kiểm ' + Math.round(tre / 60000) + ' phút: máy văng sẽ KHÔNG có cuộc gọi báo. Cần mở trang Apps Script nơi tổng kiểm tra trigger.');
+    } catch (e) {}
+  }
+  // 1.1.7: tin IM LẶNG cho nơi tổng (dich 'im'): nơi tổng chỉ ghi, KHÔNG gửi nhóm Lark.
+  // Nơi tổng lỗi thì bỏ qua (không bao giờ gửi thẳng Lark tin này). Cần nơi tổng 1.1.7 trở lên.
+  function baoNoiTongIm(text) {
+    try {
+      if (!coHub() || !HUB.token || !text) return;
+      hubGoi({ loai: 'tin', token: HUB.token, dich: 'im', text: String(text) }, function (j) { if (!j || !j.ok) log('nơi tổng chưa nhận tin im: ' + (j ? j.loi : 'mạng')); }, 15000);
     } catch (e) {}
   }
   // Gửi 1 tin qua nơi tổng; hỏng/chậm thì gọi guiThang() để gửi thẳng Lark như cũ.
@@ -2812,8 +2820,11 @@
         if (daHuyBo) {
           for (const h of bienMat) {
             const huy = !!daHuyBo[h.ma];
-            if (h.daBao) { if (huy) guiLark(tinDaHuy(h.tinHuy || h.tinDon)); }
-            else if (!huy) guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
+            if (h.daBao) {
+              if (huy) guiLark(tinDaHuy(h.tinHuy || h.tinDon));
+              else baoNoiTongIm(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));   // 1.1.7: báo im nơi tổng
+            } else if (!huy) guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
+            else baoNoiTongIm('ĐÃ HUỶ trước khi báo: ' + h.ma);                                    // 1.1.7: Nhanh.vn khỏi báo thay
           }
         } else {
           // 1.1.4 phương án B: tra danh sách huỷ lỗi -> giữ lại, vòng sau tra tiếp (tối đa 3 vòng ≈ 15 phút)
