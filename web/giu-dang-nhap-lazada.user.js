@@ -33,6 +33,7 @@
    - Không tự ghép nơi tổng nữa: chỉ ghép khi có ô "Cho nối nơi tổng" được đánh dấu hoặc nhập mã ghép (trước đây máy Main mở ghép
      cho script khác là Lazada cũng tự ghép, nhập link Lark dự phòng cũng tự ghép).
    - Chưa ghép thì báo Lark thẳng bằng link Lark dự phòng lưu trong máy (ô cài đặt, không lên GitHub) → không còn mất tin.
+   - Lên bản mới chỉ ghi nhật ký tại máy, không gửi tin Lark nữa (tránh gửi tin khi cài thử).
    - Gồm nhật ký bước (giờ, máy, bản, bước, kết quả, lỗi, phương án A/B/C, mất bao lâu; 7 ngày / 1000 dòng; không ghi mật khẩu,
      mã OTP, link) và kiểm tab khác đã vào xong trước khi chạy dự phòng.
    Bản 1.0.5 (23/12/2026): Cao dặn chung cho mọi script "mỗi bước có dự phòng + một ông làm, một ông kiểm tra".
@@ -1227,7 +1228,7 @@
     if (get('lzd_banDangChay', '') === PHIEN_BAN) return;
     set('lzd_banDangChay', PHIEN_BAN);
     const cn = get('lzd_capNhat', null); if (cn && !banCuHon(PHIEN_BAN, cn.ban)) set('lzd_capNhat', null);
-    if (cu) { ghiNhatKy('ĐÃ LÊN BẢN ' + PHIEN_BAN + ' (trước đó ' + cu + ')'); baoLark('len_ban', '✅ Script Giữ đăng nhập Lazada đã lên bản ' + PHIEN_BAN + ' (trước đó ' + cu + '). Tin báo, không phải lỗi.', true); }
+    if (cu) { ghiNhatKy('ĐÃ LÊN BẢN ' + PHIEN_BAN + ' (trước đó ' + cu + ')'); nk('len_ban', 'ok', 'chỉ ghi nhật ký tại máy (1.0.6: không gửi Lark)', 'trước đó ' + cu, null); }
     else ghiNhatKy('Bản ' + PHIEN_BAN + ' chạy lần đầu trên máy này');
   }
   function kiemBanMoi() {
