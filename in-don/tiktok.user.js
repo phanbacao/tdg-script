@@ -1204,12 +1204,24 @@
   /* ---------- Số đơn trên tên tab: "[7] ⚡1 💬2 · …" ---------- */
   // Bóc HẾT các tiền tố cũ (kể cả khi Chrome đã cắt dấu cách cuối lúc tên tab trống)
   const TIEN_TO_TAB = /^(?:\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*)+/;
+  // 1.0.2: đi chung với script canh đơn (thêm ✔/🔥/⏸… ở đầu tên tab) mà không bị lặp "⏸ [18] · ⏸ [18] · …":
+  // gỡ mọi tiền tố số đơn ở bất kỳ đâu, giữ 1 dấu canh đơn ở đầu, số đơn đặt sau dấu đó.
+  const DAU_CANH = /^(?:[✔✖⚠🔥⏸🟢🔴🟡⚪]\uFE0F?\s+)+/u;
+  function tachTieuDe(t) {
+    t = String(t || '').replace(/\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*/g, '');
+    const m = t.match(DAU_CANH);
+    if (!m) return { dau: '', goc: t };
+    const dau = m[0].trim().split(/\s+/)[0] + ' ';
+    let goc = t.slice(m[0].length).replace(DAU_CANH, '');
+    return { dau: dau, goc: goc };
+  }
   function datTieuDe() {
     try {
-      const goc = document.title.replace(TIEN_TO_TAB, '').trim() || 'TikTok Shop';
+      const tt = tachTieuDe(document.title);
+      const goc = tt.goc.trim() || 'TikTok Shop';
       const tien = du && du._ts ? '[' + du.tongCho + ']' + (du.soHT ? ' ⚡' + du.soHT : '') +
                                   (du.soNote ? ' 💬' + du.soNote : '') + ' · ' : '';
-      if (document.title !== tien + goc) document.title = tien + goc;
+      if (document.title !== tt.dau + tien + goc) document.title = tt.dau + tien + goc;
     } catch (e) {}
   }
 
