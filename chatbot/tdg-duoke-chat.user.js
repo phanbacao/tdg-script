@@ -1906,8 +1906,9 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     S.noAI = (S.noAI || 0) + 1;
     const out = { tu_dong_duoc: false, chuyen_nguoi: false, gui_the_sp: false, nhom_san_pham: ctx.group || '', _noAI: true, _model: 'KHO (AI lỗi)' };
     const seen = []; const add = (t, kieu) => { t = String(t || '').replace(/\s*\n+\s*/g, ' ').trim(); if (!t || seen.some((x) => similarity(x, t) >= 0.85) || seen.length >= 3) return; seen.push(t); out['reply_' + seen.length] = t; out['kieu_' + seen.length] = kieu; out['tu_suy_' + seen.length] = false; };
-    try { pickApproved(ctx, 3).forEach((a) => add(pron(approvedText(a, ctx.platform), ctx), 'câu đã duyệt (AI lỗi)')); } catch (e) { }
-    try { pickQA([...(KB.faq || []), ...(KB.realqa || [])], ctx.brand, ctx.group, ctx.state, ctx.lastCustomerText, 3, ctx.loai).forEach((q) => add(pron(fixWords(q.dap), ctx), 'hỏi–đáp trong kho (AI lỗi)')); } catch (e) { }
+    const q0 = String(ctx.lastCustomerText || ''); const sc = (a, b) => Math.max(similarity(q0, a || ''), similarity(q0, b || '')); // chỉ lấy câu đủ gần câu khách hỏi
+    try { pickApproved(ctx, 14).map((a) => ({ a, s: sc(a.hoi, a.vidu) })).filter((x) => x.s >= 0.3).sort((x, y) => y.s - x.s).slice(0, 3).forEach((x) => add(pron(approvedText(x.a, ctx.platform), ctx), 'câu đã duyệt (AI lỗi)')); } catch (e) { }
+    try { pickQA([...(KB.faq || []), ...(KB.realqa || [])], ctx.brand, ctx.group, ctx.state, ctx.lastCustomerText, 8, ctx.loai).map((q) => ({ q, s: sc(q.hoi) })).filter((x) => x.s >= 0.3).sort((x, y) => y.s - x.s).slice(0, 3).forEach((x) => add(pron(fixWords(x.q.dap), ctx), 'hỏi–đáp trong kho (AI lỗi)')); } catch (e) { }
     if (!seen.length) add(pron('Dạ để Shop kiểm tra rồi báo mình ngay nha', ctx), 'chờ kiểm tra (AI lỗi)');
     logLine('Cả 2 đường AI lỗi (' + String((err && err.message) || err || '').slice(0, 100) + ') → đưa câu có sẵn trong kho, KHÔNG tự gửi – đọc kỹ trước khi gửi', 'err');
     try { addLog({ loai: 'LỖI', platform: ctx.platform, shop: ctx.shopName, buyer: ctx.buyerNick, khachHoi: ctx.lastCustomerText, ghiChu: 'Cả 2 đường AI lỗi → dùng câu trong kho: ' + String((err && err.message) || err || '').slice(0, 200) }); } catch (e) { }
