@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Note fulfillment shopee
 // @namespace    sonmochuong.notefulfillment
-// @version      1.0.1
+// @version      1.0.2
 // @description  PC in đơn (đóng gói/in đơn): banner nhỏ gọn giữa-trên màn hình báo đơn hoả tốc, đơn có Note, đơn có mã số lượng ≥10, đơn giá trị ≥3 triệu + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab. Có tự kiểm tra để không bỏ sót.
 // @match        https://banhang.shopee.vn/*
 // @run-at       document-idle
@@ -16,12 +16,17 @@
    và hiện dòng đỏ nhắc tắt/xoá bản cũ.
    1.0.1 (17/12/2026): sửa dòng nhắc trùng bản ghi sai số bản; vòng đọc bị "gỡ kẹt" không còn ghi đè
    kết quả vòng mới; mất đăng nhập thì dừng hỏi các bộ lọc còn lại; nút "Xem ngay" tìm được cả đơn
-   chưa đọc được chi tiết (tìm theo mã order_id); "Xem ngay" hoả tốc không báo nhầm "không còn đơn". */
+   chưa đọc được chi tiết (tìm theo mã order_id); "Xem ngay" hoả tốc không báo nhầm "không còn đơn".
+   1.0.2 (24/12/2026, tổng kiểm tra): bộ lọc chính lỗi thì dừng, không đánh dấu nhầm các bộ lọc phụ là
+   "sàn từ chối" 30 phút; bộ lọc Hoả tốc lỗi thì báo cam + giữ dòng cũ + đọc lại (không lặng lẽ bỏ qua);
+   vòng đọc bị gỡ kẹt dừng gửi lệnh ngay; mất đăng nhập thì ngừng đọc chi tiết; hỏi tên Shop 10 phút/lần;
+   bộ lọc mở rộng tối đa 3 phút/lần khi lệch số không đổi; giờ hiển thị theo giờ VN; dọn bộ nhớ đơn hoả tốc;
+   thêm nhật ký chuẩn (localStorage 'tdg_nk_nf_shopee', xem: tdgNhatKy_nf_shopee() trong Console). */
 
 (function () {
   'use strict';
 
-  const BAN_NAY = '1.0.1';   // phải trùng @version và PHIEN_BAN bên dưới
+  const BAN_NAY = '1.0.2';   // phải trùng @version và PHIEN_BAN bên dưới
   if (window.__NOTE_FULFILLMENT) {
     const banKia = window.__NOTE_FULFILLMENT === true ? 'bản cũ' : 'bản ' + window.__NOTE_FULFILLMENT;
     console.log('%c[Note fulfillment ' + BAN_NAY + ']', 'color:#ee4d2d;font-weight:bold',
@@ -64,16 +69,57 @@
   const log = (...a) => {
     console.log('%c[Note-fulfillment v' + PHIEN_BAN + ']', 'color:#ee4d2d;font-weight:bold', ...a);
     try {
-      const d = new Date(), h = (n) => (n < 10 ? '0' : '') + n;
-      const dong = h(d.getDate()) + '/' + h(d.getMonth() + 1) + ' ' + h(d.getHours()) + ':' + h(d.getMinutes()) + ':' + h(d.getSeconds()) + ' ' +
+      const d = new Date(Date.now() + 7 * 3600000), h = (n) => (n < 10 ? '0' : '') + n;   // 1.0.2: giờ VN
+      const dong = h(d.getUTCDate()) + '/' + h(d.getUTCMonth() + 1) + ' ' + h(d.getUTCHours()) + ':' + h(d.getUTCMinutes()) + ':' + h(d.getUTCSeconds()) + ' ' +
         a.map((x) => (typeof x === 'string' ? x : (x && x.message) || JSON.stringify(x))).join(' ');
       const k = 'ntf-nhatky', cu = JSON.parse(localStorage.getItem(k) || '[]');
       cu.push(dong); localStorage.setItem(k, JSON.stringify(cu.slice(-300)));
     } catch (e) {}
   };
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ---------- 1.0.2: nhật ký chuẩn (quy ước tổng kiểm tra 24/12) ----------
+     Mỗi dòng { t, may, ban, buoc, kq:'ok'|'loi'|'bo_qua', loi, pa:'A'|'B'|'C', ms }.
+     Giữ tối đa 500 dòng và bỏ dòng cũ hơn 7 ngày (dọn mỗi lần ghi). Chỉ ghi mã đơn / số đếm,
+     KHÔNG ghi Note, tên, SĐT, địa chỉ khách. Xem: gõ tdgNhatKy_nf_shopee() trong Console (F12). */
+  const NK_KHOA = 'tdg_nk_nf_shopee';
+  function nk(buoc, kq, loi, pa, ms) {
+    try {
+      const gio = Date.now();
+      let a = [];
+      try { a = JSON.parse(localStorage.getItem(NK_KHOA) || '[]'); } catch (e) { a = []; }
+      if (!Array.isArray(a)) a = [];
+      a.push({ t: gio, may: '', ban: BAN_NAY, buoc: String(buoc || '').slice(0, 40), kq: kq || 'ok',
+               loi: loi ? String(loi).slice(0, 200) : '', pa: pa || 'A', ms: typeof ms === 'number' ? Math.round(ms) : 0 });
+      a = a.filter((x) => x && gio - (x.t || 0) < 7 * 86400000).slice(-500);
+      localStorage.setItem(NK_KHOA, JSON.stringify(a));
+    } catch (e) {}
+  }
+  function nkDoc() { try { const a = JSON.parse(localStorage.getItem(NK_KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  // Ghi lỗi lặp lại (cùng bước + cùng nội dung) tối đa 10 phút/lần, tránh đầy nhật ký khi lỗi kéo dài
+  const nkLanCuoi = {};
+  function nkLap(buoc, kq, loi, pa, ms) {
+    const k = buoc + '|' + kq + '|' + String(loi || '').replace(/\d+/g, '#');
+    if (Date.now() - (nkLanCuoi[k] || 0) < 600000) return;
+    nkLanCuoi[k] = Date.now();
+    nk(buoc, kq, loi, pa, ms);
+  }
+  function nkTomTat() {
+    const a = nkDoc(), gio = Date.now();
+    const loi = a.filter((x) => x.kq === 'loi' && gio - x.t < 3600000).length;
+    return 'Nhật ký: ' + a.length + ' dòng, ' + loi + ' lỗi 1 giờ qua';
+  }
+  try {
+    window.tdgNhatKy_nf_shopee = function (n) {
+      const a = nkDoc().slice(-(n || 100)).map((x) => Object.assign({ gio: new Date(x.t + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' ') }, x));
+      try { console.table(a); } catch (e) { console.log(a); }
+      return nkTomTat();
+    };
+  } catch (e) {}
   const hai = (n) => (n < 10 ? '0' : '') + n;
-  const gioNgan = (t) => { const d = new Date(t); return hai(d.getHours()) + ':' + hai(d.getMinutes()); };
+  // 1.0.2: giờ hiển thị luôn theo giờ Việt Nam (UTC+7, không đổi giờ mùa hè), không phụ thuộc múi giờ máy
+  const gioVN = (t) => new Date((t || Date.now()) + 7 * 3600000);
+  const gioNgan = (t) => { const d = gioVN(t); return hai(d.getUTCHours()) + ':' + hai(d.getUTCMinutes()); };
 
   /* ---------- Bộ nhớ chi tiết đơn ----------
      Note của khách và giá sản phẩm KHÔNG đổi sau khi đặt, nên đọc thành công
@@ -148,10 +194,16 @@
   // (Đã thử thật: trang 1 và trang 2 của Shopee trả trùng nhau, nên không dừng
   // chỉ vì một trang không có đơn mới — dừng khi đủ total, hết đơn, hoặc 3
   // trang liền không có gì mới.)
-  async function hoiBoLoc(entityType, loc) {
+  // 1.0.2: vòng đọc đã bị "gỡ kẹt" (đã có vòng mới) thì dừng gửi lệnh ngay, không chạy song song vòng mới
+  function conHieuLuc(luot) {
+    if (luot && luot !== luotDoc) { const e = new Error('vòng đọc cũ đã bị gỡ kẹt — dừng'); e.vongCu = true; throw e; }
+  }
+
+  async function hoiBoLoc(entityType, loc, luot) {
     const gap = new Map();
-    let total = null, rong = 0;
+    let total = null, rong = 0, coTrangCuoi = 0;
     for (let trang = 1; trang <= 40; trang++) {
+      conHieuLuc(luot);
       const body = {
         order_list_tab: 300,
         pagination: { from_page_number: 1, page_number: trang, page_size: 200 },
@@ -168,11 +220,14 @@
         if (x.order_id && !gap.has(String(x.order_id))) { gap.set(String(x.order_id), 1); moi++; }
         if (x.order_id && entityType === 3) donHoaToc.add(String(x.order_id));
       });
-      if (!ds.length || total === null || gap.size >= total) break;
+      coTrangCuoi = ds.length;
+      // 1.0.2: sàn không báo "total" thì chỉ dừng khi trang chưa đầy (bản cũ dừng ngay sau trang 1
+      // và coi là đủ — sót đơn nếu có hơn 200 đơn)
+      if (!ds.length || (total !== null && gap.size >= total) || (total === null && ds.length < 200)) break;
       rong = moi ? 0 : rong + 1;
       if (rong >= 3) break;
     }
-    return { ids: [...gap.keys()], du: total === null || gap.size >= total };
+    return { ids: [...gap.keys()], du: total !== null ? gap.size >= total : coTrangCuoi < 200 };
   }
 
   // Tìm TẤT CẢ đơn "Chờ lấy hàng — chưa xử lý". Không đoán sàn xếp đơn vào
@@ -200,19 +255,31 @@
   // (Chỉ bỏ qua 30 phút rồi thử lại, phòng trường hợp sàn lỗi thoáng qua.)
   const locSanTuChoi = new Map();   // khoá bộ lọc -> bỏ qua tới lúc nào
 
-  async function timDonChuaXL(moRong) {
+  // 1.0.2: bộ lọc nhóm "Đơn Hoả Tốc" (loại đơn 3, không ưu tiên) là nguồn DUY NHẤT để biết đơn nào hoả tốc
+  // -> không bao giờ tạm bỏ qua; lỗi thì coi lần đọc chưa trọn vẹn (giữ dòng cũ, 15 giây đọc lại, báo cam).
+  const laLocHoaToc = (et, them) => et === 3 && !Object.keys(them).length;
+
+  async function timDonChuaXL(moRong, luot) {
     const ds = moRong ? LOC_THUONG.concat(LOC_MO_RONG) : LOC_THUONG;
     const gop = new Set();
-    let hong = 0, hongChinh = false, thieuTrang = false, matDN = false;
+    let hong = 0, hongChinh = false, thieuTrang = false, matDN = false, hongHT = false;
     for (let i = 0; i < ds.length; i++) {
       const [et, them] = ds[i];
       const khoa = et + JSON.stringify(them);
-      if (i > 0 && (locSanTuChoi.get(khoa) || 0) > Date.now()) continue;
+      if (i > 0 && !laLocHoaToc(et, them) && (locSanTuChoi.get(khoa) || 0) > Date.now()) continue;
       try {
-        const kq = await hoiBoLoc(et, Object.assign({ order_to_ship_status: 1 }, them));
+        const kq = await hoiBoLoc(et, Object.assign({ order_to_ship_status: 1 }, them), luot);
         kq.ids.forEach((id) => gop.add(id));
         if (!kq.du) thieuTrang = true;
       } catch (e) {
+        if (e.vongCu) throw e;
+        if (laLocHoaToc(et, them)) {
+          hongHT = true; hong++;
+          log('Bộ lọc Hoả tốc ' + khoa + ' lỗi: ' + e.message + ' — giữ đánh dấu hoả tốc cũ, sẽ đọc lại');
+          nk('loc_hoa_toc', 'loi', e.message, 'C');
+          if (e.matDN) { matDN = true; break; }
+          continue;
+        }
         if (e.matDN) {
           // 1.0.1: mất đăng nhập thì các bộ lọc sau cũng hỏng -> dừng luôn, khỏi gửi thêm lệnh
           matDN = true; hong++;
@@ -220,8 +287,16 @@
           log('Bộ lọc ' + khoa + ' lỗi: ' + e.message + ' — dừng hỏi các bộ lọc còn lại');
           break;
         }
+        if (i === 0) {
+          // 1.0.2: bộ lọc CHÍNH lỗi (sàn báo lỗi / mạng) -> dừng luôn. Bản cũ hỏi tiếp và đánh dấu nhầm
+          // mọi bộ lọc phụ (kể cả Hoả tốc) là "sàn từ chối" 30 phút khi lỗi thật ra do phiên/sàn chung.
+          hong++; hongChinh = true;
+          log('Bộ lọc chính ' + khoa + ' lỗi: ' + e.message + ' — dừng hỏi các bộ lọc còn lại');
+          break;
+        }
         if (i > 0 && e.maSan) {
           locSanTuChoi.set(khoa, Date.now() + 30 * 60000);
+          nk('loc_phu_bo_qua', 'bo_qua', 'bộ lọc ' + khoa + ': ' + e.message, 'B');
           log('Sàn không nhận bộ lọc ' + khoa + ' (' + e.message + ') — tạm bỏ qua 30 phút');
           continue;
         }
@@ -230,7 +305,7 @@
         log('Bộ lọc ' + khoa + ' lỗi: ' + e.message);
       }
     }
-    return { ids: [...gop], hong: hong, hongChinh: hongChinh, thieuTrang: thieuTrang, matDN: matDN };
+    return { ids: [...gop], hong: hong, hongChinh: hongChinh, thieuTrang: thieuTrang, matDN: matDN, hongHT: hongHT };
   }
 
   // Con số "Chờ Lấy Hàng" ngay trên trang chủ Kênh Người Bán — nguồn đếm độc lập
@@ -246,7 +321,12 @@
     }
   }
 
+  // 1.0.2: tên Shop/mã Shop gần như không đổi -> hỏi 10 phút/lần (bản cũ hỏi mỗi vòng 45 giây).
+  // Mã Shop vẫn được kiểm mỗi vòng qua shop_id trong danh sách đơn (kiemTraShop).
+  let lanHoiShop = 0;
   async function layShop() {
+    if (nho.shop && Date.now() - lanHoiShop < 10 * 60000) return '';
+    lanHoiShop = Date.now();
     try {
       const j = await goi('/api/selleraccount/shop_info/');
       const d = j.data || {};
@@ -303,9 +383,10 @@
   let daGui = new Set();
   const LA_CHUAN_BI = /chu[aẩ]n\s*b[iị]\s*h[aà]ng/i;
   const LA_TT_VC = /th[oô]ng\s*tin\s*v[aậ]n\s*chuy[eể]n/i;
-  async function docTimLai(ds) {
+  async function docTimLai(ds, luot) {
     const ra = new Set(), gui = new Set();
     for (let i = 0; i < ds.length; i += 20) {
+      conHieuLuc(luot);
       const j = await goi('/api/v3/shipment/get_order_arrange_shipment_info', {
         orders: ds.slice(i, i + 20).map((x) => ({ order_id: Number(x.order_id), region_id: 'VN',
                                                   shop_id: Number(x.shop_id) || Number((nho.shop || 0)) || 0 })),
@@ -320,6 +401,7 @@
         else if (chu.some((c) => LA_TT_VC.test(c)) && !chu.some((c) => LA_CHUAN_BI.test(c))) gui.add(id);
       });
     }
+    conHieuLuc(luot);   // 1.0.2: vòng cũ không ghi đè kết quả của vòng mới
     timLai = ra;
     daGui = gui;
   }
@@ -342,8 +424,10 @@
     bao('🔄 Đang tìm nút "Tìm lại Tài xế" của Shopee…');
     let nut = null;
     for (let i = 0; i < 40 && !nut; i++) { await nghi(500); nut = timNut(); }
+    const maDonTL = (location.pathname.match(/\/order\/(\d+)/) || [])[1] || '';
     if (!nut) {
       bao('Không thấy nút "Tìm lại Tài xế" trên đơn này — có thể Shopee đã tìm được tài xế. Anh kiểm tra lại đơn giúp.', 'do');
+      nk('tim_lai_tai_xe_bam', 'loi', 'không thấy nút · ' + maDonTL, 'C');
       return;
     }
     try { nut.scrollIntoView({ block: 'center' }); } catch (e) {}
@@ -351,9 +435,9 @@
     bao('🔄 Đã bấm "Tìm lại Tài xế" — đang kiểm tra lại…');
     await nghi(5000);
     const hop = Array.from(document.querySelectorAll('.eds-modal, [role="dialog"]')).find((m) => m.offsetParent !== null);
-    if (hop) bao('Shopee đang hỏi xác nhận — anh bấm xác nhận trong hộp thoại giúp.', 'cam');
-    else if (timNut()) bao('Nút "Tìm lại Tài xế" vẫn còn — anh bấm tay nút cam trên trang giúp.', 'do');
-    else bao('✓ Đã gửi yêu cầu Tìm lại Tài xế cho đơn này.', 'xanh');
+    if (hop) { bao('Shopee đang hỏi xác nhận — anh bấm xác nhận trong hộp thoại giúp.', 'cam'); nk('tim_lai_tai_xe_bam', 'bo_qua', 'chờ người xác nhận · ' + maDonTL, 'B'); }
+    else if (timNut()) { bao('Nút "Tìm lại Tài xế" vẫn còn — anh bấm tay nút cam trên trang giúp.', 'do'); nk('tim_lai_tai_xe_bam', 'loi', 'nút vẫn còn · ' + maDonTL, 'C'); }
+    else { bao('✓ Đã gửi yêu cầu Tìm lại Tài xế cho đơn này.', 'xanh'); nk('tim_lai_tai_xe_bam', 'ok', maDonTL, 'A'); }
   }
 
   // Quà tặng — cùng 1 quy tắc với máy In Đơn:
@@ -413,14 +497,19 @@
     const khoang = tuoi < 5 * 60000 ? 2 * 60000 : tuoi < 30 * 60000 ? 10 * 60000 : 60 * 60000;
     return tu >= khoang;
   }
-  async function docChiTietMoi(ids) {
+  async function docChiTietMoi(ids, luot) {
     // Bản 3.3: đơn nhớ từ bản cũ (chưa có ĐVVC) và đơn đang điều phối thì đọc lại
     // (ĐVVC của đơn điều phối sẽ đổi khi Shopee gán xong)
     let can = ids.filter((id) => !nho.don[id] || nho.don[id].dv === undefined || laDieuPhoi(nho.don[id]) || canDocLaiNote(nho.don[id]));
-    for (let lan = 1; lan <= 3 && can.length; lan++) {
+    let matDN = false;
+    for (let lan = 1; lan <= 3 && can.length && !matDN; lan++) {
       if (lan > 1) await nghi(1200 * lan);
       const hong = [];
       for (let i = 0; i < can.length; i += 6) {
+        conHieuLuc(luot);
+        // 1.0.2: mất đăng nhập thì không hỏi tiếp các đơn còn lại (bản cũ hỏi đủ 3 lần mọi đơn)
+        if (matDN) { can.slice(i).forEach((id) => hong.push(id)); break; }
+        if (i > 0) await nghi(150);   // 1.0.2: giãn nhẹ giữa các nhóm 6 lệnh, đỡ dồn khi nhiều đơn mới
         await Promise.all(can.slice(i, i + 6).map(async (id) => {
           try {
             const cu = nho.don[id], k = await chiTiet1Don(id);
@@ -429,12 +518,18 @@
             else if (!cu.tn && k.tn) log('Đọc lại đơn ' + k.ma + ': nay CÓ note (lần trước đọc chưa thấy)');
             nho.don[id] = k;
           }
-          catch (e) { hong.push(id); if (lan === 3) log('Đơn ' + id + ' đọc hỏng 3 lần: ' + e.message); }
+          catch (e) {
+            hong.push(id);
+            if (e.matDN) matDN = true;
+            if (lan === 3 || e.matDN) log('Đơn ' + id + ' đọc hỏng' + (e.matDN ? '' : ' 3 lần') + ': ' + e.message);
+          }
         }));
       }
       can = hong;
     }
     luuNho();
+    if (can.length) nk('doc_chi_tiet', 'loi', can.length + ' đơn chưa đọc được chi tiết' + (matDN ? ' (mất đăng nhập)' : '') +
+      ': ' + can.slice(0, 8).join(','), 'C');
     return can;
   }
 
@@ -723,7 +818,7 @@
       den.className = 'ntf-den';
       st.appendChild(den);
       st.appendChild(document.createTextNode(trangThai.chu));
-      st.title = 'Note fulfillment ' + PHIEN_BAN + ' — đèn xanh: ổn · cam: cần để ý · đỏ: hỏng, kiểm tra tay';
+      st.title = 'Note fulfillment ' + PHIEN_BAN + ' — đèn xanh: ổn · cam: cần để ý · đỏ: hỏng, kiểm tra tay\n' + nkTomTat();
       box.appendChild(st);
     }
   }
@@ -862,6 +957,9 @@
   /* ---------- Một vòng đọc ---------- */
 
   let dangDoc = false, mocDoc = 0, lanOkCuoi = 0, soLanHongLienTiep = 0, henThuLai = null;
+  let soLanChuaTronVen = 0;       // 1.0.2: số vòng liền chưa trọn vẹn
+  let moRongCuoi = null;          // 1.0.2: { t, dem, doc } lần hỏi bộ lọc mở rộng gần nhất mà vẫn lệch số
+  let kyVongCuoi = '', lanNkVong = 0;   // 1.0.2: chỉ ghi nhật ký vòng đọc khi kết quả đổi
   let luotDoc = 0;                // 1.0.1: số thứ tự vòng đọc — vòng cũ bị "gỡ kẹt" không được ghi đè vòng mới
   let canDocLai = false;          // có yêu cầu đọc mới trong lúc đang đọc -> đọc xong đọc tiếp
   let idsLanCuoi = new Set();     // các đơn chưa xử lý của lần đọc gần nhất
@@ -884,26 +982,43 @@
     const batDauDoc = Date.now();
     try {
       await layShop();
-      const [ds0, dem] = await Promise.all([timDonChuaXL(false), demCuaSan()]);
+      const [ds0, dem] = await Promise.all([timDonChuaXL(false, luot), demCuaSan()]);
       let ds = ds0;
-
-      if (ds.matDN) throw Object.assign(new Error('mất đăng nhập Shopee'), { matDN: true });
-      if (ds.hongChinh) throw new Error('không đọc được danh sách đơn');
+      const kiemDs = (x) => {
+        if (x.matDN) throw Object.assign(new Error('mất đăng nhập Shopee'), { matDN: true });
+        if (x.hongChinh) throw new Error('không đọc được danh sách đơn');
+      };
+      kiemDs(ds);
 
       // TỰ KIỂM TRA 1: số đơn đọc được phải >= số "Chờ Lấy Hàng" sàn báo.
       // Thiếu -> hỏi thêm mọi bộ lọc mở rộng; vẫn thiếu -> đợi 4 giây hỏi lại
       // (phòng lúc đơn đang được xử lý giữa chừng); vẫn thiếu -> báo cam.
+      // 1.0.2: lệch số KHÔNG ĐỔI (cùng số sàn, cùng số đọc) mà vừa hỏi mở rộng < 3 phút trước thì không
+      // hỏi lại (bản cũ hỏi thêm ~12 lệnh + đợi 4 giây MỖI vòng 45 giây khi lệch kéo dài) -> vẫn báo cam, giữ dòng cũ.
       let thieu = null;
       if (dem !== null && ds.ids.length < dem) {
-        log('Đọc được ' + ds.ids.length + ' đơn nhưng sàn báo ' + dem + ' — hỏi mở rộng');
-        ds = await timDonChuaXL(true);
-        if (ds.ids.length < dem) {
-          await nghi(4000);
-          const [ds2, dem2] = await Promise.all([timDonChuaXL(true), demCuaSan()]);
-          ds = ds2;
-          if (dem2 !== null && ds.ids.length < dem2) thieu = { san: dem2, doc: ds.ids.length };
+        const mr = moRongCuoi;
+        if (mr && Date.now() - mr.t < 3 * 60000 && mr.dem === dem && mr.doc === ds.ids.length) {
+          thieu = { san: dem, doc: ds.ids.length };
+        } else {
+          const t1 = Date.now();
+          log('Đọc được ' + ds.ids.length + ' đơn nhưng sàn báo ' + dem + ' — hỏi mở rộng');
+          const docThuong = ds.ids.length;
+          ds = await timDonChuaXL(true, luot);
+          kiemDs(ds);
+          let phuongAn = 'B';
+          if (ds.ids.length < dem) {
+            await nghi(4000);
+            conHieuLuc(luot);
+            const [ds2, dem2] = await Promise.all([timDonChuaXL(true, luot), demCuaSan()]);
+            ds = ds2;
+            kiemDs(ds);
+            if (dem2 !== null && ds.ids.length < dem2) { thieu = { san: dem2, doc: ds.ids.length }; phuongAn = 'C'; }
+          }
+          moRongCuoi = thieu ? { t: Date.now(), dem: dem, doc: docThuong } : null;
+          nk('lech_so_san', thieu ? 'loi' : 'ok', 'sàn ' + dem + ', đọc ' + docThuong + ' -> ' + ds.ids.length, phuongAn, Date.now() - t1);
         }
-      }
+      } else moRongCuoi = null;
 
       // TỰ KIỂM TRA 4: đơn trang Shopee đang hiện (mục chưa xử lý) mà bộ lọc của
       // script không thấy -> vẫn kiểm Note cho đơn đó. Nhân viên in từ trang nào
@@ -924,13 +1039,17 @@
 
       // TỰ KIỂM TRA 2: đơn nào đọc chi tiết hỏng 3 lần -> vẫn hiện 1 dòng cảnh báo
       // để người xem tự mở đơn, không bao giờ lặng lẽ bỏ qua.
-      const hongCT = await docChiTietMoi(tatCa);
+      const hongCT = await docChiTietMoi(tatCa, luot);
 
       // Bản 3.4: đơn hoả tốc nào đang "Tìm lại Tài xế" (lỗi thì giữ kết quả lần trước)
       try {
         await docTimLai(tatCa.filter((id) => donHoaToc.has(id) && nho.don[id] && !laDieuPhoi(nho.don[id]))
-          .map((id) => ({ order_id: id })));
-      } catch (e) { log('Đọc trạng thái "Tìm lại Tài xế" lỗi: ' + e.message + ' — giữ kết quả lần trước'); }
+          .map((id) => ({ order_id: id })), luot);
+      } catch (e) {
+        if (e.vongCu) throw e;
+        log('Đọc trạng thái "Tìm lại Tài xế" lỗi: ' + e.message + ' — giữ kết quả lần trước');
+        nkLap('tim_lai_tai_xe', 'loi', e.message, 'B');
+      }
 
       const moi = [];
       const dieuPhoi = new Set();
@@ -957,6 +1076,13 @@
       if (luot !== luotDoc) { log('Vòng đọc cũ (đã bị gỡ kẹt) xong muộn — bỏ kết quả'); return; }
       dangHien = moi;
       idsLanCuoi = new Set(tatCa);
+      // 1.0.2: dọn bộ nhớ đơn hoả tốc (bản cũ chỉ thêm, không bao giờ bớt -> phình dần khi để tab nhiều ngày).
+      // Chỉ dọn sau lần đọc trọn vẹn; giữ đơn còn trong danh sách hoặc còn đang hiện.
+      if (tronVen) {
+        const giu = new Set(tatCa);
+        dangHien.forEach((o) => giu.add(String(o.id)));
+        [...donHoaToc].forEach((id) => { if (!giu.has(id)) donHoaToc.delete(id); });
+      }
       if (dieuPhoi.size) log(dieuPhoi.size + ' đơn "Đang Điều Phối ĐVVC" — bỏ qua (không báo Note, không tô màu)');
       const tinh = tatCa.filter((id) => !dieuPhoi.has(id));
       demTab = { n: tinh.length, ht: tinh.filter((id) => donHoaToc.has(id)).length,
@@ -964,7 +1090,10 @@
 
       lanOkCuoi = Date.now();
       soLanHongLienTiep = 0;
-      if (thieu) {
+      if (ds.hongHT) {
+        // 1.0.2: phương án C — không đọc được nhóm Hoả tốc: giữ dòng cũ + đánh dấu hoả tốc đã biết, báo cam, 15 giây đọc lại
+        trangThai = { muc: 'canh', chu: '⚠ Chưa đọc được nhóm Đơn Hoả Tốc của Shopee — đơn hoả tốc MỚI có thể chưa hiện nhãn ⚡, kiểm tra tay mục Đơn Hoả Tốc' };
+      } else if (thieu) {
         trangThai = { muc: 'canh', chu: '⚠ Sàn báo ' + thieu.san + ' đơn chờ xử lý, script mới đọc được ' +
           thieu.doc + ' — kiểm tra tay trang Chờ lấy hàng' };
       } else if (hongCT.length) {
@@ -977,11 +1106,27 @@
         trangThai = { muc: 'yen', chu: 'Note: đã kiểm ' + tatCa.length + ' đơn lúc ' + gioNgan(lanOkCuoi) };
       }
       log('Xong: ' + ds.ids.length + ' đơn chưa xử lý (sàn báo ' + dem + '), ' + dangHien.length + ' dòng hiện');
-      if (!tronVen || hongCT.length) henDocLai(15000);   // chưa trọn vẹn thì 15 giây sau thử lại
+      // 1.0.2: nhật ký chuẩn — chỉ ghi khi kết quả đổi (đèn, số đơn, số dòng) hoặc 1 giờ/lần, tránh đầy
+      const kyVong = trangThai.muc + '|' + tatCa.length + '|' + dangHien.length + '|' + demTab.ht;
+      if (kyVong !== kyVongCuoi || Date.now() - lanNkVong > 3600000) {
+        kyVongCuoi = kyVong; lanNkVong = Date.now();
+        nk('doc_vong', trangThai.muc === 'yen' ? 'ok' : 'loi',
+           (trangThai.muc === 'yen' ? '' : trangThai.chu.replace(/^⚠\s*/, '') + ' · ') + 'chờ ' + tatCa.length + ' (sàn ' + dem + '), ⚡' +
+           demTab.ht + ', dòng banner ' + dangHien.length, thieu ? 'C' : (ds0 !== ds ? 'B' : 'A'), Date.now() - batDauDoc);
+      }
+      // Chưa trọn vẹn thì 15 giây sau thử lại. 1.0.2: chỉ 2 lần liền; kéo dài hơn thì theo nhịp thường 45 giây
+      // (bản cũ đọc lại mỗi 15 giây mãi khi lệch số kéo dài -> gọi API quá dày).
+      if (!tronVen || hongCT.length) {
+        soLanChuaTronVen++;
+        if (soLanChuaTronVen <= 2) henDocLai(15000);
+        else if (soLanChuaTronVen === 3) nk('doc_lai_nhanh', 'bo_qua', 'chưa trọn vẹn 3 lần liền — chuyển về nhịp 45 giây', 'C');
+      } else soLanChuaTronVen = 0;
     } catch (e) {
       if (luot !== luotDoc) return;   // vòng cũ đã bị gỡ kẹt: không ghi trạng thái
       soLanHongLienTiep++;
       log('Đọc lỗi (lần ' + soLanHongLienTiep + '):', e.message);
+      nkLap(e.matDN ? 'mat_dang_nhap' : 'doc_vong', 'loi', e.message + ' (lần ' + soLanHongLienTiep + ')', e.matDN ? 'C' : 'B', Date.now() - batDauDoc);
+      kyVongCuoi = '';
       // Lỗi thì KHÔNG xoá dòng nào đang hiện. Chỉ báo trạng thái.
       const tu = lanOkCuoi ? ' từ ' + gioNgan(lanOkCuoi) : '';
       trangThai = e.matDN
@@ -1048,6 +1193,7 @@
                   const d = (JSON.parse(xhr.responseText) || {}).data || {};
                   if (laDs) {
                     if (!chuaXL) return;
+                    if (goiChuaXL.size > 5000) goiChuaXL.clear();   // 1.0.2: không để phình mãi khi mở tab nhiều ngày
                     (d.index_list || []).forEach((x) => { if (x.package_number) goiChuaXL.add(x.package_number); });
                     trangVuaTaiDanhSach([]);
                   } else {
@@ -1117,17 +1263,20 @@
       // Bộ tự cứu: một vòng đọc treo quá 90 giây thì gỡ kẹt và đọc lại
       if (dangDoc && Date.now() - mocDoc > 90000) {
         log('Vòng đọc treo quá 90 giây — tự gỡ kẹt');
+        nk('go_ket', 'loi', 'vòng đọc treo quá 90 giây — bỏ vòng cũ, đọc lại', 'B', Date.now() - mocDoc);
         dangDoc = false;
         docVaVe();
       }
       // Quá 3 chu kỳ không đọc thành công lần nào -> trạng thái đỏ
       if (lanOkCuoi && Date.now() - lanOkCuoi > CHU_KY_DOC_GIAY * 3000 && trangThai.muc !== 'hong') {
         trangThai = { muc: 'hong', chu: '⚠ Note chưa cập nhật từ ' + gioNgan(lanOkCuoi) + ' — kiểm tra tay' };
+        nkLap('qua_3_chu_ky', 'loi', 'chưa đọc được từ ' + gioNgan(lanOkCuoi), 'C');
         ve();
       }
     }, 1500);
 
     log('Đã chạy');
+    nk('khoi_dong', 'ok', location.pathname, 'A');
   }
 
   if (document.body) batDau();
@@ -1194,7 +1343,8 @@
       const n = await xnChonHoaToc();
       if (!n) { xnBao('Không còn đơn hoả tốc nào đang chờ.', '#5b5f68'); log('Xem ngay: không có đơn hoả tốc đang chờ'); }
       else { xnBao('✔ Đã lọc ' + n + ' đơn hoả tốc — anh tick chọn rồi bấm in / giao hàng', '#14853b'); log('Xem ngay: đã lọc ' + n + ' đơn hoả tốc (không tick — bản 3.8)'); }
-    } catch (e) { xnBao('⚠ Xem ngay chưa xong: ' + e.message + ' — anh lọc tay', '#c62828'); log('Xem ngay LỖI: ' + e.message); }
+      nk('xem_ngay_hoa_toc', 'ok', n + ' đơn', 'A');
+    } catch (e) { xnBao('⚠ Xem ngay chưa xong: ' + e.message + ' — anh lọc tay', '#c62828'); log('Xem ngay LỖI: ' + e.message); nk('xem_ngay_hoa_toc', 'loi', e.message, 'C'); }
     xnDangChay = false;
   }
   function xnBatDau() {
@@ -1403,6 +1553,7 @@
       if (!tcCuHon(PHIEN_BAN, ban)) { try { localStorage.removeItem(TC.KEY); } catch (e) {} return; }
       if (!c || c.ban !== ban) { try { localStorage.setItem(TC.KEY, JSON.stringify({ ban: ban, t: Date.now() })); } catch (e) {} }
       try { log('Kiểm tra bản mới: GitHub có ' + ban + ', máy đang chạy ' + PHIEN_BAN); } catch (e) {}
+      nkLap('ban_moi', 'bo_qua', 'GitHub có ' + ban + ', máy chạy ' + PHIEN_BAN, 'A');
     } catch (e) { /* TikTok chặn kết nối ra ngoài -> bỏ qua */ }
   }
   function tcNut() {
@@ -1471,9 +1622,11 @@
       setTimeout(function () { the.classList.remove(XN2.MK + '-xn2'); }, 60000);
       xnBao('✔ Đơn ' + ten + ' đang ở giữa màn hình — anh tick chọn rồi in', '#14853b');
       log('Xem ngay đơn ' + ten + ': đã đưa ra giữa màn hình');
+      nk('xem_ngay_don', 'ok', ten, 'A');
     } catch (e) {
       xnBao('⚠ Không thấy đơn ' + ten + ' trên trang này — có thể đơn ở trang sau hoặc đã giao. Anh tìm tay giúp.', '#c62828');
       log('Xem ngay đơn ' + ten + ' LỖI: ' + e.message);
+      nk('xem_ngay_don', 'loi', ten + ': ' + e.message, 'C');
     }
   }
   function xn2Bam(ma, laHT, b, id) {
@@ -1535,7 +1688,13 @@
       b.onclick = function (ev) {
         ev.preventDefault(); ev.stopPropagation();
         let a = []; try { a = JSON.parse(localStorage.getItem('ntf-nhatky') || '[]'); } catch (e) {}
-        const chu = '[' + document.title + '] ' + location.href.split('?')[0] + ' · bản ' + PHIEN_BAN + '\n' + a.slice(-300).join('\n');
+        // 1.0.2: kèm 60 dòng nhật ký chuẩn gần nhất (giờ VN, không có Note/thông tin khách)
+        const chuan = nkDoc().slice(-60).map(function (x) {
+          return new Date(x.t + 7 * 3600000).toISOString().slice(5, 19).replace('T', ' ') + ' ' + x.buoc + ' ' + x.kq + ' ' + x.pa +
+            (x.ms ? ' ' + x.ms + 'ms' : '') + (x.loi ? ' · ' + x.loi : '');
+        });
+        const chu = '[' + document.title + '] ' + location.href.split('?')[0] + ' · bản ' + PHIEN_BAN + '\n' + a.slice(-300).join('\n') +
+          '\n--- ' + nkTomTat() + ' ---\n' + chuan.join('\n');
         const xong = function () { b.textContent = '✔'; setTimeout(function () { b.textContent = '📋'; }, 1500); };
         try { navigator.clipboard.writeText(chu).then(xong, function () { chepTay(chu, xong); }); } catch (e) { chepTay(chu, xong); }
       };
