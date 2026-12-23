@@ -26,7 +26,7 @@ Chrome dùng để canh đơn phải đang đăng nhập Shopee Kênh Người b
 
 Từ bản Shopee/TikTok 1.1.5 và Nhanh.vn 1.0.4, máy tự nạp bản mới từ đây mỗi 10 phút, không cần bấm cập nhật.
 
-Cập nhật lần cuối: 17/12/2026
+Cập nhật lần cuối: 20/12/2026
 
 | Việc | Script | Bản | Ngày | Máy dùng | Cài | Thay đổi gần nhất |
 |---|---|---|---|---|---|---|
@@ -47,7 +47,8 @@ Cập nhật lần cuối: 17/12/2026
 | Chatbot | TDG-duoke chat (bản máy nhân sự) | 1.3.8 | 17/12/2026 | Máy nhân sự | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/tdg-duoke-chat.user.js) | Giống bản máy Cao nhưng gọn hơn; tự cập nhật từ GitHub, mỗi máy tự báo bản đang chạy vào tab DUOKE – MÁY |
 | Chatbot | SPX doc don (đọc trang quản lý SPX cho bot TDG-pancake) | 1.0.7 | 17/12/2026 | Máy CAO PC | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/spx-doc-don.user.js) | Đọc danh sách đơn 5–8 phút/lần lúc 7h–12h, 15–20 phút giờ khác; lấy lý do SPX ghi và số tài xế khi đơn chuẩn bị giao. Bấm ô 🚚 góc trái dưới để dán link Apps Script |
 | Chatbot | SPX canh (tự đọc SPX trên tab Pancake / Duoke) | 1.1.2 | 17/12/2026 | Máy CAO PC | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/spx-canh.user.js) | Tự đọc đơn SPX bằng tài khoản đang đăng nhập rồi gửi về Apps Script, SPX văng tài khoản thì tự mở tab SPX để tự đăng nhập lại và báo nhóm Cao hệ thống |
-| Web SMH | **Giữ đăng nhập sonmochuong.com admin** | 1.0.3 | 19/12/2026 | Chỉ Chrome Quatang (máy CAO PC) | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/web/giu-dang-nhap-smh-admin.user.js) | Gõ cửa 2,5–3,5 phút/lần từ mọi tab đang mở để phiên quản trị không hết hạn; bị văng thì dùng tài khoản Chrome đã lưu để vào lại (xin Chrome tài khoản đã lưu, tự điền, không lưu mật khẩu; Chrome không đưa thì anh bấm 1 lần) rồi quay về đúng trang đang làm. Không lưu, không ghi mật khẩu |
+| Web SMH | **Giữ đăng nhập sonmochuong.com admin** | 1.0.4 | 24/12/2026 | Chỉ Chrome Quatang (máy CAO PC) | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/web/giu-dang-nhap-smh-admin.user.js) | Gõ cửa 2,5–3,5 phút/lần từ mọi tab đang mở để phiên quản trị không hết hạn; bị văng thì dùng tài khoản Chrome đã lưu để vào lại (xin Chrome tài khoản đã lưu, tự điền, không lưu mật khẩu; Chrome không đưa thì anh bấm 1 lần) rồi quay về đúng trang đang làm. Mất phiên khi tab không soạn thì tự vào lại; kiểm lại 1 và 5 phút sau khi vào; nhật ký từng bước tại máy. Không lưu, không ghi mật khẩu |
+| Lark | **SMH Voice (tạo giọng Vbee trên Lark MKT 10)** | 1.0.3 | 20/12/2026 | Máy Cao + Máy Giao | [cài](https://raw.githubusercontent.com/phanbacao/tdg-script/main/lark/smh-voice.user.js) | Thay extension SMH Voice 3.2.3. Tự chuyển: máy xử lý (máy ADMIN) → API Vbee → trang Vbee (chỉ máy Cao). Tốc độ 0,75–1,5×. Lần đầu: ⚙ chọn tên máy + dán mã cài đặt SMHV1 (Cao giữ, không gửi nhóm). Tắt extension cũ |
 | Đăng bài FB | Smh dang bai fb kenh 1 | 6.37 | 07/11/2026 | Máy Cao + Máy Giao | [kho riêng](https://github.com/phanbacao/smh-dang-bai-fb) | (đang ở kho smh-dang-bai-fb) |
 
 ## Công cụ web (mở bằng trình duyệt, không cần cài)

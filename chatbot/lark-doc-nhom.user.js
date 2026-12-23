@@ -1,14 +1,18 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.0.5
+// @version      1.0.9
 // @description  Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
+// @match        https://*.larksuite.com/*
+// @match        https://docs.google.com/*
+// @match        https://script.google.com/*
 // @run-at       document-idle
 // @noframes
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_openInTab
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/lark-doc-nhom.user.js
@@ -16,9 +20,30 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.5';
+  var VER = '1.0.9';
+  // 1.0.9 (tổng kiểm tra 24/12): nhật ký tại máy (GM 'tdg_nk', 500 dòng / 7 ngày, xem: tdgNhatKy_larkDoc() trong Console); lời gọi Apps Script bị huỷ không còn treo mãi.
+  function nk(buoc, kq, loi, pa, ms, ghi) { try { var a = GM_getValue('tdg_nk'); if (!Array.isArray(a)) a = []; var now = Date.now(); a.push({ t: now, may: (GM_getValue('may') || ''), ban: VER, buoc: buoc, kq: kq, loi: String(loi || '').slice(0, 200), pa: pa || 'A', ms: ms || 0, ghi: ghi || '' }); a = a.filter(function (x) { return now - x.t < 7 * 864e5; }); if (a.length > 500) a = a.slice(a.length - 500); GM_setValue('tdg_nk', a); } catch (e) { } }
+  try { (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).tdgNhatKy_larkDoc = function () { try { var a = GM_getValue('tdg_nk') || []; console.table(a.map(function (x) { return { gio: new Date(x.t).toLocaleString('vi-VN'), ban: x.ban, buoc: x.buoc, kq: x.kq, pa: x.pa, ms: x.ms, loi: x.loi, ghi: x.ghi }; })); return a.length + ' dòng'; } catch (e) { return e.message; } }; } catch (e) { }
+  // 1.0.8: giữ thẻ Lark. Trang nhắn tin ghi nhịp 'song' 30 giây/lần và giữ khoá Web Lock để Chrome không tự tắt thẻ.
+  // Các thẻ Lark/Google khác trên Chrome này canh nhịp: mất quá 3 phút thì tự mở lại trang nhắn tin (chờ 5, 10, 20, 40, 60 phút giữa các lần).
+  var LARK_MSG = 'https://zgml41unmm8.sg.larksuite.com/next/messenger/';
+  if (!/^\/next\/messenger/.test(location.pathname)) { canhThe(); return; }
+  function canhThe() {
+    function gg(k, d) { try { var v = GM_getValue(k); return v == null ? d : v; } catch (e) { return d; } }
+    function ss(k, v) { try { GM_setValue(k, v); } catch (e) { } }
+    setInterval(function () {
+      if (gg('dung107', false)) return;
+      var now = Date.now(), song = gg('song', 0), mo = gg('moLai', 0), lan = gg('moLaiLan', 0);
+      if (!song) { ss('song', now); return; }               // lần đầu lên 1.0.8: chưa biết nhịp, chờ trang nhắn tin ghi
+      if (now - song < 3 * 60e3) { if (lan) ss('moLaiLan', 0); return; }
+      if (now - mo < Math.min(60, 5 * Math.pow(2, lan)) * 60e3) return;
+      ss('moLai', now); ss('moLaiLan', lan + 1);
+      try { GM_openInTab(LARK_MSG, { active: false, insert: true }); nk('mo_lai_the', 'ok', 'mất nhịp ' + Math.round((now - song) / 60e3) + ' phút', 'B', 0, 'lần ' + (lan + 1)); } catch (e) { nk('mo_lai_the', 'loi', e.message, 'B'); }
+    }, 60e3 + Math.floor(Math.random() * 15e3));
+  }
   var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
   var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
+  var DOC_TIEN = false;        // 1.0.6: tạm bỏ đọc nhóm Tiền vào (anh Cao 19/12: nhân viên tự kiểm tiền) – bật lại = true
   var KY_TIEN = 60e3;          // đọc nhóm Tiền vào 1 phút/lần (nằm sẵn ở nhóm này)
   var NGAY_DON = 3;            // đọc lại chuỗi của tin trong 3 ngày (giống bot quét)
   var NGHI_TAY = 3 * 60e3;     // người đang dùng tab → chờ 3 phút không động tay mới đổi nhóm
@@ -41,10 +66,10 @@
     return new Promise(function (ok, no) {
       GM_xmlhttpRequest({ method: 'POST', url: h, data: JSON.stringify(obj), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, timeout: 90000,
         onload: function (r) { try { var j = JSON.parse(r.responseText); if (j && j.ok) ok(j); else no(new Error((j && j.error) || 'Apps Script trả lỗi')); } catch (e) { no(new Error('Apps Script trả ' + r.status)); } },
-        onerror: function () { no(new Error('mạng lỗi')); }, ontimeout: function () { no(new Error('quá 90 giây')); } });
+        onerror: function () { no(new Error('mạng lỗi')); }, onabort: function () { no(new Error('lời gọi bị huỷ')); }, ontimeout: function () { no(new Error('quá 90 giây')); } });
     });
   }
-  async function guiLai(obj) { var e0; for (var i = 0; i < 3; i++) { try { return await gui(obj); } catch (e) { e0 = e; if (/chưa có link/.test(e.message)) break; await cho(15000 * (i + 1)); } } throw e0; } // dự phòng: thử lại 3 lần
+  async function guiLai(obj) { var e0, t0 = Date.now(); for (var i = 0; i < 3; i++) { try { var j = await gui(obj); if (i) nk('gui_as', 'ok', '', 'B', Date.now() - t0, 'lần ' + (i + 1)); return j; } catch (e) { e0 = e; nk('gui_as', 'loi', e.message, i ? 'B' : 'A', Date.now() - t0, 'lần ' + (i + 1)); if (/chưa có link/.test(e.message)) break; await cho(15000 * (i + 1)); } } nk('gui_as', 'loi', 'thử 3 lần đều lỗi – giữ tin, lần sau đọc gửi lại', 'C', Date.now() - t0); throw e0; } // dự phòng: thử lại 3 lần
 
   // ---------- 1 tab duy nhất chạy ----------
   function giuKhoa() { try { var k = JSON.parse(LS.getItem('tdg_lark_doc_khoa') || '{}'); if (k.tab && k.tab !== tab && Date.now() - k.at < 150e3) return false; LS.setItem('tdg_lark_doc_khoa', JSON.stringify({ tab: tab, at: Date.now() })); return true; } catch (e) { return true; } }
@@ -92,16 +117,19 @@
     // dự phòng: ô tìm kiếm của Lark (1.0.4: bấm ô "Lịch sử tìm kiếm" trước, rồi mới gõ tên)
     var o = document.querySelector('.appNavbar-search-input'); if (!o) throw new Error('không thấy ô tìm kiếm Lark');
     nhanChuot(o); await doi(function () { return document.querySelector('.larklet-modal-container'); }, 4000);
+    var mdNay = function () { return document.querySelector('.larklet-modal-container') || document; }; /* 1.0.7: Lark vẽ lại khung tìm kiếm → luôn lấy khung mới nhất */
     var md = document.querySelector('.larklet-modal-container'); if (!md) throw new Error('không mở được ô tìm kiếm Lark');
     var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
-    var ketQua = function () { var t = function (q) { return [].slice.call(md.querySelectorAll(q)).filter(function (e) { return rx.test(e.textContent); })[0]; }; return t('.group-chat-card-info') || t('.common-items-wrapper'); };
-    var chip = [].slice.call(md.querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
-    if (chip) nhanChuot(chip);
-    else {
-      var ed = md.querySelector('[contenteditable=true], input');
+    var ketQua = function () { var t = function (q) { return [].slice.call(mdNay().querySelectorAll(q)).filter(function (e) { return rx.test(e.textContent); })[0]; }; return t('.group-chat-card-info') || t('.common-items-wrapper'); };
+    await cho(1500); // 1.0.7: chờ khung tìm kiếm sẵn sàng rồi mới bấm (bấm sớm thì Lark bỏ qua)
+    var hang = null;
+    var chip = [].slice.call(mdNay().querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
+    if (chip) { nhanChuot(chip); await doi(function () { return (hang = ketQua()); }, 6000); }
+    if (!hang) { // dự phòng: gõ tên vào ô tìm kiếm
+      var ed = mdNay().querySelector('[contenteditable=true], input');
       if (ed) { ed.focus(); if (ed.tagName === 'INPUT') { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(ed, ten); ed.dispatchEvent(new Event('input', { bubbles: true })); } else { document.execCommand('selectAll', false, null); document.execCommand('insertText', false, ten); } }
+      await doi(function () { return (hang = ketQua()); }, 10000);
     }
-    var hang = null; await doi(function () { return (hang = ketQua()); }, 6000);
     if (!hang) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); throw new Error('tìm không thấy nhóm "' + ten + '"'); }
     nhanChuot(hang);
     if (!(await doi(function () { return tieuDe() === ten; }, 8000))) throw new Error('không mở được nhóm "' + ten + '"');
@@ -161,6 +189,7 @@
     var j = await guiLai({ action: 'larktinlo', nhom: NHOM_DON, items: moi });
     moi.forEach(function (x) { cu[x.id] = x.text.length; }); Object.keys(cu).forEach(function (k) { if (luc(k) < Date.now() - 10 * 864e5) delete cu[k]; }); s('daGuiDon', cu);
     st.guiDon = hhmm(Date.now()) + ' · ' + soGoc + ' tin, ' + soTl + ' trả lời, mới ' + moi.length + ' (bảng thêm ' + (j.them || 0) + ')';
+    nk('doc_don', 'ok', '', 'A', 0, soGoc + ' tin, ' + soTl + ' trả lời, mới ' + moi.length + ', bảng thêm ' + (j.them || 0));
   }
   async function docTien(lanDau) {
     await moNhom(NHOM_TIEN); await doi(function () { return tinTrang().length; }, 8000);
@@ -190,7 +219,7 @@
     await doc(lanDau); docLuc[ten] = nhip[ten] = Date.now();
     if (canDanh) {
       try { await danhDauChuaDoc(ten); st.chuaDoc = ten + ' ' + hhmm(Date.now()); }
-      catch (e) { var m = e.message; st.loi = m; gui({ action: ten === NHOM_DON ? 'larktinlo' : 'larktv', nhom: ten, items: [], loi: m }).catch(function () { }); baoMay('⚠ ' + m); }
+      catch (e) { var m = e.message; st.loi = m; nk('tra_chua_doc', 'loi', m, 'A'); gui({ action: ten === NHOM_DON ? 'larktinlo' : 'larktv', nhom: ten, items: [], loi: m }).catch(function () { }); baoMay('⚠ ' + m); }
     }
     var fs = feedNgay(ten); if (fs) s('ky_' + ten, kyFeed(fs));
     if (tieuDe() === ten) s('cuoi_' + ten, cuoiTrang());
@@ -200,14 +229,14 @@
   // ---------- vòng chạy ----------
   var lanDon = 0, lanTien = 0, dangChay = false, batDau = Date.now();
   async function vong() {
-    if (g('dung', false) || !giuKhoa() || dangChay) { ve(); return; } // 1.0.2: giữ khoá cả khi đang đọc lâu
+    if (g('dung107', false) || !giuKhoa() || dangChay) { ve(); return; } // 1.0.2: giữ khoá cả khi đang đọc lâu
     if (Date.now() - tay < NGHI_TAY) { st.dang = '⏸ đang có người dùng tab – chờ'; ve(); return; }
     dangChay = true;
     try {
-      if (Date.now() - lanDon >= KY_DON) { try { lanDon = await chayNhom(NHOM_DON, lanDon, 60 * 60e3, docDon); if (/^Tạo đơn/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tạo đơn: ' + e.message; lanDon = Date.now() - KY_DON + 2 * 60e3; gui({ action: 'larktinlo', nhom: NHOM_DON, items: [], loi: e.message }).catch(function () { }); } }
-      if (Date.now() - lanTien >= KY_TIEN) { try { lanTien = await chayNhom(NHOM_TIEN, lanTien, 10 * 60e3, docTien); if (/^Tiền/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tiền vào: ' + e.message; lanTien = Date.now(); gui({ action: 'larktv', nhom: NHOM_TIEN, items: [], loi: e.message }).catch(function () { }); } }
+      if (Date.now() - lanDon >= KY_DON) { try { lanDon = await chayNhom(NHOM_DON, lanDon, 60 * 60e3, docDon); if (/^Tạo đơn/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tạo đơn: ' + e.message; nk('doc_don', 'loi', e.message, 'B'); lanDon = Date.now() - KY_DON + 2 * 60e3; gui({ action: 'larktinlo', nhom: NHOM_DON, items: [], loi: e.message }).catch(function () { }); } }
+      if (DOC_TIEN && Date.now() - lanTien >= KY_TIEN) { try { lanTien = await chayNhom(NHOM_TIEN, lanTien, 10 * 60e3, docTien); if (/^Tiền/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tiền vào: ' + e.message; lanTien = Date.now(); gui({ action: 'larktv', nhom: NHOM_TIEN, items: [], loi: e.message }).catch(function () { }); } }
     } finally { dangChay = false; st.dang = ''; ve(); }
-    if (Date.now() - batDau > 6 * 3600e3 && Date.now() - tay > NGHI_TAY) location.reload(); // 6 tiếng tải lại trang cho nhẹ
+    if (Date.now() - batDau > 6 * 3600e3 && Date.now() - tay > NGHI_TAY) { nk('tai_lai_trang', 'ok', '', 'A', 0, '6 giờ'); location.reload(); } // 6 tiếng tải lại trang cho nhẹ
   }
 
   // ---------- ô trạng thái ----------
@@ -215,15 +244,18 @@
   o.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#fff;color:#333;border:1px solid #ccc;border-radius:6px;padding:4px 8px;font:11px/1.45 sans-serif;max-width:340px;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer';
   o.title = 'Bấm: dán link Apps Script TDG-pancake · Bấm giữ Shift: tạm dừng / chạy lại';
   o.addEventListener('click', function (e) {
-    if (e.shiftKey) { s('dung', !g('dung', false)); ve(); return; }
+    if (e.shiftKey) { s('dung107', !g('dung107', false)); ve(); return; }
     var h = prompt('Link Apps Script của bot TDG-pancake (…/exec):', hook()); if (h != null && /^https:\/\/script\.google\.com\/.+\/exec/.test(h.trim())) { s('hook', h.trim()); baoMay(); }
     ve();
   });
   function ve() {
-    o.innerHTML = '<b>TDG Lark doc nhom ' + VER + '</b>' + (g('dung', false) ? ' · <b style="color:#c62828">tạm dừng</b>' : '') + (!hook() ? ' · <b style="color:#c62828">chưa có link Apps Script</b>' : '')
-      + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + '<br>Tiền vào: ' + (st.guiTien || '–') + (st.chuaDoc ? '<br>Trả dấu chưa đọc: ' + st.chuaDoc : '') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
+    o.innerHTML = '<b>TDG Lark doc nhom ' + VER + '</b>' + (g('dung107', false) ? ' · <b style="color:#c62828">tạm dừng</b>' : '') + (!hook() ? ' · <b style="color:#c62828">chưa có link Apps Script</b>' : '')
+      + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + (DOC_TIEN ? '<br>Tiền vào: ' + (st.guiTien || '–') : '<br>Tiền vào: tạm tắt') + (st.chuaDoc ? '<br>Trả dấu chưa đọc: ' + st.chuaDoc : '') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
   }
   document.body.appendChild(o); ve();
+  function nhipSong() { s('song', Date.now()); if (g('moLaiLan', 0)) s('moLaiLan', 0); }
+  nhipSong(); setInterval(nhipSong, 30e3); nk('khoi_dong', 'ok', '', 'A', 0, location.pathname);
+  try { if (navigator.locks) navigator.locks.request('tdg-lark-giu-the', function () { return new Promise(function () { }); }); } catch (e) { } // Chrome không tự tắt thẻ đang giữ Web Lock
   if (hook()) baoMay();
   setTimeout(vong, 8000); setInterval(vong, 30000);
 })();

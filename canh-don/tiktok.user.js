@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.1.6
+// @version      1.1.8
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -272,7 +272,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.1.6'; // 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.1.8'; // 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -1286,7 +1286,7 @@
   const HUB_URL = BI_MAT.HUB_URL || 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
   const FILE_HUB = 'tiktok';   // bản 1.1: 1 bản cho 2 shop
   const SAN_HUB = CAU_HINH.TEN_SAN === 'Shopee' ? 'shopee' : 'tiktok';
-  const HUB = { token: String(GM_getValue('hub_token', '') || ''), hong: 0, song: { tt: '', t: 0 }, kt: 0, baoKt: 0, thuDangKy: 0, moTam: false, loi: '', choSong: null };
+  const HUB = { token: String(GM_getValue('hub_token', '') || ''), hong: 0, song: { tt: '', t: 0 }, kt: 0, baoKt: 0, loiTu: 0, thuDangKy: 0, moTam: false, loi: '', choSong: null };
   let MAY = (function () { try { return JSON.parse(GM_getValue('may_canh', '{}') || '{}') || {}; } catch (e) { return {}; } })();
   function luuMay(c) { MAY = c; try { GM_setValue('may_canh', JSON.stringify(c)); } catch (e) {} }
   function coHub() { return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(HUB_URL); }
@@ -1302,12 +1302,24 @@
         onload: function (r) {
           let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
           if (j && j.kt) { HUB.kt = Number(j.kt); kiemNoiTong(); }
+          if (j) HUB.loiTu = 0; else hubKhongTraLoi();
           if (j && j.loi === 'can_dang_ky') { HUB.token = ''; GM_setValue('hub_token', ''); }
           ket(j);
         },
-        onerror: function () { ket(null); }, ontimeout: function () { ket(null); },
+        onerror: function () { hubKhongTraLoi(); ket(null); }, ontimeout: function () { hubKhongTraLoi(); ket(null); },
       });
     } catch (e) { ket(null); }
+  }
+  // 1.1.8: nơi tổng không trả lời (sập, lỗi mạng Google) liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống, 1 lần/giờ.
+  function hubKhongTraLoi() {
+    try {
+      if (!HUB.loiTu) HUB.loiTu = Date.now();
+      if (!MAY.cao || !trongGioLamViec()) return;
+      const tre = Date.now() - HUB.loiTu;
+      if (tre < 10 * 60000 || Date.now() - HUB.baoKt < 60 * 60000) return;
+      HUB.baoKt = Date.now();
+      tinHeThong('lỗi: nơi tổng không trả lời ' + Math.round(tre / 60000) + ' phút — tin đơn vẫn gửi thẳng Lark, nhưng máy văng sẽ KHÔNG có cảnh báo. Cần mở trang nơi tổng kiểm tra.');
+    } catch (e) {}
   }
   async function sha256Hex(s) {
     const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s)));
@@ -1357,6 +1369,14 @@
       if (tre < 10 * 60000 || Date.now() - HUB.baoKt < 60 * 60000) return;
       HUB.baoKt = Date.now();
       tinHeThong('nơi tổng ngừng kiểm ' + Math.round(tre / 60000) + ' phút: máy văng sẽ KHÔNG có cuộc gọi báo. Cần mở trang Apps Script nơi tổng kiểm tra trigger.');
+    } catch (e) {}
+  }
+  // 1.1.7: tin IM LẶNG cho nơi tổng (dich 'im'): nơi tổng chỉ ghi, KHÔNG gửi nhóm Lark.
+  // Nơi tổng lỗi thì bỏ qua (không bao giờ gửi thẳng Lark tin này). Cần nơi tổng 1.1.7 trở lên.
+  function baoNoiTongIm(text) {
+    try {
+      if (!coHub() || !HUB.token || !text) return;
+      hubGoi({ loai: 'tin', token: HUB.token, dich: 'im', text: String(text) }, function (j) { if (!j || !j.ok) log('nơi tổng chưa nhận tin im: ' + (j ? j.loi : 'mạng')); }, 15000);
     } catch (e) {}
   }
   // Gửi 1 tin qua nơi tổng; hỏng/chậm thì gọi guiThang() để gửi thẳng Lark như cũ.
@@ -2812,8 +2832,11 @@
         if (daHuyBo) {
           for (const h of bienMat) {
             const huy = !!daHuyBo[h.ma];
-            if (h.daBao) { if (huy) guiLark(tinDaHuy(h.tinHuy || h.tinDon)); }
-            else if (!huy) guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
+            if (h.daBao) {
+              if (huy) guiLark(tinDaHuy(h.tinHuy || h.tinDon));
+              else baoNoiTongIm(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));   // 1.1.7: báo im nơi tổng
+            } else if (!huy) guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
+            else baoNoiTongIm('ĐÃ HUỶ trước khi báo: ' + h.ma);                                    // 1.1.7: Nhanh.vn khỏi báo thay
           }
         } else {
           // 1.1.4 phương án B: tra danh sách huỷ lỗi -> giữ lại, vòng sau tra tiếp (tối đa 3 vòng ≈ 15 phút)

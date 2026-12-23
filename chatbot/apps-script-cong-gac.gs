@@ -1,4 +1,11 @@
 
+// ===================== (3.3 · 24/12/2026) báo sống giữ thêm: tuổi danh sách chờ (wage, giây), vòng đang kẹt (bz), số lần dùng phương án B/C trong 24 giờ (nb/nc), số dòng nhật ký bị bỏ (drop) =====================
+// ===================== (3.2 · 23/12/2026) lệnh maBot: máy Cao đẩy mã lên tab MÃ BOT (cần mã quản trị) =====================
+// ===================== (3.1 · 23/12/2026) KIỂM KẾT QUẢ GHI + MÁY BÁO CÒN SỐNG =====================
+// - Mỗi dòng bot gửi có mã riêng (rid): dòng đã ghi rồi mà gửi lại (bot gửi lại khi chưa chắc) thì bỏ qua, không ghi trùng (nhớ 6 tiếng).
+// - Trả về rõ ràng {ok:true} khi doPost_cu ghi xong, {ok:false,error} khi doPost_cu lỗi → bot biết dòng nào cần gửi lại.
+// - kind 'song': máy báo còn sống 15 phút/lần (giữ trong Thuộc tính tập lệnh TDG_SONG, không ghi Sheet). kind 'songXem': đọc lại để máy Cao
+//   và dự án "TDG-duoke canh máy" (báo nhóm Lark khi không máy nào chạy) kiểm tra. Không cần quyền mới (không UrlFetch, không trình kích hoạt).
 // ===================== (3.0 · 17/12/2026) CHẶN GHI TỪ NGOÀI =====================
 // Link /exec ai cũng gửi được, nên mọi lệnh ghi đi qua cổng gác này trước rồi mới tới doPost_cu (mã cũ, giữ nguyên).
 // - Lệnh thường của bot (nhật ký, phản hồi, hỏi–đáp, lời dặn, bảng máy, theo dõi khách): vẫn nhận, nhưng chỉ đúng các tab cho phép và giới hạn độ dài.
@@ -45,8 +52,51 @@ function doPost(e) {
     } finally { lock.releaseLock(); }
   }
   if (d.kind === 'qtCheck') return gacTraVe_({ ok: true, coQt: qtList_().length > 0, cuaMay: laQuanTri_(d) });
+  if (d.kind === 'maBot') { if (!laQuanTri_(d)) return gacTraVe_({ ok: false, error: 'Chặn: đẩy mã MÃ BOT cần mã quản trị' }); return maBot_(d); }
+  if (d.kind === 'song') return songGhi_(d, raw);
+  if (d.kind === 'songXem') return gacTraVe_({ ok: true, song: songDoc_(), now: Date.now() });
   var why = gacLyDo_(d, raw);
   if (why) { console.warn('Chặn ghi: ' + why + ' · ' + String(d.kind || '') + '/' + String(d.action || '') + '/' + String(d.tab || '') + ' · ' + String(d.nguoi || '')); return gacTraVe_({ ok: false, error: 'Chặn: ' + why }); }
-  if (d.qt) { delete d.qt; e = { postData: { contents: JSON.stringify(d), type: 'text/plain' }, parameter: (e && e.parameter) || {} }; } // không ghi mã quản trị vào Sheet
-  return doPost_cu(e);
+  var rid = String(d.rid || '').slice(0, 40), cache = rid ? CacheService.getScriptCache() : null;
+  if (cache && cache.get('rid_' + rid)) return gacTraVe_({ ok: true, rid: rid, trung: true }); // đã ghi rồi → không ghi lại
+  if (d.qt || d.rid) { delete d.qt; delete d.rid; e = { postData: { contents: JSON.stringify(d), type: 'text/plain' }, parameter: (e && e.parameter) || {} }; } // không ghi mã quản trị / mã dòng vào Sheet
+  var out, txt = '', j = null;
+  try { out = doPost_cu(e); } catch (x) { console.error('doPost_cu lỗi: ' + x); return gacTraVe_({ ok: false, error: 'Lỗi ghi: ' + String(x && x.message || x).slice(0, 200) }); }
+  try { txt = out && out.getContent ? String(out.getContent()) : ''; } catch (x) { txt = ''; }
+  try { j = JSON.parse(txt); } catch (x) { j = null; }
+  if (j && j.ok === false) return gacTraVe_({ ok: false, error: String(j.error || j.message || 'doPost_cu báo lỗi').slice(0, 200) });
+  if (cache) cache.put('rid_' + rid, '1', 21600);
+  if (j && typeof j === 'object' && !Array.isArray(j)) { if (!('ok' in j)) j.ok = true; if (rid) j.rid = rid; return gacTraVe_(j); } // giữ nguyên các trường doPost_cu trả về
+  return gacTraVe_({ ok: true, rid: rid, cu: txt.slice(0, 500) });
+}
+var SONG_PROP_ = 'TDG_SONG';
+function songDoc_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(SONG_PROP_) || '{}') || {}; } catch (x) { return {}; } }
+function songGhi_(d, raw) {
+  if (raw.length > 2000) return gacTraVe_({ ok: false, error: 'Chặn: quá dài' });
+  var mid = String(d.mid || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20); if (!mid) return gacTraVe_({ ok: false, error: 'Chặn: thiếu mã máy' });
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var m = songDoc_(), now = Date.now();
+    m[mid] = { t: now, who: String(d.who || '').slice(0, 40), ver: String(d.ver || '').slice(0, 12), ed: d.ed === 'chat' ? 'chat' : 'full', host: String(d.host || '').slice(0, 30), dn: !!d.dn, kb: Number(d.kb) || 0, q: Number(d.q) || 0, cho: Number(d.cho) || 0, auto: !!d.auto, gok: Number(d.gok) || 0, gloi: Number(d.gloi) || 0, hok: Number(d.hok) || 0, hloi: Number(d.hloi) || 0, noai: Number(d.noai) || 0, wage: Number(d.wage) || 0, bz: String(d.bz || '').replace(/[^a-z]/g, '').slice(0, 5), nb: Number(d.nb) || 0, nc: Number(d.nc) || 0, drop: Number(d.drop) || 0 }; // (3.3) tình trạng vòng chạy + số lần phương án B/C trong 24 giờ
+    Object.keys(m).forEach(function (k) { if (now - (m[k].t || 0) > 14 * 86400000) delete m[k]; });
+    var ks = Object.keys(m).sort(function (a, b) { return m[b].t - m[a].t; }); ks.slice(40).forEach(function (k) { delete m[k]; });
+    PropertiesService.getScriptProperties().setProperty(SONG_PROP_, JSON.stringify(m));
+    return gacTraVe_({ ok: true });
+  } finally { lock.releaseLock(); }
+}
+// (3.2) ĐẨY MÃ LÊN TAB MÃ BOT TỪ MÁY CAO: mỗi lần 1 ô (dòng 2 = bản máy Cao, dòng 3 = bản nhân sự; ô E–M, '#' + mã), ghi số bản (B:C) sau cùng.
+function maBot_(d) {
+  var row = d.ed === 'full' ? 2 : d.ed === 'chat' ? 3 : 0; if (!row) return gacTraVe_({ ok: false, error: 'thiếu bản (full/chat)' });
+  var sh = ss_().getSheetByName('MÃ BOT'); if (!sh) return gacTraVe_({ ok: false, error: 'không thấy tab MÃ BOT' });
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (d.o !== undefined && d.o !== null && d.o !== '') {
+      var o = Number(d.o), t = String(d.text || ''); if (!(o >= 0 && o < 9)) return gacTraVe_({ ok: false, error: 'ô sai' });
+      if (t.length > 49800) return gacTraVe_({ ok: false, error: 'ô quá 49800 ký tự' });
+      sh.getRange(row, 5 + o).setValue('#' + t); SpreadsheetApp.flush();
+      return gacTraVe_({ ok: true, o: o, n: t.length });
+    }
+    if (d.ver) { sh.getRange(row, 2, 1, 2).setValues([['#' + String(d.ver).slice(0, 12), String(d.luc || '').slice(0, 30)]]); SpreadsheetApp.flush(); return gacTraVe_({ ok: true, ver: d.ver }); }
+    return gacTraVe_({ ok: false, error: 'thiếu ô hoặc số bản' });
+  } finally { lock.releaseLock(); }
 }
