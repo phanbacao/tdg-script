@@ -1,4 +1,9 @@
 
+// ===================== (3.1 · 23/12/2026) KIỂM KẾT QUẢ GHI + MÁY BÁO CÒN SỐNG =====================
+// - Mỗi dòng bot gửi có mã riêng (rid): dòng đã ghi rồi mà gửi lại (bot gửi lại khi chưa chắc) thì bỏ qua, không ghi trùng (nhớ 6 tiếng).
+// - Trả về rõ ràng {ok:true} khi doPost_cu ghi xong, {ok:false,error} khi doPost_cu lỗi → bot biết dòng nào cần gửi lại.
+// - kind 'song': máy báo còn sống 15 phút/lần (giữ trong Thuộc tính tập lệnh TDG_SONG, không ghi Sheet). kind 'songXem': đọc lại để máy Cao
+//   và dự án "TDG-duoke canh máy" (báo nhóm Lark khi không máy nào chạy) kiểm tra. Không cần quyền mới (không UrlFetch, không trình kích hoạt).
 // ===================== (3.0 · 17/12/2026) CHẶN GHI TỪ NGOÀI =====================
 // Link /exec ai cũng gửi được, nên mọi lệnh ghi đi qua cổng gác này trước rồi mới tới doPost_cu (mã cũ, giữ nguyên).
 // - Lệnh thường của bot (nhật ký, phản hồi, hỏi–đáp, lời dặn, bảng máy, theo dõi khách): vẫn nhận, nhưng chỉ đúng các tab cho phép và giới hạn độ dài.
@@ -45,8 +50,34 @@ function doPost(e) {
     } finally { lock.releaseLock(); }
   }
   if (d.kind === 'qtCheck') return gacTraVe_({ ok: true, coQt: qtList_().length > 0, cuaMay: laQuanTri_(d) });
+  if (d.kind === 'song') return songGhi_(d, raw);
+  if (d.kind === 'songXem') return gacTraVe_({ ok: true, song: songDoc_(), now: Date.now() });
   var why = gacLyDo_(d, raw);
   if (why) { console.warn('Chặn ghi: ' + why + ' · ' + String(d.kind || '') + '/' + String(d.action || '') + '/' + String(d.tab || '') + ' · ' + String(d.nguoi || '')); return gacTraVe_({ ok: false, error: 'Chặn: ' + why }); }
-  if (d.qt) { delete d.qt; e = { postData: { contents: JSON.stringify(d), type: 'text/plain' }, parameter: (e && e.parameter) || {} }; } // không ghi mã quản trị vào Sheet
-  return doPost_cu(e);
+  var rid = String(d.rid || '').slice(0, 40), cache = rid ? CacheService.getScriptCache() : null;
+  if (cache && cache.get('rid_' + rid)) return gacTraVe_({ ok: true, rid: rid, trung: true }); // đã ghi rồi → không ghi lại
+  if (d.qt || d.rid) { delete d.qt; delete d.rid; e = { postData: { contents: JSON.stringify(d), type: 'text/plain' }, parameter: (e && e.parameter) || {} }; } // không ghi mã quản trị / mã dòng vào Sheet
+  var out, txt = '', j = null;
+  try { out = doPost_cu(e); } catch (x) { console.error('doPost_cu lỗi: ' + x); return gacTraVe_({ ok: false, error: 'Lỗi ghi: ' + String(x && x.message || x).slice(0, 200) }); }
+  try { txt = out && out.getContent ? String(out.getContent()) : ''; } catch (x) { txt = ''; }
+  try { j = JSON.parse(txt); } catch (x) { j = null; }
+  if (j && j.ok === false) return gacTraVe_({ ok: false, error: String(j.error || j.message || 'doPost_cu báo lỗi').slice(0, 200) });
+  if (cache) cache.put('rid_' + rid, '1', 21600);
+  if (j && typeof j === 'object' && !Array.isArray(j)) { if (!('ok' in j)) j.ok = true; if (rid) j.rid = rid; return gacTraVe_(j); } // giữ nguyên các trường doPost_cu trả về
+  return gacTraVe_({ ok: true, rid: rid, cu: txt.slice(0, 500) });
+}
+var SONG_PROP_ = 'TDG_SONG';
+function songDoc_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(SONG_PROP_) || '{}') || {}; } catch (x) { return {}; } }
+function songGhi_(d, raw) {
+  if (raw.length > 2000) return gacTraVe_({ ok: false, error: 'Chặn: quá dài' });
+  var mid = String(d.mid || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20); if (!mid) return gacTraVe_({ ok: false, error: 'Chặn: thiếu mã máy' });
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var m = songDoc_(), now = Date.now();
+    m[mid] = { t: now, who: String(d.who || '').slice(0, 40), ver: String(d.ver || '').slice(0, 12), ed: d.ed === 'chat' ? 'chat' : 'full', host: String(d.host || '').slice(0, 30), dn: !!d.dn, kb: Number(d.kb) || 0, q: Number(d.q) || 0, cho: Number(d.cho) || 0, auto: !!d.auto };
+    Object.keys(m).forEach(function (k) { if (now - (m[k].t || 0) > 14 * 86400000) delete m[k]; });
+    var ks = Object.keys(m).sort(function (a, b) { return m[b].t - m[a].t; }); ks.slice(40).forEach(function (k) { delete m[k]; });
+    PropertiesService.getScriptProperties().setProperty(SONG_PROP_, JSON.stringify(m));
+    return gacTraVe_({ ok: true });
+  } finally { lock.releaseLock(); }
 }
