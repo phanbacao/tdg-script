@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.0.5
+// @version      1.0.6
 // @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn hôm nay cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 6:00–21:00, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc chưa xử lý và gửi về nơi tổng. Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @match        https://ai.duoke.com/*
@@ -77,7 +77,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.5'; // 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
+  const PHIEN_BAN = '1.0.6'; // 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
 
   /* ==========================================================================
      BẢN 1.0.4 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -320,7 +320,7 @@
   }
   const chuaXong = (o) => !XONG_RE.test(String((o.info || {}).statusName || ''));
   // chỉ đơn tạo trong 3 giờ gần đây (nơi tổng nhớ mã máy sàn đã báo 6 giờ) để lần đầu cài không báo lại đơn cũ
-  const moiDay = (o) => { const t = Date.parse(String((o.info || {}).createdDateTime || '').replace(' ', 'T') + '+07:00'); return !t || now() - t < 3 * 3600000; };
+  const moiDay = (o) => { const t = Date.parse(String((o.info || {}).createdDateTime || '').replace(' ', 'T') + '+07:00'); return !t || now() - t < 14 * 3600000; };   // 1.0.6: 14 giờ (trước 3)
 
   /* ------------------------------- nơi tổng ------------------------------- */
   const coHub = () => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(HUB_URL);
