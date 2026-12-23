@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-duoke chat
 // @namespace    smh.duoke
-// @version      1.3.11
+// @version      1.3.12
 // @description  Bot gợi ý 3 phương án trả lời khách trong Duoke cho Sơn Mộc Hương & Trầm Hương Hà Xá – đọc kho tri thức từ Google Sheet, soạn câu trả lời theo giọng nhân viên, nhận đúng khách theo khung chat, ghi nhật ký đầy đủ và nhận phản hồi để sửa kho tri thức
 // @match        https://web.duoke.com/*
 // @match        https://ai.duoke.com/*
@@ -15,7 +15,7 @@
   'use strict';
   // (1.3.3) TỰ CẬP NHẬT KHÔNG CẦN CHỜ TAMPERMONKEY: có mã bản mới hơn đã tải sẵn (từ GitHub, dự phòng Sheet – 1.3.8) → chạy mã đó thay cho bản này
   {
-    const HV = '1.3.11', HED = 'chat', HKEY = 'tdg_code_' + HED;
+    const HV = '1.3.12', HED = 'chat', HKEY = 'tdg_code_' + HED;
     const vn = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0).concat([0, 0, 0]).slice(0, 3).reduce((a, x) => a * 1000 + x, 0);
     let c = null; try { c = JSON.parse(localStorage.getItem(HKEY) || 'null'); } catch (e) { c = null; }
     const BAD = 'tdg_code_bad_' + HED; let bad = ''; try { bad = localStorage.getItem(BAD) || ''; } catch (e) { } // (D2) nhớ bản tải sẵn đã chạy hỏng → không chạy/cất lại bản đó
@@ -34,7 +34,7 @@
   window.__TDG_LOADED = true;
 
   // ===================== CẤU HÌNH MẶC ĐỊNH =====================
-  const VERSION = '1.3.11';
+  const VERSION = '1.3.12';
   // (1.1.2) địa chỉ kiểm tra bản mới trên Sheet (Apps Script 2.7) – bot tự báo khi có bản mới hơn
   const UPDATE_URL = 'https://script.google.com/macros/s/AKfycbzvHuG_u0_S_bpsw4E9d4xX8zM5-JyKu40byNGFAJE3Wb_ykfdw5PzJ-z2js83oXUzQMQ/exec';
   const EDITION = 'chat'; // 'full' = máy Cao (đầy đủ + quản trị) · 'chat' = máy nhân sự (đơn giản)
@@ -728,6 +728,8 @@
     if (IS_CHAT) return '';
     const r = rtGet(); const ri = routeInfo(); const u = cuGet(); const bits = [];
     if (r.err && !r.hide) bits.push(`Đường chính ${RT_NAME[r.main || ri.main]} lỗi: ${esc_(r.err)} (${fmtTime(r.errAt).slice(11, 16)}) – ${r.until > Date.now() ? 'đang dùng dự phòng ' + RT_NAME[ri.backup] + ' đến ' + fmtTime(r.until).slice(11, 16) : (cfg.claudeKey || ri.backup === 'gemini' ? 'lượt lỗi được chuyển sang dự phòng ' + RT_NAME[ri.backup] : 'CHƯA có dự phòng (chưa nhập khoá Claude)')}`);
+    { const nq = hookQGet().length; if (nq >= 20) bits.push(`${nq} dòng nhật ký chưa lên được Sheet${S.hook && S.hook.lastErr ? ' (lỗi: ' + esc_(S.hook.lastErr) + ')' : ''} – bot tự gửi lại 2 phút/lần`); } // (1.3.12)
+    if (S.sheetLag) bits.push(`Sheet MÃ BOT (dự phòng) đang ${esc_(S.sheetLag.sh || '?')}, GitHub đã ${esc_(S.sheetLag.gh)} – cần đẩy mã lên Sheet`); // (1.3.12)
     if (ri.sheetLock || u.lock) bits.push('Claude đang bị khoá' + (u.lockWhy ? ': ' + esc_(u.lockWhy) : '') + ' – vào ⚙ Cấu hình bấm "Mở lại Claude"');
     return bits.length ? `<div class="alr" style="background:#fef3c7;color:#92400e;border-color:#f59e0b"><span>⚠ ${bits.join('<br>⚠ ')}</span><a data-rtx="1" title="Ẩn">✕</a></div>` : '';
   }
@@ -1800,7 +1802,9 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     const t0 = Date.now();
     const gopt = { images: ctx.images, onModel: opt.bg ? null : (m) => { S.aiModel = m; render(); } };
     const promo = isPromo(ctx.lastCustomerText), ws0 = !promo && isWholesale(ctx.lastCustomerText);
-    let out = promo ? { reply_1: PROMO_REPLY, kieu_1: 'từ chối chào mời dịch vụ', tu_suy_1: false, gui_the_sp: false, chuyen_nguoi: false, tu_dong_duoc: false, nhom_san_pham: '', _model: 'câu sẵn (tin chào mời)' } : await callAI(sys, user, gopt);
+    let out;
+    if (promo) out = { reply_1: PROMO_REPLY, kieu_1: 'từ chối chào mời dịch vụ', tu_suy_1: false, gui_the_sp: false, chuyen_nguoi: false, tu_dong_duoc: false, nhom_san_pham: '', _model: 'câu sẵn (tin chào mời)' };
+    else { try { out = await callAI(sys, user, gopt); } catch (e) { out = kbOnlyOut(ctx, e); } } // (1.3.12) Gemini + Claude cùng lỗi → câu trong kho
     // (2.6) tự đổi "mình" (gọi khách) → "bạn"/"anh"/"chị" trước khi kiểm tra
     const R = (o, k) => finishText(fixNightShip(noWristForIncense(fixReview(fixNatural(fixWords(fixMinh(String(o['reply_' + k] || '').replace(/\s*\n+\s*/g, ' ').trim(), ctx.customerPronoun)), ctx), ctx), ctx), ctx));
     // (2.7.1) lỗi nhỏ (mình, dấu cuối, bach xanh, thẻ bảo hành) đã tự sửa ở R(); phương án vi phạm quy định sàn / để mộc cho bach xanh / "tự nhiên" cho trầm chuẩn thì BỎ phương án đó;
@@ -1810,6 +1814,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     const dropBad = (o) => [1, 2, 3].forEach((k) => { if (bad(o, k).length) o['reply_' + k] = ''; });
     const cleanN = (o) => [1, 2, 3].filter((k) => R(o, k) && !bad(o, k).length).length;
     let issues = chk(out);
+    if (out._noAI) issues = []; // (1.3.12) câu trong kho: không gọi AI soạn lại
     if (issues.length && cleanN(out) >= 2) { addLog({ loai: 'LỖI', platform: ctx.platform, shop: ctx.shopName, buyer: ctx.buyerNick, botSoan: [1, 2, 3].map((k) => k + ': ' + R(out, k)).join('\n'), ghiChu: 'Bỏ phương án chưa đạt (không soạn lại): ' + issues.join(', ') }); dropBad(out); issues = []; }
     if (issues.length) {
       logLine('Câu soạn chưa đạt (' + issues.join(', ') + ') → soạn lại', issues.some((x) => !/mình|tự nhiên|để mộc|quá dài|dấu chấm/.test(x)) ? 'err' : 'warn');
@@ -1823,7 +1828,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     // Tối đa 1 phương án là câu "ghi nhận / chuyển bộ phận": nếu ít hơn 2 phương án cụ thể thì xin AI soạn thêm câu cụ thể bot tự nghĩ
     const r1AI = R(out, 1); // (1.3.9) câu reply_1 mà cờ chac_chan của AI nói tới
     const concrete = () => [1, 2, 3].filter((k) => R(out, k) && !isFallbackText(R(out, k)));
-    if (concrete().length < 2 && !ctx.social && !promo && !ws0) {
+    if (concrete().length < 2 && !ctx.social && !promo && !ws0 && !out._noAI) {
       try {
         const o2 = await callAI(sys, user + `\n\nCác phương án đang là câu ghi nhận/chuyển bộ phận. Hãy soạn reply_1, reply_2, reply_3 đều là CÂU TRẢ LỜI CỤ THỂ do bạn tự suy nghĩ (đúng quy tắc, không bịa giá/tồn kho/chính sách), mỗi câu 1 tin, để nhân viên tham khảo nhắn khách. Đánh dấu tu_suy.`, gopt);
         const extra = [1, 2, 3].map((k) => ({ t: R(o2, k), ts: o2['tu_suy_' + k] !== false })).filter((x) => x.t && !isFallbackText(x.t) && !checkSafety(x.t, ctx.lastCustomerText).length);
@@ -1879,7 +1884,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       nhom, tinhHuong: ov.state || ctx.state || out.tinh_huong_don, at: Date.now(), convId, nick: ctx.buyerNick, model: out._model || '', secs,
       forMsgId: ctx.wait ? ctx.wait.lastId : (ctx.lastCustomer ? ctx.lastCustomer.id : 'manual'), social: ctx.social, bg: !!opt.bg, shown: false, flash: true,
       ctx: { ...ctxLite, orders: orders.slice(0, 4), images: [] }, note: ov.note || '', km, card, followUp: ctx.followUp || null, shipFlag: (ra && ra.flag) || (sa && sa.flag) || (ctx.ship && ctx.ship.hoan ? 'Hành trình báo đơn đang hoàn – kiểm tra đơn' : ''),
-      duyetId: apText ? ap.id : '', chacChan: !!apText || (out.chac_chan === true && opts[0] && !opts[0].tuSuy && (opts[0].fixed || opts[0].text === r1AI)), // (1.3.9) cờ chỉ áp khi phương án 1 đúng là reply_1 (hoặc câu cố định) tuDongDuoc: out.tu_dong_duoc !== false,
+      noAI: !!out._noAI, duyetId: apText ? ap.id : '', chacChan: !!apText || (out.chac_chan === true && opts[0] && !opts[0].tuSuy && (opts[0].fixed || opts[0].text === r1AI)), // (1.3.9) cờ chỉ áp khi phương án 1 đúng là reply_1 (hoặc câu cố định) tuDongDuoc: out.tu_dong_duoc !== false,
     };
   }
   // hoàn thiện câu: "nguyên mộc" → "để mộc"; bỏ dấu . ? ! ở cuối câu (Cao 13/10)
@@ -1895,6 +1900,20 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     for (let i = 0; i < parts.length; i += 2) { const c = parts[i], sep = parts[i + 1] || ''; if (BAD.test(c)) { if (keep.length) keep[keep.length - 1] = sep || keep[keep.length - 1]; continue; } keep.push(c, sep); }
     const out = keep.join('').replace(/[,;\s]+$/, '').trim();
     return out.length >= 6 ? out : s0;
+  }
+  // (1.3.12) DỰ PHÒNG KHI CẢ 2 ĐƯỜNG AI LỖI: lấy câu đã duyệt + hỏi–đáp khớp nhất trong kho; không bao giờ tự gửi
+  function kbOnlyOut(ctx, err) {
+    S.noAI = (S.noAI || 0) + 1;
+    const out = { tu_dong_duoc: false, chuyen_nguoi: false, gui_the_sp: false, nhom_san_pham: ctx.group || '', _noAI: true, _model: 'KHO (AI lỗi)' };
+    const seen = []; const add = (t, kieu) => { t = String(t || '').replace(/\s*\n+\s*/g, ' ').trim(); if (!t || seen.some((x) => similarity(x, t) >= 0.85) || seen.length >= 3) return; seen.push(t); out['reply_' + seen.length] = t; out['kieu_' + seen.length] = kieu; out['tu_suy_' + seen.length] = false; };
+    const q0 = String(ctx.lastCustomerText || ''); const kq = new Set(keyTokens(q0)); const need = kq.size <= 2 ? 1 : 2; // chỉ lấy câu có chung ít nhất 2 từ khoá với câu khách hỏi
+    const sc = (t) => { const ks = [...new Set(keyTokens(t))]; const ov = ks.filter((x) => kq.has(x)).length; return ov >= need ? ov + similarity(q0, t) : 0; };
+    try { pickApproved(ctx, 30).map((a) => ({ a, s: Math.max(sc(a.hoi), sc(a.vidu || '')) })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, 3).forEach((x) => add(pron(approvedText(x.a, ctx.platform), ctx), 'câu đã duyệt (AI lỗi)')); } catch (e) { }
+    try { pickQA([...(KB.faq || []), ...(KB.realqa || [])], ctx.brand, ctx.group, ctx.state, ctx.lastCustomerText, 10, ctx.loai).map((q) => ({ q, s: sc(q.hoi) })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, 3).forEach((x) => add(pron(fixWords(x.q.dap), ctx), 'hỏi–đáp trong kho (AI lỗi)')); } catch (e) { }
+    if (!seen.length) add(pron('Dạ để Shop kiểm tra rồi báo mình ngay nha', ctx), 'chờ kiểm tra (AI lỗi)');
+    logLine('Cả 2 đường AI lỗi (' + String((err && err.message) || err || '').slice(0, 100) + ') → đưa câu có sẵn trong kho, KHÔNG tự gửi – đọc kỹ trước khi gửi', 'err');
+    try { addLog({ loai: 'LỖI', platform: ctx.platform, shop: ctx.shopName, buyer: ctx.buyerNick, khachHoi: ctx.lastCustomerText, ghiChu: 'Cả 2 đường AI lỗi → dùng câu trong kho: ' + String((err && err.message) || err || '').slice(0, 200) }); } catch (e) { }
+    return out;
   }
   function finishText(t) {
     return String(t || '').replace(/Nguyên mộc/g, 'Để mộc').replace(/NGUYÊN MỘC/g, 'ĐỂ MỘC').replace(/nguyên mộc/gi, 'để mộc').replace(/[\s.?!…。]+$/u, '').trim();
@@ -2096,8 +2115,31 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       btn.click(); await sleep(450);
       if ((ta.value || '').trim() === text) { ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true })); await sleep(450); }
       if ((ta.value || '').trim() === text) { S.err = 'Duoke chưa gửi được – bấm nút gửi của Duoke'; return false; }
-      markSent(sg, i); if (auto) { const pe = S.pendingLog[sg.convId]; if (pe) pe.auto = true; } logLine((auto ? 'TỰ ĐỘNG gửi' : 'Đã gửi') + ' phương án ' + (i + 1) + ' cho ' + sg.nick, 'ok'); return true;
+      markSent(sg, i); if (auto) { const pe = S.pendingLog[sg.convId]; if (pe) pe.auto = true; } logLine((auto ? 'TỰ ĐỘNG gửi' : 'Đã gửi') + ' phương án ' + (i + 1) + ' cho ' + sg.nick, 'ok');
+      sendCheck({ ...S.active }, sg.nick, text, Date.now(), auto); // (1.3.12) đọc lại hội thoại xác nhận tin đã tới
+      return true;
     } finally { S.sending = false; render(); }
+  }
+  // (1.3.12) KIỂM SAU KHI GỬI: đọc lại hội thoại sau 4 / 10 / 20 giây, phải thấy tin Shop vừa gửi. Không thấy → báo đỏ, ghi LỖI, khách đó thôi tự gửi
+  const tsMs = (t) => (t && t < 1e12 ? t * 1000 : t);
+  async function sentInConv(raw, text, t0) {
+    const msgs = realMsgs(await fetchMessages(raw, 15));
+    return msgs.some((m) => m.from === 2 && tsMs(m.ts) >= t0 - 120000 && (similarity(m.text || '', text) >= 0.8 || norm(m.text || '').includes(norm(text).slice(0, 40))));
+  }
+  async function sendCheck(raw, nick, text, t0, auto) {
+    let seen = false, err = '';
+    for (const w of [4000, 6000, 10000]) {
+      await sleep(w);
+      try { if (await sentInConv(raw, text, t0)) { seen = true; break; } err = ''; } catch (e) { err = String(e.message || e).slice(0, 80); }
+    }
+    S.sendCk = S.sendCk || { ok: 0, fail: 0 };
+    if (seen) { S.sendCk.ok++; return true; }
+    if (err) { logLine('Không kiểm lại được tin đã gửi cho ' + nick + ' (' + err + ')', 'warn'); return null; } // đọc hội thoại lỗi → không kết luận
+    S.sendCk.fail++; S.autoNo[raw.conversationId] = true;
+    S.err = 'Tin gửi cho ' + nick + ' CHƯA THẤY trong hội thoại sau 20 giây – mở khách này kiểm tra, gửi lại nếu cần (đã tắt tự gửi cho khách này)';
+    addLog({ loai: 'LỖI', platform: raw.platform, buyer: nick, botSoan: text, ghiChu: (auto ? 'TỰ ĐỘNG ' : '') + 'Đã bấm gửi nhưng 20 giây sau không thấy tin trong hội thoại' });
+    logLine('Gửi cho ' + nick + ' nhưng chưa thấy tin trong hội thoại – cần kiểm tra', 'err'); try { flashChatBox(); } catch (e) { } render();
+    return false;
   }
   function markSent(sg, i) {
     sg.opts[i].sent = true; sg.sent = true; sg.chosen = sg.chosen || String(i + 1); S.lastFilled = null;
@@ -2124,12 +2166,29 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     finally { S.escalating = false; render(); }
   }
   // ===================== PHẢN HỒI =====================
+  // (1.3.12) mỗi dòng có mã riêng (rid) → gửi lại bao nhiêu lần Apps Script cũng chỉ ghi 1 lần
+  const newRid = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  S.hook = { ok: 0, loi: 0, chan: 0, lastErr: '', lastErrAt: 0 };
   function postHook(obj) {
     if (!cfg.logWebhook) return false;
+    obj = { ...obj, rid: obj.rid || newRid() };
     if (!IS_CHAT) { const q = qtGet(); if (q) obj = { ...obj, qt: q }; } // (1.3.10) máy Cao kèm mã quản trị – Apps Script chặn lệnh quan trọng không có mã
     const body = JSON.stringify(obj);
-    fetch(cfg.logWebhook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }).then(() => hookFlush()).catch(() => hookQ(body));
+    hookSend(body).then((r) => { if (r === 'ok') hookFlush(); else if (r === 'retry') hookQ(body); }).catch(() => hookQ(body));
     return true;
+  }
+  // (1.3.12) GỬI RỒI ĐỌC KẾT QUẢ (trước chỉ gửi mù): Apps Script trả ok → xong · cổng gác chặn → bỏ (gửi lại cũng bị chặn) · lỗi khác / không đọc được → giữ lại gửi lại
+  async function hookSend(body) {
+    let txt = '';
+    try {
+      const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 30000);
+      try { const r = await fetch(cfg.logWebhook, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); txt = await r.text(); }
+      finally { clearTimeout(tm); }
+    } catch (e) { S.hook.loi++; S.hook.lastErr = e.name === 'AbortError' ? 'quá 30 giây' : String(e.message || e).slice(0, 80); S.hook.lastErrAt = Date.now(); return 'retry'; }
+    let j = null; try { j = JSON.parse(txt); } catch (e) { j = null; }
+    if (j && j.ok === false && /^Chặn/.test(String(j.error || ''))) { S.hook.chan++; S.hook.lastErr = String(j.error).slice(0, 80); S.hook.lastErrAt = Date.now(); logLine('Sheet không nhận 1 dòng: ' + S.hook.lastErr, 'warn'); return 'drop'; }
+    if (!j || j.ok !== true) { S.hook.loi++; S.hook.lastErr = j ? String(j.error || 'lỗi ghi').slice(0, 80) : 'Apps Script trả về không đọc được'; S.hook.lastErrAt = Date.now(); return 'retry'; }
+    S.hook.ok++; return 'ok';
   }
   // (1.3.10) MÃ QUẢN TRỊ MÁY CAO: Apps Script chỉ nhận lệnh quan trọng (mật khẩu nhân sự, đường chính, giới hạn, mở/thu hồi Claude) khi kèm mã này.
   // Máy Cao tự tạo mã, chỉ cất trên máy (localStorage tdg_qt); Apps Script chỉ cất dấu băm. Mã chỉ đăng ký được khi Apps Script chưa có mã nào.
@@ -2152,13 +2211,16 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   setTimeout(() => { qtStart().catch(() => { }); }, 4000);
   // hàng chờ webhook: gửi lỗi mạng → giữ lại (tối đa 200), gửi lại khi mạng có lại / mỗi 2 phút
   function hookQGet() { try { const q = JSON.parse(localStorage.getItem('tdg_hookq') || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
-  function hookQ(body) { try { const q = hookQGet(); q.push(body); localStorage.setItem('tdg_hookq', JSON.stringify(q.slice(-200))); } catch (e) { } }
+  function hookQ(body) { try { const q = hookQGet(); if (q.includes(body)) return; q.push(body); localStorage.setItem('tdg_hookq', JSON.stringify(q.slice(-500))); } catch (e) { } }
   async function hookFlush() {
     if (hookFlush.on || !cfg.logWebhook) return; const q = hookQGet(); if (!q.length) return;
     hookFlush.on = true;
     try {
       for (const body of q) {
-        try { await fetch(cfg.logWebhook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); } catch (e) { break; } // vẫn lỗi → giữ lại, lần sau gửi tiếp
+        let old = false; try { const t = parseInt(String(JSON.parse(body).rid || '').slice(1, 9), 36); old = !!t && Date.now() - t > 3 * DAY; } catch (e) { }
+        const r = old ? 'drop' : await hookSend(body); // (1.3.12) đọc kết quả từng dòng
+        if (r === 'retry') break; // vẫn lỗi → giữ lại, lần sau gửi tiếp
+        if (old) logLine('Bỏ 1 dòng nhật ký chờ quá 3 ngày chưa lên được Sheet', 'warn');
         const cur = hookQGet(); const k = cur.indexOf(body); if (k >= 0) { cur.splice(k, 1); try { localStorage.setItem('tdg_hookq', JSON.stringify(cur)); } catch (e) { } }
       }
     } finally { hookFlush.on = false; }
@@ -3396,6 +3458,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     if (c.rating && c.rating.rated && c.rating.min <= 3) return { ok: false, why: 'khách đánh giá thấp – cần người xử lý' };
     if (mediaOnly(c)) return { ok: true, min: cfg.auto.sureMin, text: askBackText(c), media: true };
     const tb = topicBlock(c.lastCustomerText || ''); if (tb) return { ok: false, why: tb };
+    if (sg.noAI) return { ok: false, why: 'AI đang lỗi – câu lấy từ kho, chỉ gửi tay' }; // (1.3.12)
     if (sg.tuDongDuoc === false) return { ok: false, why: 'câu hỏi thuộc nhóm không tự gửi (giá, hàng, đơn, đổi trả, khiếu nại)' };
     const t = (sg.opts[0].text || '').trim();
     if (!t || isFallbackText(t)) return { ok: false, why: 'phương án 1 là câu ghi nhận – cần người trả lời' };
@@ -3625,10 +3688,19 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       } catch (x) { }
     }
     S.newVer = ver; S.updSrc = src;
+    if (!IS_CHAT && src === 'GitHub' && S.ghVer) sheetLagCheck(S.ghVer).catch(() => { }); // (1.3.12)
     if (ver && src === 'Sheet') prefetchCode().catch(() => { }); // (1.3.3) GitHub lỗi thì tải mã từ Sheet
     if (S.renderUpd) S.renderUpd();
     reportMay().catch(() => { });
     if (!IS_CHAT) loadMay().catch(() => { });
+  }
+  // (1.3.12) DỰ PHÒNG CÓ ĐÚNG BẢN KHÔNG: máy Cao so số bản GitHub với Sheet MÃ BOT (cả 2 bản), lệch quá 30 phút thì báo vàng
+  async function sheetLagCheck(gh) {
+    const vs = []; for (const ed of ['full', 'chat']) { const r = await fetch(UPDATE_URL + '?action=scriptver&ed=' + ed + '&t=' + Date.now(), { cache: 'no-store' }); const j = await r.json(); vs.push(String((j && j.version) || '')); }
+    const sh = vs.find((v) => verNum(v) < verNum(gh));
+    if (sh === undefined) { S.sheetLag = null; try { localStorage.removeItem('tdg_lag_at'); } catch (e) { } return; }
+    let at = 0; try { at = Number(localStorage.getItem('tdg_lag_at')) || 0; if (!at) localStorage.setItem('tdg_lag_at', String(at = Date.now())); } catch (e) { }
+    S.sheetLag = Date.now() - at > 30 * 60000 ? { gh, sh } : null; try { renderAlert(); } catch (e) { }
   }
   // (1.3.8) BẢNG MÁY: mỗi máy ghi bản đang chạy vào tab "DUOKE – MÁY" của Sheet bộ não (khi đổi bản, đổi tên, hoặc 6 tiếng/lần).
   // Máy Cao đọc tab đó (Sheet đã xuất bản) và hiện máy nào chưa lên bản mới.
@@ -3655,7 +3727,11 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     else { postHook({ ...base, action: 'addRow', values: { 'Mã máy': id, 'Trạng thái': val, 'Lần đầu thấy': now } }); st.added = Date.now(); }
     try { localStorage.setItem(MAY_KEY, JSON.stringify({ added: st.added || 0, ver: VERSION, who, at: Date.now() })); } catch (e) { }
   }
+  async function loadSong() { // (1.3.12) đọc giờ báo sống của các máy (Apps Script giữ)
+    try { const r = await fetch(cfg.logWebhook, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ kind: 'songXem' }) }); const j = await r.json(); if (j && j.ok && j.song) S.song = j.song; } catch (e) { }
+  }
   async function loadMay() {
+    if (!IS_CHAT) await loadSong();
     try {
       const rows = await mayRows();
       S.mays = rows.map((o) => { const p = String(col(o, 'trạng thái') || '').split(' | '); return { id: String(col(o, 'mã máy') || '').trim(), ver: p[0] || '', ed: p[1] || '', at: p[2] || '', who: p[3] || '', how: p[4] || '' }; }).filter((m) => m.id && m.ver);
@@ -3671,12 +3747,14 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       .filter((m) => m.t && now - m.t < 14 * DAY).sort((a, b) => (b.cu - a.cu) || (a.lau - b.lau) || (b.t - a.t));
     const cu = list.filter((m) => m.cu && !m.lau);
     const nm = (m) => (m.who || m.id) + (m.ed === 'chat' ? ' (nhân sự)' : ' (máy Cao)');
-    const w = cu.length ? `⚠ ${cu.length} máy chưa lên bản ${esc_(latest)}: ${cu.map((m) => esc_(nm(m)) + ' ' + esc_(m.ver)).join(', ')}` : '';
+    const bad = list.filter((m) => { const s = (S.song || {})[m.id]; return s && now - s.t < 3 * H && (!s.dn || (s.kb && now - s.kb > DAY) || s.q >= 20); }); // (1.3.12)
+    const w = [cu.length ? `⚠ ${cu.length} máy chưa lên bản ${esc_(latest)}: ${cu.map((m) => esc_(nm(m)) + ' ' + esc_(m.ver)).join(', ')}` : '', bad.length ? `⚠ ${bad.length} máy cần xem (chưa đăng nhập Duoke / kho cũ / nhật ký chưa lên Sheet): ${bad.map((m) => esc_(nm(m))).join(', ')}` : ''].filter(Boolean).join('<br>');
     if (els.mayw && els.mayw.dataset.h !== w) { els.mayw.dataset.h = w; els.mayw.innerHTML = w; els.mayw.classList.toggle('show', !!w); }
     const head = `<b>Máy đang chạy</b> · bản mới nhất ${esc_(latest)}${S.updSrc ? ' (kiểm qua ' + S.updSrc + ')' : ''}${S.mayAt ? ' · tải ' + fmtTime(S.mayAt).slice(11, 16) : ''}`;
     const body = S.mayErr && !list.length ? `<div class="lau">Chưa đọc được bảng máy: ${esc_(S.mayErr)}</div>`
       : !list.length ? '<div class="lau">Chưa có máy nào báo (máy báo khi chạy bản 1.3.8 trở lên)</div>'
-      : list.map((m) => `<div class="${m.cu && !m.lau ? 'cu' : m.lau ? 'lau' : ''}">${m.cu ? '⚠' : '✓'} ${esc_(nm(m))}${m.id === me ? ' – máy này' : ''} · ${esc_(m.ver)} · ${esc_(String(m.at).slice(5, 16))}${m.lau ? ' · lâu không thấy' : ''}</div>`).join('');
+      : list.map((m) => { const s = (S.song || {})[m.id]; const sx = !s ? '' : ` · sống ${esc_(fmtTime(s.t).slice(11, 16))}${!s.dn ? ' · <b>CHƯA ĐĂNG NHẬP DUOKE</b>' : ''}${s.kb && now - s.kb > DAY ? ' · <b>kho cũ ' + esc_(fmtTime(s.kb).slice(5, 16)) + '</b>' : ''}${s.q >= 20 ? ' · <b>' + s.q + ' dòng chưa lên Sheet</b>' : ''}`;
+        return `<div class="${m.cu && !m.lau ? 'cu' : m.lau ? 'lau' : ''}">${m.cu ? '⚠' : '✓'} ${esc_(nm(m))}${m.id === me ? ' – máy này' : ''} · ${esc_(m.ver)} · ${esc_(String(m.at).slice(5, 16))}${m.lau ? ' · lâu không thấy' : ''}${sx}</div>`; }).join('');
     const h = head + body;
     if (els.may.dataset.h !== h) { els.may.dataset.h = h; els.may.innerHTML = h; }
   }
@@ -3816,8 +3894,18 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   setInterval(() => { if (!DEAD && panel) render(); }, 30000); // cập nhật số phút chờ
   window.__killTDG = () => { DEAD = true; DEAD_REF.dead = true; try { clearInterval(UPD_IV); if (mwObs) mwObs.disconnect(); panel && panel.remove(); document.getElementById('tdg-style')?.remove(); window.removeEventListener('keydown', onKey, true); } catch (e) { } window.__TDG_LOADED = false; };
   // trạng thái cho TDG-học việc biết để nhường (không tranh gọi Duoke khi bot đang bận / có khách chờ)
+  // (1.3.12) MÁY BÁO CÒN SỐNG 15 phút/lần (Apps Script giữ, phần canh máy báo nhóm Lark khi không máy nào chạy) – kèm giờ tải kho, hàng chờ nhật ký, đăng nhập Duoke
+  async function songBeat() {
+    if (DEAD || !cfg.logWebhook) return;
+    let lk = 0; try { lk = Number(localStorage.getItem('tdg_song_lock_' + EDITION)) || 0; if (Date.now() - lk < 10 * 60000) return; localStorage.setItem('tdg_song_lock_' + EDITION, String(Date.now())); } catch (e) { } // nhiều tab → 1 tab báo
+    const body = JSON.stringify({ kind: 'song', rid: newRid(), mid: mayId(), who: userLabel() || '', ver: VERSION, ed: EDITION, host: location.hostname, dn: !!getToken(), kb: KB.loadedAt || 0, q: hookQGet().length, cho: (S.waiting || []).length, auto: !!(cfg.auto && cfg.auto.on), gok: (S.sendCk || {}).ok || 0, gloi: (S.sendCk || {}).fail || 0, hok: S.hook.ok, hloi: S.hook.loi, noai: S.noAI || 0 });
+    try { await hookSend(body); } catch (e) { }
+  }
+  setTimeout(() => { songBeat(); setInterval(songBeat, 15 * 60000); }, 30000);
+  // (1.3.12) kho tri thức cũ quá 1 ngày → nhắc trên máy này (máy Cao còn thấy qua bảng máy)
+  setInterval(() => { if (KB.loadedAt && Date.now() - KB.loadedAt > DAY) logLine('Kho tri thức đang là bản lúc ' + fmtTime(KB.loadedAt) + ' (cũ hơn 1 ngày) – Sheet đang lỗi, bấm tải lại kho', 'err'); }, 3 * 3600000);
   const status = () => ({ busy: !!(S.busy || S.bgBusy), waiting: waitOthers().length, oldestMin: waitStats().oldest, version: VERSION });
-  window.TDG = { prefetchCode, spareIssue, rec108, fitAnswer, updOverlay, draftFor, sensHits, sensGuard, measureBlock, liveSizeBlock, mwPaint, finishPend, revInfo, lastRev, returnAnswer, msTs, sizeBlock, menhBlock, wristCm, khoName, realMsgs: (r) => realMsgs(r), fuHasOrder, shipAnswer, enrichTracking, nuCountBlock, shipStage, isPromo, isWholesale, fixNatural, fixNightShip, fuDue, boiCanhOf, noWristForIncense, vanChuyenText, checkUpdate, autoPlan, autoTick, autoSend, activePending, inWindow, topicBlock, pickApproved, approvedText, myAccount, fixReview, reviewState, userLabel, fixWords, markWaitingRows, EDITION, S, KB, cfg, VERSION, status, suggest, resuggest, buildContext, buildPrompt, loadKB: reloadKB, exportLog, checkSafety, splitLines, sendOpt, pickOpt, refreshWaiting, nextWaiting, prevConv, openConv, escalate, render, resolveActive, domChat, storeChat, openFb, submitFb, bgTick, saveKnowledge, fuScan, fuLoadShared, fuOpen, classifyFollow, fixMinh, styleIssues, sendCard, prepCards, searchCards, makeCard, toggleCard, regroupPlan, applyRegroup, mapGroup, productNewGroup, groupFromText, brandOf, waitInfo, realMsgs, finishText };
+  window.TDG = { hookSend, sentInConv, kbOnlyOut, songBeat, loadSong, sheetLagCheck, hookStat: () => ({ ...S.hook, q: hookQGet().length, sendCk: S.sendCk || null, song: S.song || null, lag: S.sheetLag || null }), prefetchCode, spareIssue, rec108, fitAnswer, updOverlay, draftFor, sensHits, sensGuard, measureBlock, liveSizeBlock, mwPaint, finishPend, revInfo, lastRev, returnAnswer, msTs, sizeBlock, menhBlock, wristCm, khoName, realMsgs: (r) => realMsgs(r), fuHasOrder, shipAnswer, enrichTracking, nuCountBlock, shipStage, isPromo, isWholesale, fixNatural, fixNightShip, fuDue, boiCanhOf, noWristForIncense, vanChuyenText, checkUpdate, autoPlan, autoTick, autoSend, activePending, inWindow, topicBlock, pickApproved, approvedText, myAccount, fixReview, reviewState, userLabel, fixWords, markWaitingRows, EDITION, S, KB, cfg, VERSION, status, suggest, resuggest, buildContext, buildPrompt, loadKB: reloadKB, exportLog, checkSafety, splitLines, sendOpt, pickOpt, refreshWaiting, nextWaiting, prevConv, openConv, escalate, render, resolveActive, domChat, storeChat, openFb, submitFb, bgTick, saveKnowledge, fuScan, fuLoadShared, fuOpen, classifyFollow, fixMinh, styleIssues, sendCard, prepCards, searchCards, makeCard, toggleCard, regroupPlan, applyRegroup, mapGroup, productNewGroup, groupFromText, brandOf, waitInfo, realMsgs, finishText };
   const boot = () => { if (!document.body) return setTimeout(boot, 300); buildUi(); reloadKB(false).then(() => { if (!cfg.geminiKey) logLine('Chưa có API key Gemini → bấm ⚙ để dán key.', 'warn'); if (!cfg.userName && !IS_CHAT) logLine('Chưa đặt tên người dùng → bấm ⚙.', 'warn'); watchActive(); }); loop(); waitLoop(); };
   boot();
 })();
