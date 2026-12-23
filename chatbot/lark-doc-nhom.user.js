@@ -1,14 +1,18 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.0.7
+// @version      1.0.8
 // @description  Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
+// @match        https://*.larksuite.com/*
+// @match        https://docs.google.com/*
+// @match        https://script.google.com/*
 // @run-at       document-idle
 // @noframes
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_openInTab
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/lark-doc-nhom.user.js
@@ -16,7 +20,24 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.7';
+  var VER = '1.0.8';
+  // 1.0.8: giữ thẻ Lark. Trang nhắn tin ghi nhịp 'song' 30 giây/lần và giữ khoá Web Lock để Chrome không tự tắt thẻ.
+  // Các thẻ Lark/Google khác trên Chrome này canh nhịp: mất quá 3 phút thì tự mở lại trang nhắn tin (chờ 5, 10, 20, 40, 60 phút giữa các lần).
+  var LARK_MSG = 'https://zgml41unmm8.sg.larksuite.com/next/messenger/';
+  if (!/^\/next\/messenger/.test(location.pathname)) { canhThe(); return; }
+  function canhThe() {
+    function gg(k, d) { try { var v = GM_getValue(k); return v == null ? d : v; } catch (e) { return d; } }
+    function ss(k, v) { try { GM_setValue(k, v); } catch (e) { } }
+    setInterval(function () {
+      if (gg('dung107', false)) return;
+      var now = Date.now(), song = gg('song', 0), mo = gg('moLai', 0), lan = gg('moLaiLan', 0);
+      if (!song) { ss('song', now); return; }               // lần đầu lên 1.0.8: chưa biết nhịp, chờ trang nhắn tin ghi
+      if (now - song < 3 * 60e3) { if (lan) ss('moLaiLan', 0); return; }
+      if (now - mo < Math.min(60, 5 * Math.pow(2, lan)) * 60e3) return;
+      ss('moLai', now); ss('moLaiLan', lan + 1);
+      try { GM_openInTab(LARK_MSG, { active: false, insert: true }); } catch (e) { }
+    }, 60e3 + Math.floor(Math.random() * 15e3));
+  }
   var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
   var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
   var DOC_TIEN = false;        // 1.0.6: tạm bỏ đọc nhóm Tiền vào (anh Cao 19/12: nhân viên tự kiểm tiền) – bật lại = true
@@ -228,6 +249,9 @@
       + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + (DOC_TIEN ? '<br>Tiền vào: ' + (st.guiTien || '–') : '<br>Tiền vào: tạm tắt') + (st.chuaDoc ? '<br>Trả dấu chưa đọc: ' + st.chuaDoc : '') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
   }
   document.body.appendChild(o); ve();
+  function nhipSong() { s('song', Date.now()); if (g('moLaiLan', 0)) s('moLaiLan', 0); }
+  nhipSong(); setInterval(nhipSong, 30e3);
+  try { if (navigator.locks) navigator.locks.request('tdg-lark-giu-the', function () { return new Promise(function () { }); }); } catch (e) { } // Chrome không tự tắt thẻ đang giữ Web Lock
   if (hook()) baoMay();
   setTimeout(vong, 8000); setInterval(vong, 30000);
 })();
