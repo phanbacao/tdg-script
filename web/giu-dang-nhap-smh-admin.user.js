@@ -401,9 +401,13 @@
       } else log(kq.loi + ' → chuyển sang cách 1 cú bấm');
     } else if (await choTabKhac()) return;          // tab khác đang đăng nhập: chờ xong rồi tải lại
 
+    // 1.0.4: trước mỗi phương án tiếp theo, kiểm tab khác đã vào xong chưa (tránh đăng nhập trùng)
+    const tabKhacDaVao = () => { const x = get('smh_dn_xong', 0); if (x > tTrang && now() - x < 60000) { nk('dang_nhap', 'bo_qua', 'tab khác vừa vào xong → tải lại', '', now() - tTrang); log('tab khác đã đăng nhập xong → tab này tải lại'); location.replace(goc + '/admin/'); return true; } return false; };
+    if (tabKhacDaVao()) return;
     // Chờ Chrome điền
     const t0 = now();
     while (now() - t0 < CHO_DIEN) {
+      if (tabKhacDaVao()) return;
       if (coChu()) { await cho(400); if (await gui('Chrome đã điền sẵn')) return; }
       if (dienSan()) break;                       // Chrome điền nhưng giấu chữ → cần 1 cú bấm của người
       await cho(500);
@@ -425,7 +429,7 @@
       ['pointerdown', 'keydown', 'mousedown', 'touchstart'].forEach((ev) => document.addEventListener(ev, khiNguoiBam, true));
       // Dự phòng: tự kiểm lại mỗi 3 giây trong 10 phút (Chrome có thể nhả chữ sau)
       const t1 = now();
-      while (!daGui && now() - t1 < 10 * PHUT) { await cho(3000); if (coChu()) { await gui('Chrome nhả chữ'); return; } }
+      while (!daGui && now() - t1 < 10 * PHUT) { await cho(3000); if (tabKhacDaVao()) { clearTimeout(henBao); return; } if (coChu()) { await gui('Chrome nhả chữ'); return; } }
     }
   }
 
