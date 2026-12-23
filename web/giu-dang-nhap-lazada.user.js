@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap Lazada
 // @namespace    tdg-script
-// @version      1.0.5
+// @version      1.0.6
 // @description  Giữ đăng nhập Lazada Seller Center: chạy ngầm giữ phiên (không F5, gõ cửa được cả từ tab Duoke/Pancake), nghe ngóng phát hiện văng tức thì, bị văng thì đi thẳng trang đăng nhập, xin Chrome tài khoản đã lưu rồi tự đăng nhập lại, Lazada hỏi OTP thì tự lấy mã trong Gmail, cần người thì báo Lark "Cao hệ thống". Tự cập nhật qua GitHub.
 // @match        https://sellercenter.lazada.vn/*
 // @match        https://mail.google.com/*
@@ -28,6 +28,13 @@
 
 /* ============================================================================
    GIỮ ĐĂNG NHẬP LAZADA SELLER CENTER — cài trên Chrome Quatang (máy CAO PC)
+   Bản 1.0.6 (24/12/2026, tổng kiểm tra đêm): máy CAOPC đã lên 1.0.5 lúc 23:33 nhưng CHƯA ghép nơi tổng (anh Cao chưa đồng ý ghép)
+     → tin lỗi không tới Lark, chỉ hiện thông báo trên máy. Sửa:
+   - Không tự ghép nơi tổng nữa: chỉ ghép khi có ô "Cho nối nơi tổng" được đánh dấu hoặc nhập mã ghép (trước đây máy Main mở ghép
+     cho script khác là Lazada cũng tự ghép, nhập link Lark dự phòng cũng tự ghép).
+   - Chưa ghép thì báo Lark thẳng bằng link Lark dự phòng lưu trong máy (ô cài đặt, không lên GitHub) → không còn mất tin.
+   - Gồm nhật ký bước (giờ, máy, bản, bước, kết quả, lỗi, phương án A/B/C, mất bao lâu; 7 ngày / 1000 dòng; không ghi mật khẩu,
+     mã OTP, link) và kiểm tab khác đã vào xong trước khi chạy dự phòng.
    Bản 1.0.5 (23/12/2026): Cao dặn chung cho mọi script "mỗi bước có dự phòng + một ông làm, một ông kiểm tra".
    - Kiểm lại sau khi vào: 1 phút và 5 phút sau khi tự đăng nhập, gõ cửa kiểm lại; văng lại thì báo Lark ngay.
    - Mã OTP: Gmail đăng xuất / đọc ngầm lỗi → mở thẻ Gmail dự phòng ngay và báo Lark sớm (không chờ đủ 3 phút);
@@ -67,7 +74,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.5';
+  const PHIEN_BAN = '1.0.6';
   const TEN_SCRIPT = 'Giu dang nhap Lazada ' + PHIEN_BAN;
   const TK_MAC_DINH = 'sonmochuong22@gmail.com';
   // 1.0.5: không còn link Lark trong mã. Tin đi qua nơi tổng canh đơn (link /exec đã có trong các script canh đơn).
@@ -280,6 +287,7 @@
   async function hubToken() {
     let tk = get('lzd_hubToken', '');
     if (tk) return tk;
+    if (!get('lzd_choNoi', false) && !get('lzd_maGhep', '')) return '';   // 1.0.6: chỉ ghép khi anh cho phép (ô cài đặt) hoặc có mã ghép
     if (dangNoiHub || now() - get('lzd_hubThuNoi', 0) < 2 * PHUT) return '';
     dangNoiHub = true; set('lzd_hubThuNoi', now());
     try {
@@ -288,7 +296,7 @@
       if (HOOK_RE.test(hook)) { try { d.k = await sha256Hex(hook); } catch (e) {} d.hooks = { he_thong: hook }; }
       const ma = get('lzd_maGhep', ''); if (ma) d.ma = ma;
       const j = await hubGoi(d);
-      if (j && j.ok && j.token) { set('lzd_hubToken', j.token); set('lzd_maGhep', ''); set('lzd_hubLoiNoi', ''); ghiNhatKy('Đã nối nơi tổng (máy "' + d.ten + '")'); return j.token; }
+      if (j && j.ok && j.token) { set('lzd_hubToken', j.token); set('lzd_maGhep', ''); set('lzd_choNoi', true); set('lzd_hubLoiNoi', ''); ghiNhatKy('Đã nối nơi tổng (máy "' + d.ten + '")'); return j.token; }
       const loi = j ? (j.loi || 'lỗi') : 'không liên lạc được';
       if (get('lzd_hubLoiNoi', '') !== loi) { set('lzd_hubLoiNoi', loi); ghiNhatKy('Chưa nối được nơi tổng: ' + loi + (loi === 'can_ma_ghep' ? ' (chờ máy Main mở ghép 15 phút, script tự thử lại 2 phút/lần)' : '')); }
       if (loi === 'ma_ghep_sai') set('lzd_maGhep', '');
@@ -494,6 +502,7 @@
     Tên máy (nơi tổng):<input id="lzdgk-tenmay" autocomplete="off" placeholder="CAOPC">
     Link Lark dự phòng (chỉ lưu máy này, không lên GitHub):<input id="lzdgk-hook" type="password" autocomplete="off" placeholder="Để trống = giữ link đã lưu">
     Mã ghép nơi tổng (chỉ khi chưa nối):<input id="lzdgk-maghep" autocomplete="off" inputmode="numeric" placeholder="Bỏ trống nếu máy Main đã mở ghép">
+    <label style="display:block;margin:0 0 6px;font-size:13px"><input id="lzdgk-chonoi" type="checkbox" style="width:auto;margin:0 6px 0 0">Cho nối nơi tổng canh đơn (tín hiệu sống + gửi tin hộ)</label>
     <div id="lzdgk-hubinfo" style="margin:0 0 8px;font-size:12px;color:#374151"></div>
     <button id="lzdgk-luu">Lưu</button><button id="lzdgk-giu" class="phu">Giữ phiên ngay</button>
     <button id="lzdgk-xemlog" class="phu">Nhật ký</button><button id="lzdgk-tailog" class="phu">Tải nhật ký</button><button id="lzdgk-thulark" class="phu">Gửi thử Lark</button>
@@ -526,7 +535,7 @@
     bang.style.display = bang.style.display === 'block' ? 'none' : 'block';
     $('lzdgk-tk').value = taiKhoan();
     $('lzdgk-gmail').value = get('lzd_gmail', '');
-    $('lzdgk-tenmay').value = get('lzd_tenMay', 'CAOPC'); $('lzdgk-hook').value = ''; $('lzdgk-maghep').value = '';
+    $('lzdgk-tenmay').value = get('lzd_tenMay', 'CAOPC'); $('lzdgk-hook').value = ''; $('lzdgk-maghep').value = ''; $('lzdgk-chonoi').checked = !!get('lzd_choNoi', false);
     $('lzdgk-hubinfo').textContent = 'Nơi tổng: ' + (get('lzd_hubToken', '') ? 'đã nối' : 'chưa nối' + (get('lzd_hubLoiNoi', '') ? ' (' + get('lzd_hubLoiNoi', '') + ')' : '')) +
       (get('lzd_nhipLan', 0) ? ' • tín hiệu sống gần nhất ' + gio(get('lzd_nhipLan', 0)).slice(0, 5) : '') +
       ' • link Lark dự phòng: ' + (HOOK_RE.test(get('lzd_hookDuPhong', '')) ? 'đã có' : 'chưa có') +
@@ -560,8 +569,10 @@
     if (tenMay && tenMay !== get('lzd_tenMay', 'CAOPC')) { set('lzd_tenMay', tenMay); set('lzd_hubToken', ''); }
     if (hook) set('lzd_hookDuPhong', hook);
     if (maGhep) { set('lzd_maGhep', maGhep); set('lzd_hubThuNoi', 0); }
+    const choNoi = $('lzdgk-chonoi').checked; set('lzd_choNoi', choNoi);
+    if (!choNoi && !maGhep && get('lzd_hubToken', '')) { set('lzd_hubToken', ''); ghiNhatKy('Anh bỏ dấu "Cho nối nơi tổng" → ngừng gửi qua nơi tổng'); }
     $('lzdgk-hook').value = ''; $('lzdgk-maghep').value = '';
-    if (!get('lzd_hubToken', '')) { set('lzd_hubThuNoi', 0); hubToken(); }
+    if (!get('lzd_hubToken', '') && (choNoi || maGhep)) { set('lzd_hubThuNoi', 0); hubToken(); }
     set('lzd_attempts', []);
     trangThai('Đã lưu ' + gio());
     ghiNhatKy('Đã lưu cài đặt tài khoản ' + tk + ' – Gmail nhận mã: ' + gmailNhanMa());
