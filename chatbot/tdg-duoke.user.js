@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-duoke
 // @namespace    smh.duoke
-// @version      1.3.12
+// @version      1.3.13
 // @description  Bot gợi ý 3 phương án trả lời khách trong Duoke cho Sơn Mộc Hương & Trầm Hương Hà Xá – đọc kho tri thức từ Google Sheet, soạn câu trả lời theo giọng nhân viên, nhận đúng khách theo khung chat, ghi nhật ký đầy đủ và nhận phản hồi để sửa kho tri thức
 // @match        https://web.duoke.com/*
 // @match        https://ai.duoke.com/*
@@ -15,7 +15,7 @@
   'use strict';
   // (1.3.3) TỰ CẬP NHẬT KHÔNG CẦN CHỜ TAMPERMONKEY: có mã bản mới hơn đã tải sẵn (từ GitHub, dự phòng Sheet – 1.3.8) → chạy mã đó thay cho bản này
   {
-    const HV = '1.3.12', HED = 'full', HKEY = 'tdg_code_' + HED;
+    const HV = '1.3.13', HED = 'full', HKEY = 'tdg_code_' + HED;
     const vn = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0).concat([0, 0, 0]).slice(0, 3).reduce((a, x) => a * 1000 + x, 0);
     let c = null; try { c = JSON.parse(localStorage.getItem(HKEY) || 'null'); } catch (e) { c = null; }
     const BAD = 'tdg_code_bad_' + HED; let bad = ''; try { bad = localStorage.getItem(BAD) || ''; } catch (e) { } // (D2) nhớ bản tải sẵn đã chạy hỏng → không chạy/cất lại bản đó
@@ -34,7 +34,7 @@
   window.__TDG_LOADED = true;
 
   // ===================== CẤU HÌNH MẶC ĐỊNH =====================
-  const VERSION = '1.3.12';
+  const VERSION = '1.3.13';
   // (1.1.2) địa chỉ kiểm tra bản mới trên Sheet (Apps Script 2.7) – bot tự báo khi có bản mới hơn
   const UPDATE_URL = 'https://script.google.com/macros/s/AKfycbzvHuG_u0_S_bpsw4E9d4xX8zM5-JyKu40byNGFAJE3Wb_ykfdw5PzJ-z2js83oXUzQMQ/exec';
   const EDITION = 'full'; // 'full' = máy Cao (đầy đủ + quản trị) · 'chat' = máy nhân sự (đơn giản)
@@ -2126,18 +2126,18 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     const msgs = realMsgs(await fetchMessages(raw, 15));
     return msgs.some((m) => m.from === 2 && tsMs(m.ts) >= t0 - 120000 && (similarity(m.text || '', text) >= 0.8 || norm(m.text || '').includes(norm(text).slice(0, 40))));
   }
-  async function sendCheck(raw, nick, text, t0, auto) {
+  async function sendCheck(raw, nick, text, t0, auto, tay) {
     let seen = false, err = '';
     for (const w of [4000, 6000, 10000]) {
       await sleep(w);
       try { if (await sentInConv(raw, text, t0)) { seen = true; break; } err = ''; } catch (e) { err = String(e.message || e).slice(0, 80); }
     }
     S.sendCk = S.sendCk || { ok: 0, fail: 0 };
-    if (seen) { S.sendCk.ok++; return true; }
+    if (seen) { S.sendCk.ok++; if (tay) S.sendCk.tay = (S.sendCk.tay || 0) + 1; return true; }
     if (err) { logLine('Không kiểm lại được tin đã gửi cho ' + nick + ' (' + err + ')', 'warn'); return null; } // đọc hội thoại lỗi → không kết luận
     S.sendCk.fail++; S.autoNo[raw.conversationId] = true;
     S.err = 'Tin gửi cho ' + nick + ' CHƯA THẤY trong hội thoại sau 20 giây – mở khách này kiểm tra, gửi lại nếu cần (đã tắt tự gửi cho khách này)';
-    addLog({ loai: 'LỖI', platform: raw.platform, buyer: nick, botSoan: text, ghiChu: (auto ? 'TỰ ĐỘNG ' : '') + 'Đã bấm gửi nhưng 20 giây sau không thấy tin trong hội thoại' });
+    addLog({ loai: 'LỖI', platform: raw.platform, buyer: nick, botSoan: text, ghiChu: (auto ? 'TỰ ĐỘNG ' : tay ? 'Nhân viên bấm gửi Duoke – ' : '') + 'Đã bấm gửi nhưng 20 giây sau không thấy tin trong hội thoại' });
     logLine('Gửi cho ' + nick + ' nhưng chưa thấy tin trong hội thoại – cần kiểm tra', 'err'); try { flashChatBox(); } catch (e) { } render();
     return false;
   }
@@ -3179,10 +3179,18 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   document.addEventListener('input', (e) => { const t = e.target; if (e.isTrusted && t && t.tagName === 'TEXTAREA' && (t.closest('#tdg') || (t.classList.contains('el-textarea__inner') || t.classList.contains('dk-textarea__inner')))) S.typeAt = Date.now(); }, true);
   document.addEventListener('keydown', (e) => {
     const t = e.target; if (!e.isTrusted || !t || t.tagName !== 'TEXTAREA' || !(t.classList.contains('el-textarea__inner') || t.classList.contains('dk-textarea__inner')) || t.closest('#tdg')) return;
-    if (e.key === 'Enter' && !e.shiftKey && !e.altKey && (t.value || '').trim()) markLocalSend();
+    if (e.key === 'Enter' && !e.shiftKey && !e.altKey && (t.value || '').trim()) { markLocalSend(); if (!e.isComposing) tayCheck(t.value); }
     else if (!e.altKey) S.typeAt = Date.now();
   }, true);
-  document.addEventListener('click', (e) => { if (!e.isTrusted) return; const b = e.target && e.target.closest && e.target.closest('button'); if (b && b.querySelector('.icon_send_chatbox')) markLocalSend(); }, true);
+  document.addEventListener('click', (e) => { if (!e.isTrusted) return; const b = e.target && e.target.closest && e.target.closest('button'); if (b && b.querySelector('.icon_send_chatbox')) { markLocalSend(); const ta = chatBox(); if (ta) tayCheck(ta.value); } }, true);
+  // (1.3.13) nhân viên tự bấm gửi của Duoke (Enter / nút gửi) cũng được đọc lại hội thoại như khi bot gửi
+  function tayCheck(v) {
+    const text = (v || '').trim(); if (text.length < 2 || text[0] === '/' || !S.active) return;
+    const k = S.active.conversationId + '|' + text; if (S._tayLast && S._tayLast.k === k && Date.now() - S._tayLast.t < 5000) return;
+    S._tayLast = { k, t: Date.now() };
+    const raw = { ...S.active }, nick = S.activeNick || ''; const t0 = Date.now();
+    setTimeout(() => { sendCheck(raw, nick, text, t0, false, true).catch(() => { }); }, 0);
+  }
   function markLocalSend() { const id = activeId(); if (!id) return; S.localSendAt[id] = Date.now(); if ((S.fuItems || []).some((x) => x.conv === id)) S.fuDone[id] = Date.now(); }
   // checkActive gọi: khách đang mở có đang chờ không
   function noteActiveWait(convId, wi) {
