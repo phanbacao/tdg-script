@@ -538,7 +538,7 @@
     $('lzdgk-gmail').value = get('lzd_gmail', '');
     $('lzdgk-tenmay').value = get('lzd_tenMay', 'CAOPC'); $('lzdgk-hook').value = ''; $('lzdgk-maghep').value = ''; $('lzdgk-chonoi').checked = !!get('lzd_choNoi', false);
     $('lzdgk-hubinfo').textContent = 'Nơi tổng: ' + (get('lzd_hubToken', '') ? 'đã nối' : 'chưa nối' + (get('lzd_hubLoiNoi', '') ? ' (' + get('lzd_hubLoiNoi', '') + ')' : '')) +
-      (get('lzd_nhipLan', 0) ? ' • tín hiệu sống gần nhất ' + gio(get('lzd_nhipLan', 0)).slice(0, 5) : '') +
+      (get('lzd_hubToken', '') && get('lzd_nhipLan', 0) ? ' • tín hiệu sống gần nhất ' + gio(get('lzd_nhipLan', 0)).slice(0, 5) : '') +
       ' • link Lark dự phòng: ' + (HOOK_RE.test(get('lzd_hookDuPhong', '')) ? 'đã có' : 'chưa có') +
       (get('lzd_hangCho', []).length ? ' • ' + get('lzd_hangCho', []).length + ' tin chờ gửi lại' : '');
     hienMk();
