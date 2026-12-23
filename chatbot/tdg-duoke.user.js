@@ -280,7 +280,7 @@
     const base = cfg.sheetPub.replace(/\/(pubhtml|pub).*$/, '');
     const tabs = {};
     try {
-      const t0k = Date.now(); const r0 = await fetchT(base + '/pubhtml'); if (!r0.ok) throw new Error('Sheet trả lỗi HTTP ' + r0.status);
+      const t0k = Date.now(); const r0 = await fetchT(base + '/pubhtml', {}, 45000); if (!r0.ok) throw new Error('Sheet trả lỗi HTTP ' + r0.status);
       const html = await r0.text();
       const names = [...html.matchAll(/\{name: "([^"]+)", pageUrl: "[^"]*?gid=(\d+)/g)].map((m) => ({ name: m[1], gid: m[2] }));
       if (!names.length) throw new Error('Không đọc được danh sách tab từ Sheet đã xuất bản');
@@ -288,7 +288,7 @@
       for (const w of want) {
         const t = names.find((n) => norm(n.name).startsWith(norm(w)) && !(w === 'HỎI–ĐÁP' && /thật/i.test(n.name)));
         if (!t) continue;
-        const r1 = await fetchT(base + '/pub?output=csv&gid=' + t.gid); const csv = await r1.text();
+        const r1 = await fetchT(base + '/pub?output=csv&gid=' + t.gid, {}, 45000); const csv = await r1.text();
         if (!r1.ok || /^\s*<(!doctype|html|head|body)/i.test(csv)) throw new Error('tab ' + w + ' trả về ' + (r1.ok ? 'trang HTML thay vì CSV' : 'lỗi HTTP ' + r1.status));
         tabs[w] = rowsToObjects(parseCSV(csv));
         await sleep(150);
