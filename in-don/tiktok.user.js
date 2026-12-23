@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cao - In don tiktok
 // @namespace    sonmochuong.ctt
-// @version      1.0.1
+// @version      1.0.2
 // @description  Máy Cao — TikTok Shop: bảng in đơn một chạm (⚡ Hoả tốc in riêng, GHN, ĐVVC khác, J&T; đơn thường xếp tổng giá cao trước), tự bật hộp in, banner cảnh báo (hoả tốc, Note khách, Note shop, SL nhiều, giá trị cao), tô màu + dải Note trên bảng đơn, đèn trạng thái, số đơn trên tên tab, nút Báo lỗi
 // @match        https://seller-vn.tiktok.com/*
 // @run-at       document-start
@@ -18,10 +18,15 @@
 (function () {
   'use strict';
 
+  // Bản 1.0.2: nhật ký chuẩn tại máy (window.tdgNhatKy_inDonTiktok()); mỗi bước mạng có phương án
+  // A/B/C (tải file nhãn và gọi TikTok có hạn giờ, lỗi mạng thử lại 1 lần, vẫn lỗi thì giữ dữ liệu cũ
+  // + cảnh báo); 2 vòng đọc không chồng nhau, đổi Shop giữa vòng đọc thì bỏ kết quả; việc in chỉ thẻ
+  // đã bấm in mới làm tiếp (thẻ khác không tự chạy); nhiều thẻ dùng chung kết quả đọc, bớt gọi TikTok;
+  // giờ hiển thị theo giờ Việt Nam; trả bộ nhớ file nhãn PDF sau 5 phút.
   // Bản 1.0.1: tính hạn theo giờ Việt Nam dù máy đặt múi giờ khác; đổi Shop thì không hiện nhầm
   // dữ liệu Shop cũ; lần đọc lệch số đếm giữ đúng các dòng cảnh báo CŨ (trước vòng đọc);
   // dọn file nhãn PDF cũ trong bộ nhớ sau mỗi lần in.
-  const PHIEN_BAN = '1.0.1';
+  const PHIEN_BAN = '1.0.2';
   const TEN_SCRIPT = 'Cao - In don tiktok';
 
   if (window.__CAO_IN_DON_TIKTOK) {
@@ -84,8 +89,10 @@
 
   const hai = (n) => (n < 10 ? '0' : '') + n;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const gioNgan = (d) => !d ? '' : hai(d.getHours()) + ':' + hai(d.getMinutes()) + ' ' + hai(d.getDate()) + '/' + hai(d.getMonth() + 1);
-  const hhmm = (t) => { const d = new Date(t); return hai(d.getHours()) + ':' + hai(d.getMinutes()); };
+  // Bản 1.0.2: giờ hiển thị theo GIỜ VIỆT NAM (trước đây theo múi giờ của máy)
+  const vnCua = (t) => new Date(Number(t) + 7 * 3600000);   // đọc bằng getUTC* = giờ Việt Nam
+  const gioNgan = (d) => { if (!d || isNaN(d.getTime())) return ''; const v = vnCua(d.getTime()); return hai(v.getUTCHours()) + ':' + hai(v.getUTCMinutes()) + ' ' + hai(v.getUTCDate()) + '/' + hai(v.getUTCMonth() + 1); };
+  const hhmm = (t) => { const v = vnCua(t); return hai(v.getUTCHours()) + ':' + hai(v.getUTCMinutes()); };
 
   /* ---------- Nhật ký ---------- */
   let logCho = [], henLuuLog = null;
@@ -115,6 +122,64 @@
       if (!henLuuLog) henLuuLog = setTimeout(luuLog, 2000);
     } catch (e) {}
   };
+
+  /* ---------- Nhật ký chuẩn TDG (bản 1.0.2) ----------
+     Mỗi dòng: {t, may, ban, buoc, kq 'ok'|'loi'|'bo_qua', loi, pa 'A'|'B'|'C', ms}. Giữ 500 dòng / 7 ngày.
+     KHÔNG ghi mật khẩu, mã truy cập, thông tin khách, mã đơn (mọi dãy số dài đều thay bằng #).
+     Xem trong Console: tdgNhatKy_inDonTiktok()  (hoặc tdgNhatKy_inDonTiktok(500)) */
+  const NK = { KEY: 'tdg_nk_indon_tiktok', MAY: 'tdg_may_id', TOI_DA: 500, GIU_MS: 7 * 86400000 };
+  let maMayNho = '';
+  function maMay() {
+    if (maMayNho) return maMayNho;
+    try {
+      let m = localStorage.getItem(NK.MAY);
+      if (!m) { m = 'm' + Math.random().toString(36).slice(2, 10); localStorage.setItem(NK.MAY, m); }
+      maMayNho = m;
+    } catch (e) { maMayNho = '?'; }
+    return maMayNho;
+  }
+  function anChu(x) {
+    return String(x == null ? '' : x)
+      .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]')
+      .replace(/\b(token|access_token|key|secret|password|pass|cookie|sid|seller_id)\b\s*[=:]\s*[^\s&,;]+/gi, '$1=[ẩn]')
+      .replace(/\+?\d(?:[\s.\-]?\d){8,}/g, '#')   // từ 9 chữ số trở lên (mã đơn, số điện thoại)
+      .slice(0, 200);
+  }
+  let nkCho = [], nkHen = null;
+  function nkLuu() {
+    clearTimeout(nkHen); nkHen = null;
+    if (!nkCho.length) return;
+    try {
+      let cu = JSON.parse(localStorage.getItem(NK.KEY) || '[]');
+      if (!Array.isArray(cu)) cu = [];
+      const han = Date.now() - NK.GIU_MS;
+      localStorage.setItem(NK.KEY, JSON.stringify(cu.concat(nkCho).filter((d) => d && d.t >= han).slice(-NK.TOI_DA)));
+      nkCho = [];
+    } catch (e) {
+      // đầy bộ nhớ: bỏ bớt nửa cũ rồi thử lại 1 lần, không được thì bỏ qua (không làm hỏng việc chính)
+      try { const cu = JSON.parse(localStorage.getItem(NK.KEY) || '[]'); localStorage.setItem(NK.KEY, JSON.stringify(cu.slice(-NK.TOI_DA / 2).concat(nkCho).slice(-NK.TOI_DA))); } catch (e2) {}
+      nkCho = [];
+    }
+  }
+  function nk(buoc, kq, pa, ms, loi) {
+    try {
+      nkCho.push({ t: Date.now(), may: maMay(), ban: PHIEN_BAN, buoc: String(buoc), kq: kq, loi: loi ? anChu(loi) : '',
+                   pa: pa || 'A', ms: Math.max(0, Math.round(Number(ms) || 0)) });
+      if (nkCho.length >= 50) nkLuu();
+      else if (!nkHen) nkHen = setTimeout(nkLuu, 1500);
+    } catch (e) {}
+  }
+  try {
+    window.tdgNhatKy_inDonTiktok = function (n) {
+      nkLuu();
+      let ds = [];
+      try { ds = JSON.parse(localStorage.getItem(NK.KEY) || '[]'); } catch (e) {}
+      const ra = ds.slice(-(Number(n) || 100));
+      try { console.table(ra.map((d) => Object.assign({ luc: gioNgan(new Date(d.t)) + ':' + hai(vnCua(d.t).getUTCSeconds()) }, d))); } catch (e) {}
+      return ra;
+    };
+    window.addEventListener('pagehide', () => { nkLuu(); luuLog(); });
+  } catch (e) {}
 
   /* ---------- Hạn xử lý ----------
      Bản 1.0.1: tính theo GIỜ VIỆT NAM (UTC+7, không đổi giờ mùa hè). Trước đây dùng giờ của máy
@@ -190,18 +255,27 @@
                   '&seller_id=' + encodeURIComponent(sid);
       const chu = JSON.stringify(body);
       tuGui.add(chu);                 // đánh dấu lệnh của script để phần "nghe trang" bỏ qua
-      let r;
+      let r, t;
       try {
-        r = await window.fetch(url, {
-          method: 'POST', credentials: 'include', signal: ac.signal,
-          headers: { 'Content-Type': 'application/json' }, body: chu
-        });
-      } finally {
-        setTimeout(() => tuGui.delete(chu), 50);
+        try {
+          r = await window.fetch(url, {
+            method: 'POST', credentials: 'include', signal: ac.signal,
+            headers: { 'Content-Type': 'application/json' }, body: chu
+          });
+        } finally {
+          setTimeout(() => tuGui.delete(chu), 50);
+        }
+        if (r.status === 401) { const e = new Error('mất đăng nhập TikTok (HTTP 401)'); e.matDN = true; throw e; }
+        if (r.status === 403 || r.status === 429) { const e = new Error('TikTok chặn lệnh (HTTP ' + r.status + ')'); e.chan = true; throw e; }
+        if (r.status >= 500) { const e = new Error('TikTok quá tải (HTTP ' + r.status + ')'); e.tam = true; throw e; }
+        t = await r.text();
+      } catch (x) {
+        // Bản 1.0.2: phân loại lỗi để biết có nên thử lại (B) hay không
+        if (x && (x.matDN || x.chan || x.tam)) throw x;
+        const e = new Error(ac.signal.aborted ? 'TikTok không trả lời sau 20 giây' : 'lỗi mạng: ' + ((x && x.message) || x));
+        if (ac.signal.aborted) e.hetGio = true; else e.mang = true;
+        throw e;
       }
-      if (r.status === 401) { const e = new Error('mất đăng nhập TikTok (HTTP 401)'); e.matDN = true; throw e; }
-      if (r.status === 403 || r.status === 429) { const e = new Error('TikTok chặn lệnh (HTTP ' + r.status + ')'); e.chan = true; throw e; }
-      const t = await r.text();
       let j;
       try { j = JSON.parse(t); } catch (x) { const e = new Error('TikTok trả về trang lạ (có thể đang đòi xác minh)'); e.chan = true; throw e; }
       if (j.code !== 0) {
@@ -218,33 +292,67 @@
 
   const DK_CAN_GUI = { search_tab: { value: ['101'] } };
 
+  // Bản 1.0.2: 1 bước mạng có phương án. A = chạy chính. B = thử lại 1 lần sau 2,5 giây, CHỈ khi lỗi
+  // mạng / hết giờ / TikTok quá tải (bị chặn hoặc mất đăng nhập thì không cố, tránh bị khoá).
+  // Trước khi chạy B gọi kiemB(): trả false nghĩa là bước A đã kịp ghi/làm gì đó -> không chạy B.
+  // B vẫn lỗi -> ném lỗi ra để nơi gọi làm C (dừng an toàn, giữ dữ liệu cũ, hiện cảnh báo).
+  const nenThuLai = (e) => !!(e && (e.hetGio || e.mang || e.tam));
+  let soLanB = 0;   // đếm số lần đã phải chạy B (để nhật ký vòng đọc ghi đúng pa)
+  async function buocPA(buoc, fn, kiemB, ghiOk) {
+    const t0 = Date.now();
+    try {
+      const v = await fn();
+      if (ghiOk) nk(buoc, 'ok', 'A', Date.now() - t0);
+      return v;
+    } catch (e) {
+      nk(buoc, 'loi', 'A', Date.now() - t0, e && e.message);
+      if (!nenThuLai(e)) throw e;
+      if (kiemB && !kiemB()) { nk(buoc, 'bo_qua', 'B', 0, 'bước A đã ghi dữ liệu — không chạy B'); throw e; }
+      await sleep(2500);
+      soLanB++;
+      const t1 = Date.now();
+      try {
+        const v = await fn();
+        nk(buoc, 'ok', 'B', Date.now() - t1);
+        return v;
+      } catch (e2) {
+        nk(buoc, 'loi', 'B', Date.now() - t1, e2 && e2.message);
+        throw e2;
+      }
+    }
+  }
+
   // Lấy HẾT mục "Cần gửi" (gồm cả Đang chờ vận chuyển + Đang chờ lấy hàng), mỗi trang 50 đơn.
   // Đã kiểm thật: lệnh này phân trang đúng theo offset, không trùng đơn.
   async function docCanGui() {
     const tat = new Map();
     let tong = null;
     for (let off = 0; off < 2000; off += 50) {
-      const j = await goi('/api/fulfillment/order/list', {
+      const truoc = tat.size;
+      const j = await buocPA('doc_can_gui', () => goi('/api/fulfillment/order/list', {
         search_condition: { condition_list: DK_CAN_GUI }, offset: off, count: 50,
         sort_info: '6', search_cursor: '', pagination_type: 0
-      });
+      }), () => tat.size === truoc);   // lệnh đọc không ghi gì; kho tạm theo mã đơn nên đọc lại không trùng
       const d = j.data || {};
       const ds = d.main_orders || [];
       if (typeof d.total_count === 'number') tong = d.total_count;
       ds.forEach((m) => { if (m && m.main_order_id) tat.set(String(m.main_order_id), m); });
       if (ds.length < 50 || (tong !== null && tat.size >= tong)) break;
+      if (off + 50 >= 2000) nk('doc_can_gui', 'bo_qua', 'A', 0, 'quá 2000 đơn — chỉ đọc 2000 đơn đầu');
     }
     return { ds: [...tat.values()], tong: tong };
   }
 
   async function demCuaSan() {
     try {
-      const j = await goi('/api/fulfillment/order/search_count', { search_key_list: ['1100', '1200'] });
+      const j = await buocPA('dem_san', () => goi('/api/fulfillment/order/search_count', { search_key_list: ['1100', '1200'] }), null);
       const m = (j.data || {}).count_map || {};
       return { cho: typeof m['1100'] === 'number' ? m['1100'] : null, lay: typeof m['1200'] === 'number' ? m['1200'] : null };
     } catch (e) {
       log('Không lấy được số đếm của sàn: ' + e.message);
       if (e.chan) throw e;
+      // C: bỏ qua bước đối chiếu số đếm lần này (danh sách đơn vẫn dùng được)
+      nk('dem_san', 'bo_qua', 'C', 0, e.message);
       return { cho: null, lay: null };
     }
   }
@@ -436,7 +544,8 @@
       soNote: chua.filter((o) => o.tnK || o.tnS).length,
       cho: { n: da.length, qh: treBG.length, ds: treBG },
        nut: gomNut(chua), 
-      _ts: Date.now()
+      _ts: Date.now(),
+      _shop: maNguoiBan()   // bản 1.0.2: dữ liệu của Shop nào (không dùng nhầm dữ liệu Shop khác)
     };
     try { localStorage.setItem(KEY.so, JSON.stringify(du)); } catch (e) {}
     return { chua: chua, da: da };
@@ -447,10 +556,31 @@
     henDocId = setTimeout(() => docVaVe('hẹn'), ms);
   }
 
+  // Bản 1.0.2: mở nhiều thẻ TikTok cùng lúc -> thẻ này dùng luôn kết quả thẻ khác vừa đọc (cùng Shop,
+  // còn mới) thay vì gửi thêm lệnh (bớt bị TikTok chặn). Chỉ áp cho lần đọc định kỳ / quay lại thẻ.
+  function dungKetQuaTheKhac(ck) {
+    try {
+      const x = JSON.parse(localStorage.getItem(KEY.so) || 'null');
+      const sid = maNguoiBan();
+      if (!x || !x._ts || !sid || x._shop !== sid) return false;
+      if (Date.now() - x._ts >= ck * 0.8 || (du && du._ts >= x._ts)) return false;
+      du = x;
+      trangThai = x._tt || null;
+      lanDocCuoi = x._ts;
+      khoTho = new Map(); coKhoDu = false;   // kho đơn thô không dùng chung -> trang tải lại thì đọc đủ
+      nk('doc', 'bo_qua', 'A', 0, 'dùng kết quả thẻ khác vừa đọc');
+      ve();
+      return true;
+    } catch (e) { return false; }
+  }
+
+  let luotDoc = 0;   // bản 1.0.2: số thứ tự vòng đọc — vòng cũ (bị gỡ kẹt) trả kết quả muộn thì bỏ
   async function docVaVe(lyDo, ep) {
     if (dangChay) return;
     if (dangDoc) { canDocLai = true; return; }
     if (!ep && Date.now() < nghiToi) { ve(); return; }
+    if (!ep && (lyDo === 'định kỳ' || lyDo === 'quay lại tab') &&
+        dungKetQuaTheKhac(document.hidden ? CHU_KY_KHI_AN : CHU_KY_KHI_XEM)) return;
     if (/login|account\/register/i.test(location.pathname)) {
       loiCuoi = { chu: 'đang ở trang đăng nhập', matDN: true, ts: Date.now() };
       trangThai = { muc: 'hong', chu: '⚠ Mất đăng nhập TikTok — đăng nhập lại để script đọc đơn' };
@@ -461,14 +591,24 @@
     dangDoc = true;
     canDocLai = false;
     mocDoc = Date.now();
+    const luot = ++luotDoc;
+    let pa = 'A';
+    const bTruoc = soLanB;
     ve();
     const t0 = Date.now();
+    const sid0 = maNguoiBan();
+    // vòng đọc này còn hiệu lực không (không bị gỡ kẹt, không đổi Shop giữa chừng)
+    const conHieuLuc = () => {
+      if (luot !== luotDoc) throw Object.assign(new Error('vòng đọc cũ đã bị thay'), { cu: true });
+      if (maNguoiBan() !== sid0) throw Object.assign(new Error('đổi Shop giữa vòng đọc'), { cu: true, doiShop: true });
+    };
     try {
       kiemTraShop();
       // Bản 1.0.1: nhớ các dòng cảnh báo TRƯỚC vòng đọc này. Trước đây lần đọc thứ nhất đã ghi
       // đè "du" nên bước "giữ dòng cũ" bên dưới chỉ giữ được dòng của chính lần đọc thứ nhất.
       const dongTruoc = (du && du.canhBao) ? du.canhBao.slice() : [];
       let [kq, dem] = await Promise.all([docCanGui(), demCuaSan()]);
+      conHieuLuc();
       let r = xuLyKetQua(kq.ds, null);
       // TỰ KIỂM TRA: số đơn đọc được phải khớp số đếm của sàn. Thiếu -> đợi 4 giây đọc lại
       // 1 lần (phòng đơn đang chuyển trạng thái); vẫn thiếu -> báo cam, giữ dòng cũ.
@@ -476,23 +616,41 @@
       if ((dem.cho !== null && r.chua.length < dem.cho) || (dem.lay !== null && r.da.length < dem.lay)) {
         log('Lệch số đếm: đọc ' + r.chua.length + '/' + r.da.length + ', sàn báo ' + dem.cho + '/' + dem.lay + ' — đọc lại');
         const dongLan1 = du.canhBao.slice();
+        nk('doi_chieu_so_dem', 'loi', 'A', 0, 'lệch số đếm — đọc lại');
+        pa = 'B';
         await sleep(4000);
+        conHieuLuc();
         [kq, dem] = await Promise.all([docCanGui(), demCuaSan()]);
+        conHieuLuc();
         r = xuLyKetQua(kq.ds, null);
         if (dem.cho !== null && r.chua.length < dem.cho) {
           thieu = { san: dem.cho, doc: r.chua.length };
+          pa = 'C';
           r = xuLyKetQua(kq.ds, dongTruoc.concat(dongLan1));   // vẫn thiếu -> giữ dòng cũ
-        }
+          nk('doi_chieu_so_dem', 'loi', 'C', 0, 'vẫn lệch sau khi đọc lại — giữ dòng cảnh báo cũ, đèn cam');
+        } else nk('doi_chieu_so_dem', 'ok', 'B', 0);
       }
       trangThai = thieu
         ? { muc: 'canh', chu: '⚠ Sàn báo ' + thieu.san + ' đơn chờ vận chuyển, script mới đọc được ' + thieu.doc + ' — kiểm tra tay' }
         : null;
+      // lưu kèm tình trạng để thẻ khác dùng chung kết quả thì hiện đúng đèn
+      try { du._tt = trangThai; localStorage.setItem(KEY.so, JSON.stringify(du)); } catch (e) {}
+      if (pa === 'A' && soLanB !== bTruoc) pa = 'B';
+      nk('doc', thieu ? 'loi' : 'ok', pa, Date.now() - t0, thieu ? 'sàn báo nhiều đơn hơn số đọc được' : '');
       if (loiLienTiep) log('Đọc lại được sau ' + loiLienTiep + ' lần lỗi');
       loiLienTiep = 0;
       loiCuoi = null;
       log('Đọc xong (' + lyDo + ') sau ' + (Date.now() - t0) + 'ms — chờ vận chuyển ' + du.tongCho +
           ' (⚡' + du.soHT + '), chờ lấy hàng ' + du.cho.n + ', banner ' + du.canhBao.length + ' đơn');
     } catch (e) {
+      if (e && e.cu) {
+        // Vòng đọc cũ / đổi Shop giữa chừng: bỏ kết quả, không đụng dữ liệu đang hiện
+        nk('doc', 'bo_qua', 'C', Date.now() - t0, e.message);
+        log('Bỏ kết quả vòng đọc: ' + e.message);
+        if (e.doiShop && luot === luotDoc) setTimeout(() => docVaVe('đổi Shop', true), 1000);
+        return;
+      }
+      nk('doc', 'loi', 'C', Date.now() - t0, (e && e.message) + ' — giữ dữ liệu cũ, hiện cảnh báo');
       loiLienTiep++;
       loiCuoi = { chu: e.message, matDN: !!e.matDN, ts: Date.now() };
       log('Đọc lỗi (lần ' + loiLienTiep + '): ' + e.message);
@@ -504,16 +662,18 @@
         : { muc: loiLienTiep >= 2 ? 'hong' : 'canh', chu: '⚠ Chưa đọc được đơn mới' + tu + ' — đang giữ dữ liệu cũ' };
       if (!e.matDN && !e.chan && loiLienTiep < 2) henDoc(20000);
       // Vừa mở trang mà đọc lỗi -> hiện tạm dữ liệu lần trước (đèn cam/đỏ báo là dữ liệu cũ)
-      if (!du && duCu && duCu._ts) {
+      if (!du && duCu && duCu._ts && (!duCu._shop || duCu._shop === maNguoiBan())) {
         du = duCu;
         trangThai = { muc: trangThai && trangThai.muc === 'hong' ? 'hong' : 'canh',
                       chu: '⚠ Chưa đọc được đơn mới — đang hiện tạm dữ liệu lúc ' + hhmm(duCu._ts) };
       }
     } finally {
-      dangDoc = false;
-      lanDocCuoi = Date.now();
-      ve();
-      if (canDocLai) { canDocLai = false; henDoc(500); }
+      if (luot === luotDoc) {   // vòng cũ (đã bị gỡ kẹt) không được mở khoá vòng mới
+        dangDoc = false;
+        lanDocCuoi = Date.now();
+        ve();
+        if (canDocLai) { canDocLai = false; henDoc(500); }
+      }
     }
   }
 
@@ -582,7 +742,8 @@
                      !chiLoc.length && Number(b.offset) === 0 && typeof d.total_count === 'number' &&
                      ds.length >= d.total_count;
       if (laCho1) {
-        const choCu = (du && du.cho) || (duCu && duCu.cho) || { n: 0, qh: 0, ds: [] };
+        const sidNay = maNguoiBan();
+        const choCu = (du && du.cho) || (duCu && duCu.cho && (!duCu._shop || duCu._shop === sidNay) && duCu.cho) || { n: 0, qh: 0, ds: [] };
         xuLyKetQua(ds, null);
         coKhoDu = false;
         khoTho = new Map();
@@ -1343,10 +1504,25 @@
           (đã thử thật: bật được). Anh chọn "Số trang mỗi tờ: 2" rồi bấm In như thường.
           Không bắt được thì TikTok vẫn mở tab PDF như cũ, hoặc bảng hiện nút mở tay. */
 
+  // Bản 1.0.2: việc in gắn với THẺ đã bấm in (mã thẻ lưu sessionStorage, giữ khi thẻ chuyển trang).
+  // Trước đây việc in lưu chung cho mọi thẻ: bấm in ở thẻ A mà thẻ A không chuyển trang được, thì
+  // thẻ B mở trang Đơn hàng trong 5 phút sẽ TỰ chọn đơn và bấm "Sắp xếp vận chuyển và in".
+  let maTheNho = '';
+  function maThe() {
+    if (maTheNho) return maTheNho;
+    try {
+      let m = sessionStorage.getItem('ctt_THE');
+      if (!m) { m = 't' + Math.random().toString(36).slice(2, 10); sessionStorage.setItem('ctt_THE', m); }
+      maTheNho = m;
+    } catch (e) { maTheNho = 't-khong-ro'; }
+    return maTheNho;
+  }
   function docJob() {
     try {
       const j = JSON.parse(localStorage.getItem(KEY.job) || 'null');
-      return j && Date.now() - j.ts < 5 * 60000 ? j : null;
+      if (!j || !(Date.now() - j.ts < 5 * 60000)) return null;
+      if (j.the && j.the !== maThe()) return null;   // việc của thẻ khác -> thẻ này không đụng
+      return j;
     } catch (e) { return null; }
   }
   function ghiJob(j) { try { if (j) localStorage.setItem(KEY.job, JSON.stringify(j)); else localStorage.removeItem(KEY.job); } catch (e) {} }
@@ -1363,7 +1539,8 @@
 
   function batDauIn(g) {
     if (dangChay) return;
-    const job = { buoc: 'loc', ht: !!g.ht, pid: g.pid || '', ten: g.ht ? 'Hoả tốc' : g.ten, n: g.n, ts: Date.now() };
+    const job = { buoc: 'loc', ht: !!g.ht, pid: g.pid || '', ten: g.ht ? 'Hoả tốc' : g.ten, n: g.n, ts: Date.now(), the: maThe() };
+    nk('in_bat_dau', 'ok', 'A', 0);
     ghiJob(job);
     log('Bấm in: ' + (g.ht ? '⚡ Hoả tốc' : g.ten) + ' — ' + g.n + ' đơn');
     trangThaiIn('Đang mở danh sách ' + job.ten + ' đã lọc sẵn…');
@@ -1384,6 +1561,8 @@
 
   async function chayIn(job) {
     dangChay = true;
+    nutDaBam = false;
+    const tIn = Date.now();
     ve();
     const dung = (chu) => { throw Object.assign(new Error(chu), { dung: true }); };
     try {
@@ -1400,10 +1579,11 @@
       const tren = idTrenTrang();
 
       // 2) hỏi TikTok đúng điều kiện này để đối chiếu
-      const j = await goi('/api/fulfillment/order/list', {
+      // A đọc; B đọc lại 1 lần nếu lỗi mạng/hết giờ (chưa bấm gì nên không trùng); C = DỪNG, không in
+      const j = await buocPA('in_doi_chieu', () => goi('/api/fulfillment/order/list', {
         search_condition: { condition_list: dieuKienNhom(job) }, offset: 0, count: 50,
         sort_info: job.ht ? '11' : '8', search_cursor: '', pagination_type: 0
-      });
+      }), () => !nutDaBam, true).catch((e) => dung('Không hỏi được TikTok để đối chiếu (' + e.message + ') — script DỪNG, không in.'));
       const dsApi = ((j.data || {}).main_orders || []).map(docDon);
       const idApi = dsApi.map((o) => o.id);
       if (!idApi.length) { trangThaiIn('Không còn đơn ' + job.ten + ' nào chờ vận chuyển.', '#1a9e5a'); ghiJob(null); return; }
@@ -1438,7 +1618,9 @@
       ghiJob(Object.assign({}, job, { buoc: 'in', ids: idApi, n: idApi.length, ts: Date.now() }));
       trangThaiIn('Đang sắp xếp vận chuyển + tạo nhãn cho ' + idApi.length + ' đơn ' + job.ten + '…');
       log('Bấm "Sắp xếp vận chuyển và in" cho: ' + idApi.join(', '));
+      nutDaBam = true;
       nut.click();
+      nk('in_bam_sap_xep', 'ok', 'A', Date.now() - tIn);
 
       // 5) chờ TikTok chuyển sang trang kết quả (trang mới sẽ tự lo phần bật hộp in)
       const t0 = Date.now();
@@ -1447,6 +1629,7 @@
         if (/create-labels-result/.test(location.pathname)) {
           trangThaiIn('TikTok đã tạo nhãn — đang chờ file PDF để mở hộp in…');
           sangTrangKQ = true;   // trang đổi mà không tải lại -> tự theo dõi tiếp ở đây
+          nk('in_cho_trang_kq', 'ok', 'A', Date.now() - t0);
           return;
         }
         const hop = [...document.querySelectorAll('[role=dialog],[class*="modal" i]')].filter(nhinThay)
@@ -1458,6 +1641,7 @@
            (hopCu ? '. TikTok đang hiện: "' + hopCu.slice(0, 120) + '"' : '') + ' — anh xem màn hình và làm tiếp bằng tay.');
     } catch (e) {
       ghiJob(null);
+      nk('in', 'loi', 'C', Date.now() - tIn, e.message);
       trangThaiIn('⚠ ' + e.message, '#c62828');
       log('LỖI in:', e.message);
       alert(TEN_SCRIPT + ' — dừng lại:\n\n' + e.message);
@@ -1469,6 +1653,7 @@
     }
   }
   let sangTrangKQ = false;
+  let nutDaBam = false;   // bản 1.0.2: đã bấm "Sắp xếp vận chuyển và in" chưa (để B không bao giờ chạy sau khi bấm)
 
   /* ---------- Bắt file PDF để bật thẳng hộp in ---------- */
   const moCuaSoGoc = window.open;
@@ -1477,17 +1662,39 @@
   function laLinkPdf(u) { return /easesafe|fulfillment_doc|\.pdf(\?|$)/i.test(String(u || '')); }
   function dangChoPdf() { const j = docJob(); return !!(j && j.buoc === 'in'); }
 
+  // Bản 1.0.2: tải file nhãn có hạn 30 giây (trước đây không có hạn: mạng treo là kẹt mãi,
+  // không hiện nút mở tay và mọi lần bắt PDF sau đều bị bỏ qua tới khi tải lại trang).
+  async function taiPdf(u) {
+    const ac = new AbortController();
+    const hen = setTimeout(() => ac.abort(), 30000);
+    try {
+      let r, blob;
+      try {
+        r = await window.fetch(u, { credentials: 'include', signal: ac.signal });
+        if (r.status >= 500) throw Object.assign(new Error('tải file nhãn lỗi HTTP ' + r.status), { tam: true });
+        if (!r.ok) throw new Error('tải file nhãn lỗi HTTP ' + r.status);
+        blob = await r.blob();
+      } catch (x) {
+        if (x && (x.tam || /HTTP/.test(x.message || ''))) throw x;
+        throw Object.assign(new Error(ac.signal.aborted ? 'tải file nhãn quá 30 giây' : 'lỗi mạng khi tải file nhãn'),
+                            ac.signal.aborted ? { hetGio: true } : { mang: true });
+      }
+      if (blob.size < 800) throw new Error('file nhãn trống (' + blob.size + ' byte)');
+      return blob;
+    } finally { clearTimeout(hen); }
+  }
+
   async function inPdf(u) {
     if (dangInPdf) return;
     dangInPdf = true;
     const job = docJob();
+    const tPdf = Date.now();
+    let urlBlob = '';
     try {
       u = new URL(String(u), location.href).href;
       log('Bắt được file nhãn — tải về để bật hộp in');
-      const r = await window.fetch(u, { credentials: 'include' });
-      if (!r.ok) throw new Error('tải file nhãn lỗi HTTP ' + r.status);
-      const blob = await r.blob();
-      if (blob.size < 800) throw new Error('file nhãn trống (' + blob.size + ' byte)');
+      // A tải; B tải lại 1 lần nếu lỗi mạng/hết giờ (chưa tạo khung in nào nên không trùng); C = nút mở tay
+      const blob = await buocPA('in_tai_pdf', () => taiPdf(u), () => !urlBlob, true);
       await doiCho(() => document.body, 10000, 'trang');
       const cu = document.getElementById('ctt-inpdf');
       if (cu) {
@@ -1498,8 +1705,9 @@
       const f = document.createElement('iframe');
       f.id = 'ctt-inpdf';
       f.style.cssText = 'position:fixed;right:0;bottom:0;width:10px;height:10px;opacity:0;border:0;pointer-events:none';
-      f.src = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
-      f.dataset.blob = f.src;
+      urlBlob = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+      f.src = urlBlob;
+      f.dataset.blob = urlBlob;
       document.body.appendChild(f);
       await new Promise((ok) => { f.onload = ok; setTimeout(ok, 8000); });
       await sleep(700);
@@ -1508,7 +1716,22 @@
       f.contentWindow.focus();
       f.contentWindow.print();
       log('Đã bật hộp in' + (job ? ' cho ' + job.n + ' nhãn ' + job.ten : ''));
+      nk('in_bat_hop_in', 'ok', 'A', Date.now() - tPdf);
+      // Bản 1.0.2: file đã nạp vào khung in -> 5 phút sau trả bộ nhớ (không phải đợi lần in sau)
+      const giu = urlBlob;
+      setTimeout(() => {
+        try {
+          const f2 = document.getElementById('ctt-inpdf');
+          if (f2 && f2.dataset.blob === giu) { delete f2.dataset.blob; }
+          URL.revokeObjectURL(giu);
+        } catch (e) {}
+      }, 5 * 60000);
     } catch (e) {
+      nk('in_bat_hop_in', 'loi', 'C', Date.now() - tPdf, e.message + ' — hiện nút mở file nhãn tay');
+      if (urlBlob) {   // lỗi sau khi đã tạo file tạm -> trả bộ nhớ, gỡ khung in hỏng
+        try { URL.revokeObjectURL(urlBlob); } catch (x) {}
+        try { const f2 = document.getElementById('ctt-inpdf'); if (f2 && f2.dataset.blob === urlBlob) f2.remove(); } catch (x) {}
+      }
       log('Không tự bật được hộp in: ' + e.message);
       ghiJob(null);
       pdfDuPhong = u;
@@ -1615,6 +1838,7 @@
     
     ve();
     log('Khởi động bản ' + PHIEN_BAN + ' tại ' + location.pathname);
+    nk('khoi_dong', 'ok', 'A', 0);
 
     
     const job = docJob();
@@ -1635,7 +1859,14 @@
       const ck = document.hidden ? CHU_KY_KHI_AN : CHU_KY_KHI_XEM;
       if (Date.now() - lanDocCuoi >= ck) docVaVe('định kỳ');
       else ve();
-      if (dangDoc && Date.now() - mocDoc > 90000) { log('Vòng đọc treo quá 90 giây — gỡ kẹt'); dangDoc = false; }
+      // Bản 1.0.2: mỗi lệnh đã có hạn 20 giây + 1 lần thử lại, 1 vòng đọc chậm hợp lệ có thể ~90 giây
+      // -> nâng ngưỡng gỡ kẹt lên 150 giây để không bỏ nhầm vòng đọc đang chạy đúng.
+      if (dangDoc && Date.now() - mocDoc > 150000) {
+        log('Vòng đọc treo quá 150 giây — gỡ kẹt');
+        nk('doc', 'loi', 'C', Date.now() - mocDoc, 'vòng đọc treo quá 150 giây — gỡ kẹt');
+        luotDoc++;   // bản 1.0.2: vòng cũ có trả về muộn cũng bị bỏ, không chồng lên vòng mới
+        dangDoc = false;
+      }
       if (coHopXacMinh() && Date.now() >= nghiToi) { tamDung('TikTok đang hiện hộp xác minh'); ve(); }
     }, 15000);
     const docLaiNeuCu = () => { if (Date.now() - lanDocCuoi > 30000) docVaVe('quay lại tab'); else ve(); };
@@ -1888,14 +2119,19 @@
   function tcCu() { const c = tcDoc(); return c && c.ban && tcCuHon(PHIEN_BAN, c.ban) && Date.now() - c.t >= 8 * 3600000 ? c : null; }
   async function tcKiem() {
     try {
-      const r = await fetch(TC.LINK + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit' });
-      const m = /@version\s+([\d.]+)/.exec(await r.text());
+      const ac = new AbortController();
+      const hen = setTimeout(() => ac.abort(), 15000);   // bản 1.0.2: có hạn giờ
+      let r, m;
+      try {
+        r = await fetch(TC.LINK + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: ac.signal });
+        m = /@version\s+([\d.]+)/.exec(await r.text());
+      } finally { clearTimeout(hen); }
       if (!r.ok || !m) return;
       const ban = m[1], c = tcDoc();
       if (!tcCuHon(PHIEN_BAN, ban)) { try { localStorage.removeItem(TC.KEY); } catch (e) {} return; }
       if (!c || c.ban !== ban) { try { localStorage.setItem(TC.KEY, JSON.stringify({ ban: ban, t: Date.now() })); } catch (e) {} }
       try { log('Kiểm tra bản mới: GitHub có ' + ban + ', máy đang chạy ' + PHIEN_BAN); } catch (e) {}
-    } catch (e) { /* TikTok chặn kết nối ra ngoài -> bỏ qua */ }
+    } catch (e) { nk('kiem_ban_moi', 'bo_qua', 'C', 0, 'không hỏi được GitHub (trang chặn kết nối ra ngoài)'); }
   }
   function tcNut() {
     const cu = tcCu();
