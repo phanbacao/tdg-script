@@ -1,0 +1,251 @@
+(function(){var P='tdgtest_lark_';
+var GM_getValue=function(k,d){try{var v=localStorage.getItem(P+k);return v==null?d:JSON.parse(v);}catch(e){return d;}};
+var GM_setValue=function(k,v){try{localStorage.setItem(P+k,JSON.stringify(v));}catch(e){}};
+var GM_openInTab=function(){window.__thuMoTab=(window.__thuMoTab||0)+1;};
+var GM_xmlhttpRequest=function(o){setTimeout(function(){o.onerror&&o.onerror();},300);};
+var unsafeWindow=window;
+GM_setValue('hook','https://script.google.com/macros/s/AKfycbTHU_GIA_KHONG_TON_TAI/exec');
+
+(function () {
+  'use strict';
+  var VER = '1.0.9';
+  // 1.0.9 (tổng kiểm tra 24/12): nhật ký tại máy (GM 'tdg_nk', 500 dòng / 7 ngày, xem: tdgNhatKy_larkDoc() trong Console); lời gọi Apps Script bị huỷ không còn treo mãi.
+  function nk(buoc, kq, loi, pa, ms, ghi) { try { var a = GM_getValue('tdg_nk'); if (!Array.isArray(a)) a = []; var now = Date.now(); a.push({ t: now, may: (GM_getValue('may') || ''), ban: VER, buoc: buoc, kq: kq, loi: String(loi || '').slice(0, 200), pa: pa || 'A', ms: ms || 0, ghi: ghi || '' }); a = a.filter(function (x) { return now - x.t < 7 * 864e5; }); if (a.length > 500) a = a.slice(a.length - 500); GM_setValue('tdg_nk', a); } catch (e) { } }
+  try { (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).tdgNhatKy_larkDoc = function () { try { var a = GM_getValue('tdg_nk') || []; console.table(a.map(function (x) { return { gio: new Date(x.t).toLocaleString('vi-VN'), ban: x.ban, buoc: x.buoc, kq: x.kq, pa: x.pa, ms: x.ms, loi: x.loi, ghi: x.ghi }; })); return a.length + ' dòng'; } catch (e) { return e.message; } }; } catch (e) { }
+  // 1.0.8: giữ thẻ Lark. Trang nhắn tin ghi nhịp 'song' 30 giây/lần và giữ khoá Web Lock để Chrome không tự tắt thẻ.
+  // Các thẻ Lark/Google khác trên Chrome này canh nhịp: mất quá 3 phút thì tự mở lại trang nhắn tin (chờ 5, 10, 20, 40, 60 phút giữa các lần).
+  var LARK_MSG = 'https://zgml41unmm8.sg.larksuite.com/next/messenger/';
+  if (!/^\/next\/messenger/.test(location.pathname)) { canhThe(); return; }
+  function canhThe() {
+    function gg(k, d) { try { var v = GM_getValue(k); return v == null ? d : v; } catch (e) { return d; } }
+    function ss(k, v) { try { GM_setValue(k, v); } catch (e) { } }
+    setInterval(function () {
+      if (gg('dung107', false)) return;
+      var now = Date.now(), song = gg('song', 0), mo = gg('moLai', 0), lan = gg('moLaiLan', 0);
+      if (!song) { ss('song', now); return; }               // lần đầu lên 1.0.8: chưa biết nhịp, chờ trang nhắn tin ghi
+      if (now - song < 3 * 60e3) { if (lan) ss('moLaiLan', 0); return; }
+      if (now - mo < Math.min(60, 5 * Math.pow(2, lan)) * 60e3) return;
+      ss('moLai', now); ss('moLaiLan', lan + 1);
+      try { GM_openInTab(LARK_MSG, { active: false, insert: true }); nk('mo_lai_the', 'ok', 'mất nhịp ' + Math.round((now - song) / 60e3) + ' phút', 'B', 0, 'lần ' + (lan + 1)); } catch (e) { nk('mo_lai_the', 'loi', e.message, 'B'); }
+    }, 60e3 + Math.floor(Math.random() * 15e3));
+  }
+  var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
+  var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
+  var DOC_TIEN = false;        // 1.0.6: tạm bỏ đọc nhóm Tiền vào (anh Cao 19/12: nhân viên tự kiểm tiền) – bật lại = true
+  var KY_TIEN = 60e3;          // đọc nhóm Tiền vào 1 phút/lần (nằm sẵn ở nhóm này)
+  var NGAY_DON = 3;            // đọc lại chuỗi của tin trong 3 ngày (giống bot quét)
+  var NGHI_TAY = 3 * 60e3;     // người đang dùng tab → chờ 3 phút không động tay mới đổi nhóm
+  var LS = window.localStorage;
+  var tab = 't' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
+  var st = { don: 0, tien: 0, loi: '', guiDon: '', guiTien: '', dang: '' };
+  var tay = 0; ['mousedown', 'keydown', 'wheel'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.isTrusted && !(e.target && e.target.closest && e.target.closest('#tdg-lark-doc'))) tay = Date.now(); }, true); });
+  function g(k, d) { try { var v = GM_getValue(k); return v == null ? d : v; } catch (e) { return d; } }
+  function s(k, v) { try { GM_setValue(k, v); } catch (e) { } }
+  function hook() { var h = g('hook', ''); if (!h) { try { h = LS.getItem('tdg_lark_hook') || ''; if (h) s('hook', h); } catch (e) { } } return h; }
+  function cho(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function doi(fn, ms) { var t = Date.now(); while (Date.now() - t < ms) { try { if (fn()) return true; } catch (e) { } await cho(250); } return false; }
+  function luc(id) { try { return Number(BigInt(id) >> 32n) * 1000; } catch (e) { return 0; } } // mã tin Lark: 32 bit cao = giây tạo tin
+  function hhmm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  // ---------- gửi Apps Script (GM_xmlhttpRequest: không bị trang Lark chặn) ----------
+  function gui(obj) {
+    var h = hook(); if (!h) return Promise.reject(new Error('chưa có link Apps Script (bấm ô TDG Lark ở góc dưới để dán)'));
+    obj.ver = VER;
+    return new Promise(function (ok, no) {
+      GM_xmlhttpRequest({ method: 'POST', url: h, data: JSON.stringify(obj), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, timeout: 90000,
+        onload: function (r) { try { var j = JSON.parse(r.responseText); if (j && j.ok) ok(j); else no(new Error((j && j.error) || 'Apps Script trả lỗi')); } catch (e) { no(new Error('Apps Script trả ' + r.status)); } },
+        onerror: function () { no(new Error('mạng lỗi')); }, onabort: function () { no(new Error('lời gọi bị huỷ')); }, ontimeout: function () { no(new Error('quá 90 giây')); } });
+    });
+  }
+  async function guiLai(obj) { var e0, t0 = Date.now(); for (var i = 0; i < 3; i++) { try { var j = await gui(obj); if (i) nk('gui_as', 'ok', '', 'B', Date.now() - t0, 'lần ' + (i + 1)); return j; } catch (e) { e0 = e; nk('gui_as', 'loi', e.message, i ? 'B' : 'A', Date.now() - t0, 'lần ' + (i + 1)); if (/chưa có link/.test(e.message)) break; await cho(15000 * (i + 1)); } } nk('gui_as', 'loi', 'thử 3 lần đều lỗi – giữ tin, lần sau đọc gửi lại', 'C', Date.now() - t0); throw e0; } // dự phòng: thử lại 3 lần
+
+  // ---------- 1 tab duy nhất chạy ----------
+  function giuKhoa() { try { var k = JSON.parse(LS.getItem('tdg_lark_doc_khoa') || '{}'); if (k.tab && k.tab !== tab && Date.now() - k.at < 150e3) return false; LS.setItem('tdg_lark_doc_khoa', JSON.stringify({ tab: tab, at: Date.now() })); return true; } catch (e) { return true; } }
+
+  // ---------- đọc trang ----------
+  function tieuDe() { var e = document.querySelector('.chatWindow_chatName'); return e ? e.textContent.trim() : ''; }
+  function nhanChuot(el) { var r = el.getBoundingClientRect(); var o = { bubbles: true, cancelable: true, composed: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 0, buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }; /* 1.0.4: đủ thuộc tính, bấm giữa (Lark bỏ qua cú bấm thiếu); 1.0.2: không dùng view */ ['pointerover', 'pointerenter', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (t) { el.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t, o)); }); }
+  function tenFeed(e) { var x = [].slice.call(e.querySelectorAll('*')).filter(function (y) { return y.children.length === 0 && y.textContent.trim() && !(y.closest && y.closest('[class*=ud__badge]')); })[0]; return x ? x.textContent.trim() : ''; } // 1.0.4: bỏ qua số tin chưa đọc đứng trước tên nhóm
+  function soChuaDoc(f) { var b = f && f.querySelector('[class*=ud__badge]'); if (!b) return 0; var n = parseInt(b.textContent, 10); return n > 0 ? n : 1; }
+  function kyFeed(f) { if (!f) return ''; var c = f.cloneNode(true); [].slice.call(c.querySelectorAll('[class*=ud__badge]')).forEach(function (b) { b.remove(); }); return c.textContent.replace(/\s+/g, ' ').trim().slice(0, 300); } // dấu tin mới nhất (giờ + đoạn xem trước)
+  function feedNgay(ten) { return [].slice.call(document.querySelectorAll('[data-feed-id]')).filter(function (e) { return tenFeed(e) === ten; })[0] || null; }
+  function bamFeed(f) { f.scrollIntoView({ block: 'center' }); var m = f.querySelector('.a11y_feed_card_main'); var r = f.getBoundingClientRect(), c = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return m || (c && f.contains(c) ? c : f); }
+  // 1.0.4: đọc xong đánh dấu lại "chưa đọc" để anh Cao vào Lark vẫn thấy tin mới (chuột phải → Đánh dấu là chưa đọc)
+  async function danhDauChuaDoc(ten) {
+    for (var lan = 0; lan < 2; lan++) {
+      var f = await timFeed(ten); if (!f) continue;
+      var m = bamFeed(f); await cho(300); var r = m.getBoundingClientRect();
+      m.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, button: 2 }));
+      var muc = null, daChua = false;
+      await doi(function () { var ds = [].slice.call(document.querySelectorAll('.larkc-contextMenu-wrapper .larkc-contextMenu-item-wrapper')); muc = ds.filter(function (e) { return /Đánh dấu là chưa đọc|Mark as unread/i.test(e.textContent); })[0]; daChua = ds.some(function (e) { return /Bỏ qua tin nhắn chưa đọc|Mark as read/i.test(e.textContent); }); return muc || daChua; }, 3000);
+      if (daChua && !muc) { dongMenu(); return true; }
+      if (muc) { nhanChuot(muc); if (await doi(function () { return soChuaDoc(feedNgay(ten)) > 0; }, 3000)) { dongMenu(); return true; } }
+      dongMenu(); await cho(800);
+    }
+    throw new Error('không đánh dấu lại "chưa đọc" được nhóm ' + ten);
+  }
+  function dongMenu() { if (document.querySelector('.larkc-contextMenu-wrapper')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }
+  async function timFeed(ten) { // danh sách nhóm bên trái chỉ vẽ phần đang hiện → cuộn tìm
+    function tim() { return [].slice.call(document.querySelectorAll('[data-feed-id]')).filter(function (e) { return tenFeed(e) === ten; })[0]; }
+    var f = tim(); if (f) return f;
+    var e0 = document.querySelector('[data-feed-id]'), k = e0 && e0.parentElement;
+    while (k && k !== document.body) { var cs = getComputedStyle(k); if (/(auto|scroll)/.test(cs.overflowY) && k.scrollHeight > k.clientHeight + 20) break; k = k.parentElement; }
+    if (!k || k === document.body) return null;
+    var dau = k.scrollTop; k.scrollTop = 0; await cho(400);
+    for (var i = 0; i < 60 && !(f = tim()); i++) { if (k.scrollTop + k.clientHeight >= k.scrollHeight - 5) break; k.scrollTop += k.clientHeight * 0.9; await cho(350); } // 1.0.5: danh sách dài, nhóm ít tin nằm rất sâu
+    if (!f) k.scrollTop = dau; return f || null;
+  }
+  async function moNhom(ten) {
+    if (tieuDe() === ten) return true;
+    var f = await timFeed(ten);
+    if (f) { // 1.0.1: bấm vào phần tử con ở giữa thẻ (bấm thẳng thẻ data-feed-id không mở nhóm)
+      var bm = bamFeed(f); await cho(400); nhanChuot(bm);
+      if (await doi(function () { return tieuDe() === ten; }, 6000)) return true;
+    }
+    // dự phòng: ô tìm kiếm của Lark (1.0.4: bấm ô "Lịch sử tìm kiếm" trước, rồi mới gõ tên)
+    var o = document.querySelector('.appNavbar-search-input'); if (!o) throw new Error('không thấy ô tìm kiếm Lark');
+    nhanChuot(o); await doi(function () { return document.querySelector('.larklet-modal-container'); }, 4000);
+    var mdNay = function () { return document.querySelector('.larklet-modal-container') || document; }; /* 1.0.7: Lark vẽ lại khung tìm kiếm → luôn lấy khung mới nhất */
+    var md = document.querySelector('.larklet-modal-container'); if (!md) throw new Error('không mở được ô tìm kiếm Lark');
+    var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
+    var ketQua = function () { var t = function (q) { return [].slice.call(mdNay().querySelectorAll(q)).filter(function (e) { return rx.test(e.textContent); })[0]; }; return t('.group-chat-card-info') || t('.common-items-wrapper'); };
+    await cho(1500); // 1.0.7: chờ khung tìm kiếm sẵn sàng rồi mới bấm (bấm sớm thì Lark bỏ qua)
+    var hang = null;
+    var chip = [].slice.call(mdNay().querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
+    if (chip) { nhanChuot(chip); await doi(function () { return (hang = ketQua()); }, 6000); }
+    if (!hang) { // dự phòng: gõ tên vào ô tìm kiếm
+      var ed = mdNay().querySelector('[contenteditable=true], input');
+      if (ed) { ed.focus(); if (ed.tagName === 'INPUT') { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(ed, ten); ed.dispatchEvent(new Event('input', { bubbles: true })); } else { document.execCommand('selectAll', false, null); document.execCommand('insertText', false, ten); } }
+      await doi(function () { return (hang = ketQua()); }, 10000);
+    }
+    if (!hang) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); throw new Error('tìm không thấy nhóm "' + ten + '"'); }
+    nhanChuot(hang);
+    if (!(await doi(function () { return tieuDe() === ten; }, 8000))) throw new Error('không mở được nhóm "' + ten + '"');
+    return true;
+  }
+  function tinTrang() { return [].slice.call(document.querySelectorAll('.messageItem-wrapper[data-id]')); }
+  function khung() { var m = tinTrang()[0]; var p = m && m.parentElement; while (p && p !== document.body) { var cs = getComputedStyle(p); if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 20) return p; p = p.parentElement; } return null; }
+  async function cuonLen(denLuc, toiDa) { // cuộn lên tới khi tin cũ nhất trước mốc denLuc
+    for (var i = 0; i < toiDa; i++) {
+      var ms = tinTrang(); if (!ms.length) return; var cu = luc(ms[0].getAttribute('data-id')); if (cu && cu < denLuc) return;
+      var k = khung(); if (!k) return; var id0 = ms[0].getAttribute('data-id'); k.scrollTop = 0;
+      await doi(function () { var m = tinTrang()[0]; return m && m.getAttribute('data-id') !== id0; }, 5000);
+    }
+  }
+  async function cuonXuong() { var k = khung(); if (k) { k.scrollTop = k.scrollHeight; await cho(600); } }
+  function chuTin(e) { // nội dung tin gốc (bỏ tên người gửi, giờ, chuỗi trả lời)
+    var c = [].slice.call(e.querySelectorAll('.message-content')).filter(function (x) { return !x.closest('.thread-reply-exposure-view'); })[0];
+    var t = c ? c.innerText : ''; return t.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function nguoi(e) { var n = e.querySelector('.message-info-name'); return n ? n.textContent.trim() : ''; }
+  function traLoiXem(e) { // trả lời hiện sẵn dưới tin gốc
+    return [].slice.call(e.querySelectorAll('.exposure-reply-item')).map(function (x) {
+      var idEl = x.closest('[data-doubao-message-id]') || x.querySelector('[data-doubao-message-id]'); var id = idEl ? idEl.getAttribute('data-doubao-message-id') : '';
+      var n = x.querySelector('.exposure-reply-item__name'); var ten = n ? n.textContent.trim() : '';
+      var t = x.innerText.replace(/\r/g, ''); if (ten && t.indexOf(ten) === 0) t = t.slice(ten.length);
+      return { id: id, nguoi: ten, text: t.trim() };
+    }).filter(function (r) { return /^\d{15,22}$/.test(r.id); });
+  }
+  async function traLoiDu(e) { // có "Xem N câu trả lời trước đây" → mở bảng Chủ đề đọc đủ
+    var more = e.querySelector('.exposure-reply-more'); if (!more) return null;
+    var gocId = e.getAttribute('data-id'); more.click();
+    var ok = await doi(function () { var p = document.querySelector('[class*=ReplyThreadDetail]'); return p && p.querySelector('[data-id="' + gocId + '"]') && p.querySelector('.threadMsgWrap-re, [class*=threadMsgWrap-re]'); }, 6000);
+    if (!ok) return null; await cho(800);
+    var p = document.querySelector('[class*=ReplyThreadDetail]');
+    var out = [].slice.call(p.querySelectorAll('[data-id]')).filter(function (x) { return /threadMsgWrap-re/.test(String(x.className)); }).map(function (x) {
+      var c = x.querySelector('.message-content'); return { id: x.getAttribute('data-id'), nguoi: nguoi(x), text: c ? c.innerText.replace(/\r/g, '').trim() : '' };
+    });
+    return out;
+  }
+  function dongChuDe() { var b = [].slice.call(document.querySelectorAll('[class*=groupDetail] [class*=close], [class*=groupDetail] button')).filter(function (x) { return /close|Đóng/i.test(String(x.className) + (x.getAttribute('aria-label') || '')); })[0]; if (b) b.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }
+
+  async function docDon() {
+    await moNhom(NHOM_DON); await doi(function () { return tinTrang().length; }, 8000); await cho(1000);
+    var tu = Date.now() - NGAY_DON * 864e5; await cuonLen(tu, 40);
+    var items = [], soGoc = 0, soTl = 0;
+    var ms = tinTrang(); if (!ms.length) throw new Error('nhóm Tạo đơn TDG không hiện tin nào');
+    for (var i = 0; i < ms.length; i++) {
+      var e = ms[i]; var id = e.getAttribute('data-id'); var at = luc(id); if (!at || at < tu) continue;
+      var t = chuTin(e); if (t) { items.push({ id: id, luc: at, nguoi: nguoi(e), goc: '', text: t }); soGoc++; }
+      var tl = traLoiXem(e);
+      if (e.querySelector('.exposure-reply-more')) { try { var du = await traLoiDu(e); if (du && du.length) tl = du; } catch (x) { } }
+      tl.forEach(function (r) { items.push({ id: r.id, luc: luc(r.id), nguoi: r.nguoi, goc: id, text: r.text }); soTl++; });
+    }
+    if (document.querySelector('[class*=ReplyThreadDetail]')) dongChuDe();
+    await cuonXuong();
+    var cu = g('daGuiDon', {}); var moi = items.filter(function (x) { return cu[x.id] !== x.text.length && luc(x.id) > Date.now() - 10 * 864e5; });
+    var j = await guiLai({ action: 'larktinlo', nhom: NHOM_DON, items: moi });
+    moi.forEach(function (x) { cu[x.id] = x.text.length; }); Object.keys(cu).forEach(function (k) { if (luc(k) < Date.now() - 10 * 864e5) delete cu[k]; }); s('daGuiDon', cu);
+    st.guiDon = hhmm(Date.now()) + ' · ' + soGoc + ' tin, ' + soTl + ' trả lời, mới ' + moi.length + ' (bảng thêm ' + (j.them || 0) + ')';
+    nk('doc_don', 'ok', '', 'A', 0, soGoc + ' tin, ' + soTl + ' trả lời, mới ' + moi.length + ', bảng thêm ' + (j.them || 0));
+  }
+  async function docTien(lanDau) {
+    await moNhom(NHOM_TIEN); await doi(function () { return tinTrang().length; }, 8000);
+    if (lanDau) { await cuonLen(Date.now() - 6 * 3600e3, 10); await cuonXuong(); }
+    var items = tinTrang().map(function (e) { var id = e.getAttribute('data-id'); return { id: id, luc: luc(id), text: chuTin(e) }; }).filter(function (x) { return x.luc && x.text; });
+    var cu = g('daGuiTien', {}); var moi = items.filter(function (x) { return !cu[x.id] && x.luc > Date.now() - 3 * 864e5; }); /* 1.0.3: tin quá 3 ngày không gửi lại mỗi phút */
+    var j = await guiLai({ action: 'larktv', nhom: NHOM_TIEN, items: moi }); // gửi cả khi rỗng: báo trang còn chạy
+    moi.forEach(function (x) { cu[x.id] = 1; }); Object.keys(cu).forEach(function (k) { if (luc(k) < Date.now() - 3 * 864e5) delete cu[k]; }); s('daGuiTien', cu);
+    st.guiTien = hhmm(Date.now()) + ' · ' + items.length + ' tin, mới ' + moi.length + ' (bảng thêm ' + (j.them || 0) + ')';
+  }
+  function baoMay(loi) { var mid = g('may', ''); if (!mid) { mid = 'LARK-' + Date.now().toString(36); s('may', mid); } gui({ action: 'ver', row: [mid, 'TDG Lark doc nhom (Chrome Quatang)' + (loi ? ' ' + loi : ''), VER, 'Tampermonkey', new Date().toISOString(), (navigator.userAgent.match(/Chrome\/[\d.]+/) || [''])[0]] }).catch(function () { }); }
+
+  // ---------- 1.0.4: chỉ mở nhóm khi có tin mới; đọc xong trả lại dấu "chưa đọc" ----------
+  var nhip = {};
+  var docLuc = {};
+  function cuoiTrang() { var ms = tinTrang(); return ms.length ? ms[ms.length - 1].getAttribute('data-id') : ''; }
+  async function chayNhom(ten, lan, kyToiDa, doc) {
+    var lanDau = !lan, dangMo = tieuDe() === ten, f = null, co = 0, moi;
+    if (dangMo) { var cuoi = cuoiTrang(); moi = !!cuoi && cuoi !== g('cuoi_' + ten, ''); } // nhóm đang mở: xem tin cuối, khỏi cuộn danh sách
+    else { f = await timFeed(ten); co = soChuaDoc(f); var dau = kyFeed(f); moi = !!dau && dau !== g('ky_' + ten, ''); }
+    if (!lanDau && (f || dangMo) && !moi && Date.now() - (docLuc[ten] || 0) < kyToiDa) { // không có gì mới: không mở nhóm, chỉ báo Apps Script trang còn chạy (4 phút/lần)
+      if (Date.now() - (nhip[ten] || 0) > 4 * 60e3) { nhip[ten] = Date.now(); gui({ action: ten === NHOM_DON ? 'larktinlo' : 'larktv', nhom: ten, items: [] }).catch(function () { }); }
+      return Date.now();
+    }
+    var canDanh = co > 0 || (dangMo && moi && !lanDau); // có tin anh Cao chưa đọc (số đỏ), hoặc nhóm đang mở ở tab này nên Lark tự đọc tin mới
+    st.dang = 'đọc ' + ten; ve();
+    await doc(lanDau); docLuc[ten] = nhip[ten] = Date.now();
+    if (canDanh) {
+      try { await danhDauChuaDoc(ten); st.chuaDoc = ten + ' ' + hhmm(Date.now()); }
+      catch (e) { var m = e.message; st.loi = m; nk('tra_chua_doc', 'loi', m, 'A'); gui({ action: ten === NHOM_DON ? 'larktinlo' : 'larktv', nhom: ten, items: [], loi: m }).catch(function () { }); baoMay('⚠ ' + m); }
+    }
+    var fs = feedNgay(ten); if (fs) s('ky_' + ten, kyFeed(fs));
+    if (tieuDe() === ten) s('cuoi_' + ten, cuoiTrang());
+    return Date.now();
+  }
+
+  // ---------- vòng chạy ----------
+  var lanDon = 0, lanTien = 0, dangChay = false, batDau = Date.now();
+  async function vong() {
+    if (g('dung107', false) || !giuKhoa() || dangChay) { ve(); return; } // 1.0.2: giữ khoá cả khi đang đọc lâu
+    if (Date.now() - tay < NGHI_TAY) { st.dang = '⏸ đang có người dùng tab – chờ'; ve(); return; }
+    dangChay = true;
+    try {
+      if (Date.now() - lanDon >= KY_DON) { try { lanDon = await chayNhom(NHOM_DON, lanDon, 60 * 60e3, docDon); if (/^Tạo đơn/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tạo đơn: ' + e.message; nk('doc_don', 'loi', e.message, 'B'); lanDon = Date.now() - KY_DON + 2 * 60e3; gui({ action: 'larktinlo', nhom: NHOM_DON, items: [], loi: e.message }).catch(function () { }); } }
+      if (DOC_TIEN && Date.now() - lanTien >= KY_TIEN) { try { lanTien = await chayNhom(NHOM_TIEN, lanTien, 10 * 60e3, docTien); if (/^Tiền/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tiền vào: ' + e.message; lanTien = Date.now(); gui({ action: 'larktv', nhom: NHOM_TIEN, items: [], loi: e.message }).catch(function () { }); } }
+    } finally { dangChay = false; st.dang = ''; ve(); }
+    if (Date.now() - batDau > 6 * 3600e3 && Date.now() - tay > NGHI_TAY) { nk('tai_lai_trang', 'ok', '', 'A', 0, '6 giờ'); location.reload(); } // 6 tiếng tải lại trang cho nhẹ
+  }
+
+  // ---------- ô trạng thái ----------
+  var o = document.createElement('div'); o.id = 'tdg-lark-doc';
+  o.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#fff;color:#333;border:1px solid #ccc;border-radius:6px;padding:4px 8px;font:11px/1.45 sans-serif;max-width:340px;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer';
+  o.title = 'Bấm: dán link Apps Script TDG-pancake · Bấm giữ Shift: tạm dừng / chạy lại';
+  o.addEventListener('click', function (e) {
+    if (e.shiftKey) { s('dung107', !g('dung107', false)); ve(); return; }
+    var h = prompt('Link Apps Script của bot TDG-pancake (…/exec):', hook()); if (h != null && /^https:\/\/script\.google\.com\/.+\/exec/.test(h.trim())) { s('hook', h.trim()); baoMay(); }
+    ve();
+  });
+  function ve() {
+    o.innerHTML = '<b>TDG Lark doc nhom ' + VER + '</b>' + (g('dung107', false) ? ' · <b style="color:#c62828">tạm dừng</b>' : '') + (!hook() ? ' · <b style="color:#c62828">chưa có link Apps Script</b>' : '')
+      + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + (DOC_TIEN ? '<br>Tiền vào: ' + (st.guiTien || '–') : '<br>Tiền vào: tạm tắt') + (st.chuaDoc ? '<br>Trả dấu chưa đọc: ' + st.chuaDoc : '') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
+  }
+  document.body.appendChild(o); ve();
+  function nhipSong() { s('song', Date.now()); if (g('moLaiLan', 0)) s('moLaiLan', 0); }
+  nhipSong(); setInterval(nhipSong, 30e3); nk('khoi_dong', 'ok', '', 'A', 0, location.pathname);
+  try { if (navigator.locks) navigator.locks.request('tdg-lark-giu-the', function () { return new Promise(function () { }); }); } catch (e) { } // Chrome không tự tắt thẻ đang giữ Web Lock
+  if (hook()) baoMay();
+  setTimeout(vong, 8000); setInterval(vong, 30000);
+})();
+
+})();
