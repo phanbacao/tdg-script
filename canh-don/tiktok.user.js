@@ -2846,9 +2846,10 @@
       const trongTrang = {};
       if (catTrang) { for (const d of ket.tatCa) trongTrang[String(d.main_order_id || '')] = 1; log('danh sách cần gửi bị cắt: ' + ket.tatCa.length + '/' + ket.tong + ' đơn, đơn ngoài trang giữ nguyên hồ sơ'); }
       for (const k of Object.keys(state.hoSo)) {
-        if (idHienTai.indexOf(k) !== -1) continue;
+        if (idHienTai.indexOf(k) !== -1) { if (state.hoSo[k] && state.hoSo[k].vang) state.hoSo[k].vang = 0; continue; }
         if (catTrang && !trongTrang[k]) continue;
         const h = state.hoSo[k];
+        if (h) { h.vang = (h.vang || 0) + 1; if (h.vang < 2) continue; }   // 1.1.9 (B): vắng 2 lần đọc liền mới coi là rời danh sách (giống Shopee)
         delete state.hoSo[k];
         ghiDaThay(state, k, true);
         if (h) bienMat.push(h);

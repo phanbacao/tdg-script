@@ -306,7 +306,7 @@
 
   function log(m) {
     const a = get('nh_log', []); a.push({ t: now(), m: String(m).slice(0, 300) });
-    while (a.length > 1500 || (a.length && now() - a[0].t > 3 * 86400000)) a.shift();   // 1.0.7: giữ 3 ngày (trước 200 dòng ≈ 6 giờ) set('nh_log', a);
+    while (a.length > 1500 || (a.length && now() - a[0].t > 3 * 86400000)) a.shift(); set('nh_log', a);   // 1.0.7: giữ 3 ngày (trước 200 dòng ≈ 6 giờ)
     try { console.log('[Nhanh hoả tốc ' + PHIEN_BAN + '] ' + m); } catch (e) {}
   }
   function vn(t) { return new Date((t || now()) + (7 * 60 + new Date().getTimezoneOffset()) * PHUT); }
