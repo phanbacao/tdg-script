@@ -352,7 +352,7 @@
     const tk = await hubToken();
     if (!tk) return;
     const j = await hubGoi({ loai: 'nhip', token: tk, ten: TEN_NHIP, han: NHIP_HAN, gio: NHIP_GIO, mo_ta: 'Lazada Seller Center, gõ cửa 4–6 phút', tt: tt || 'ok', ban: PHIEN_BAN });
-    nk('nhip_song', j && j.ok ? 'ok' : 'loi', 'nơi tổng', j && j.ok ? '' : (j ? j.loi : 'không liên lạc được'), null);
+    if (!(j && j.ok) || get('lzd_nhipLoi', 0)) nk('nhip_song', j && j.ok ? 'ok' : 'loi', 'nơi tổng', j && j.ok ? 'nhận lại sau lỗi' : (j ? j.loi : 'không liên lạc được'), null);   // chỉ ghi khi lỗi / hết lỗi
     if (j && j.ok) { if (get('lzd_nhipLoi', 0)) { set('lzd_nhipLoi', 0); ghiNhatKy('Tín hiệu sống: nơi tổng nhận lại bình thường'); } }
     else {
       const tu = get('lzd_nhipLoi', 0) || now(); set('lzd_nhipLoi', tu);
