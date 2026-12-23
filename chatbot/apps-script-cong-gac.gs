@@ -1,4 +1,5 @@
 
+// ===================== (3.3 · 24/12/2026) báo sống giữ thêm: tuổi danh sách chờ (wage, giây), vòng đang kẹt (bz), số lần dùng phương án B/C trong 24 giờ (nb/nc), số dòng nhật ký bị bỏ (drop) =====================
 // ===================== (3.2 · 23/12/2026) lệnh maBot: máy Cao đẩy mã lên tab MÃ BOT (cần mã quản trị) =====================
 // ===================== (3.1 · 23/12/2026) KIỂM KẾT QUẢ GHI + MÁY BÁO CÒN SỐNG =====================
 // - Mỗi dòng bot gửi có mã riêng (rid): dòng đã ghi rồi mà gửi lại (bot gửi lại khi chưa chắc) thì bỏ qua, không ghi trùng (nhớ 6 tiếng).
@@ -76,7 +77,7 @@ function songGhi_(d, raw) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var m = songDoc_(), now = Date.now();
-    m[mid] = { t: now, who: String(d.who || '').slice(0, 40), ver: String(d.ver || '').slice(0, 12), ed: d.ed === 'chat' ? 'chat' : 'full', host: String(d.host || '').slice(0, 30), dn: !!d.dn, kb: Number(d.kb) || 0, q: Number(d.q) || 0, cho: Number(d.cho) || 0, auto: !!d.auto, gok: Number(d.gok) || 0, gloi: Number(d.gloi) || 0, hok: Number(d.hok) || 0, hloi: Number(d.hloi) || 0, noai: Number(d.noai) || 0 };
+    m[mid] = { t: now, who: String(d.who || '').slice(0, 40), ver: String(d.ver || '').slice(0, 12), ed: d.ed === 'chat' ? 'chat' : 'full', host: String(d.host || '').slice(0, 30), dn: !!d.dn, kb: Number(d.kb) || 0, q: Number(d.q) || 0, cho: Number(d.cho) || 0, auto: !!d.auto, gok: Number(d.gok) || 0, gloi: Number(d.gloi) || 0, hok: Number(d.hok) || 0, hloi: Number(d.hloi) || 0, noai: Number(d.noai) || 0, wage: Number(d.wage) || 0, bz: String(d.bz || '').replace(/[^a-z]/g, '').slice(0, 5), nb: Number(d.nb) || 0, nc: Number(d.nc) || 0, drop: Number(d.drop) || 0 }; // (3.3) tình trạng vòng chạy + số lần phương án B/C trong 24 giờ
     Object.keys(m).forEach(function (k) { if (now - (m[k].t || 0) > 14 * 86400000) delete m[k]; });
     var ks = Object.keys(m).sort(function (a, b) { return m[b].t - m[a].t; }); ks.slice(40).forEach(function (k) { delete m[k]; });
     PropertiesService.getScriptProperties().setProperty(SONG_PROP_, JSON.stringify(m));
