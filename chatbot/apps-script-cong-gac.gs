@@ -1,4 +1,5 @@
 
+// ===================== (3.2 · 23/12/2026) lệnh maBot: máy Cao đẩy mã lên tab MÃ BOT (cần mã quản trị) =====================
 // ===================== (3.1 · 23/12/2026) KIỂM KẾT QUẢ GHI + MÁY BÁO CÒN SỐNG =====================
 // - Mỗi dòng bot gửi có mã riêng (rid): dòng đã ghi rồi mà gửi lại (bot gửi lại khi chưa chắc) thì bỏ qua, không ghi trùng (nhớ 6 tiếng).
 // - Trả về rõ ràng {ok:true} khi doPost_cu ghi xong, {ok:false,error} khi doPost_cu lỗi → bot biết dòng nào cần gửi lại.
@@ -50,6 +51,7 @@ function doPost(e) {
     } finally { lock.releaseLock(); }
   }
   if (d.kind === 'qtCheck') return gacTraVe_({ ok: true, coQt: qtList_().length > 0, cuaMay: laQuanTri_(d) });
+  if (d.kind === 'maBot') { if (!laQuanTri_(d)) return gacTraVe_({ ok: false, error: 'Chặn: đẩy mã MÃ BOT cần mã quản trị' }); return maBot_(d); }
   if (d.kind === 'song') return songGhi_(d, raw);
   if (d.kind === 'songXem') return gacTraVe_({ ok: true, song: songDoc_(), now: Date.now() });
   var why = gacLyDo_(d, raw);
@@ -79,5 +81,21 @@ function songGhi_(d, raw) {
     var ks = Object.keys(m).sort(function (a, b) { return m[b].t - m[a].t; }); ks.slice(40).forEach(function (k) { delete m[k]; });
     PropertiesService.getScriptProperties().setProperty(SONG_PROP_, JSON.stringify(m));
     return gacTraVe_({ ok: true });
+  } finally { lock.releaseLock(); }
+}
+// (3.2) ĐẨY MÃ LÊN TAB MÃ BOT TỪ MÁY CAO: mỗi lần 1 ô (dòng 2 = bản máy Cao, dòng 3 = bản nhân sự; ô E–M, '#' + mã), ghi số bản (B:C) sau cùng.
+function maBot_(d) {
+  var row = d.ed === 'full' ? 2 : d.ed === 'chat' ? 3 : 0; if (!row) return gacTraVe_({ ok: false, error: 'thiếu bản (full/chat)' });
+  var sh = ss_().getSheetByName('MÃ BOT'); if (!sh) return gacTraVe_({ ok: false, error: 'không thấy tab MÃ BOT' });
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (d.o !== undefined && d.o !== null && d.o !== '') {
+      var o = Number(d.o), t = String(d.text || ''); if (!(o >= 0 && o < 9)) return gacTraVe_({ ok: false, error: 'ô sai' });
+      if (t.length > 49800) return gacTraVe_({ ok: false, error: 'ô quá 49800 ký tự' });
+      sh.getRange(row, 5 + o).setValue('#' + t); SpreadsheetApp.flush();
+      return gacTraVe_({ ok: true, o: o, n: t.length });
+    }
+    if (d.ver) { sh.getRange(row, 2, 1, 2).setValues([['#' + String(d.ver).slice(0, 12), String(d.luc || '').slice(0, 30)]]); SpreadsheetApp.flush(); return gacTraVe_({ ok: true, ver: d.ver }); }
+    return gacTraVe_({ ok: false, error: 'thiếu ô hoặc số bản' });
   } finally { lock.releaseLock(); }
 }
