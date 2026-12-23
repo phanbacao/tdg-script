@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.4.3
-// @whatsnew    Tạm tắt tự kiểm tiền vào: khách báo đã chuyển khoản thì nhân viên tự kiểm trong nhóm Lark Tiền vào
+// @version      1.4.4
+// @whatsnew    Chống gửi trùng số shipper và ghi chú trùng; gọi mạng có giới hạn thời gian (không còn đứng); thêm nhật ký tại máy (gõ tdgNhatKy_pancake() trong Console)
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.4.3';
+  const VERSION = '1.4.4';
   const KIEM_TIEN = false; // 1.4.3: tạm tắt tự kiểm nhóm Lark "Tiền vào" (anh Cao 19/12) – nhân viên tự kiểm; bật lại = true
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
@@ -39,6 +39,20 @@
   };
   // 1.4.1: đọc localStorage an toàn – dữ liệu hỏng không làm chết cả bot
   const jp = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
+  // 1.4.4: NHẬT KÝ TẠI MÁY (localStorage 'tdg_nk_pancake') – không ghi tên/SĐT/địa chỉ/nội dung tin khách, không ghi link/khoá
+  const NK_KEY = 'tdg_nk_pancake';
+  function nk(buoc, kq, o) {
+    try {
+      o = o || {}; const now = Date.now(); let L = []; try { L = JSON.parse(localStorage.getItem(NK_KEY) || '[]'); if (!Array.isArray(L)) L = []; } catch (e) { L = []; }
+      const loi = String(o.loi || '').replace(/https?:\/\/\S+/g, '[link]').replace(/key=[^&\s]+/gi, 'key=[ẩn]').slice(0, 200);
+      L.push({ t: now, may: localStorage.getItem('tdgp_machine') || '', ban: typeof VERSION === 'string' ? VERSION : '', buoc: String(buoc).slice(0, 40), kq: kq || 'ok', loi, pa: o.pa || 'A', ms: Math.max(0, Math.round(Number(o.ms) || 0)) });
+      L = L.filter((x) => x && now - x.t < 7 * 864e5).slice(-500);
+      localStorage.setItem(NK_KEY, JSON.stringify(L));
+    } catch (e) { }
+  }
+  let nkTomC = { at: 0, v: '' };
+  const nkTom = () => { if (Date.now() - nkTomC.at < 10000) return nkTomC.v; nkTomC.at = Date.now(); try { const L = JSON.parse(localStorage.getItem(NK_KEY) || '[]'); const n1 = L.filter((x) => x.kq === 'loi' && Date.now() - x.t < 3600e3).length; return (nkTomC.v = `Nhật ký: ${L.length} dòng, ${n1} lỗi 1 giờ qua`); } catch (e) { return ''; } };
+  window.tdgNhatKy_pancake = (n) => { try { const L = JSON.parse(localStorage.getItem(NK_KEY) || '[]').slice(-(n || 100)).map((x) => Object.assign({ luc: new Date(x.t).toLocaleString('vi-VN') }, x)); console.table(L); return L.length + ' dòng'; } catch (e) { return 'lỗi đọc nhật ký: ' + e.message; } };
   const hetGio = (ms) => { try { return AbortSignal.timeout(ms); } catch (e) { const ac = new AbortController(); setTimeout(() => ac.abort(), ms); return ac.signal; } };
   // 1.4.1: nhiều tab Pancake trên 1 máy → chỉ 1 tab làm việc nền có gửi tin/ghi ô (tab kia mất 15 giây thì tab khác nhận)
   const TAB_ID = Math.random().toString(36).slice(2);
@@ -59,6 +73,8 @@
   const pad = (n) => String(n).padStart(2, '0');
   const nowStr = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
   const ddmm = () => { const d = new Date(); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };
+  // 1.4.4: giờ tin Pancake (UTC, không có Z) → giờ máy (VN) dạng "MM-DD HH:mm" cho AI đọc đúng giờ
+  const tLoc = (t) => { const x = String(t || ''); const ms = Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(x) ? x : x + 'Z'); if (isNaN(ms)) return x.slice(5, 16).replace('T', ' '); const d = new Date(ms); return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const fmtT = (ts) => { const d = new Date(Number(ts)); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const norm = (s) => String(s || '').toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
   const strip = (s) => norm(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
@@ -82,7 +98,7 @@
   // ===================== API PANCAKE =====================
   async function api(path, opt) {
     for (let attempt = 1; attempt <= 3; attempt++) {
-      try { const r = await fetch(path, Object.assign({ credentials: 'include' }, opt || {})); if (r.status === 429 || r.status >= 500) throw new Error('Pancake bận (' + r.status + ')'); return await r.json(); }
+      try { const r = await fetch(path, Object.assign({ credentials: 'include', signal: hetGio(30000) }, opt || {})); if (r.status === 429 || r.status >= 500) throw new Error('Pancake bận (' + r.status + ')'); return await r.json(); }
       catch (e) { if (attempt === 3) throw e; await sleep(1500 * attempt + rnd(0, 800)); }
     }
   }
@@ -130,7 +146,7 @@
       const fp = sys && text.match(/kết bạn (?:tới|với)\s*(?:SĐT|số)?\s*:?\s*(\+?84|0)\s*(\d[\d .]{7,11}\d)/i); if (fp) { const ph = '0' + fp[2].replace(/\D/g, ''); if (/^0\d{9}$/.test(ph) && !SHOP_PHONES.includes(ph) && !sysPhones.includes(ph)) sysPhones.push(ph); }
       const att = (m.attachments || []).filter((a) => !IGNORE_ATT.includes(a.type)).map((a) => ({ type: a.type, url: a.url || a.file_url || a.origin_url || (a.payload && a.payload.url) || '', sec: a.seconds || 0, desc: a.type === 'location' ? [a.title || a.name, a.description].filter(Boolean).join(' – ') : '' }));
       const k = sys || (!text && !att.length) ? 2 : String((m.from || {}).id) === cust ? 1 : 0;
-      if (m.is_removed && k !== 2) DELMSG[m.id] = { k, text, att, t: m.inserted_at };
+      if (m.is_removed && k !== 2) { DELMSG[m.id] = { k, text, att, t: m.inserted_at }; const dk = Object.keys(DELMSG); if (dk.length > 3000) dk.slice(0, dk.length - 2500).forEach((x) => delete DELMSG[x]); } // 1.4.4: giới hạn bộ nhớ
       return { id: m.id, t: m.inserted_at, k, del: !!m.is_removed, text: text || (att.find((a) => a.type === 'location') ? '[Khách gửi vị trí] ' + att.find((a) => a.type === 'location').desc : ''), att };
     }).filter((m) => m.k !== 2);
     return { msgs, notes, sysPhones };
@@ -180,8 +196,14 @@
   const col = (o, ...names) => { for (const n of names) { const nn = norm(n); const keys = Object.keys(o); const k = keys.find((x) => x === nn) || keys.find((x) => x.startsWith(nn)); if (k) return o[k]; } return ''; };
   const WANT = ['SHOP', 'GIỌNG ĐIỆU', 'CHÍNH SÁCH', 'NHÓM SẢN PHẨM', 'SẢN PHẨM', 'HỎI–ĐÁP', 'KHUYẾN MÃI', 'PANCAKE – CHÍNH SÁCH', 'PANCAKE – GIỌNG ĐIỆU', 'PANCAKE – HỎI–ĐÁP', 'PANCAKE – GIÁ'];
   const KB_KEY = 'tdgp_kb_v1';
-  async function loadKB(force) {
-    const cached = jp(KB_KEY, null);
+  let kbLoading = null; // 1.4.4: 1 lượt tải kho cùng lúc (trước đây mạng treo thì lượt 5 phút sau chồng lên)
+  function loadKB(force) {
+    if (kbLoading) return kbLoading;
+    kbLoading = loadKB0(force).finally(() => { kbLoading = null; });
+    return kbLoading;
+  }
+  async function loadKB0(force) {
+    const cached = jp(KB_KEY, null); const tKb = Date.now();
     if (!force && cached && Date.now() - cached.at < cfg.kbRefreshMin * 60000) { S.kb = cached; S.kbStatus = kbSummary(); renderCfgInfo(); return; }
     S.kbStatus = 'đang tải…'; renderCfgInfo();
     await timed('Tải kho tri thức', async () => {
@@ -190,7 +212,7 @@
       const GK = 'tdgp_kb_gids'; let gc = null; try { gc = JSON.parse(localStorage.getItem(GK) || 'null'); } catch (e) { }
       let names = gc && gc.base === base && Date.now() - gc.at < 12 * 3600e3 && !force ? gc.names : null;
       if (!names) {
-        const html = await (await fetch(base + '/pubhtml?t=' + Date.now())).text();
+        const html = await (await fetch(base + '/pubhtml?t=' + Date.now(), { signal: hetGio(40000) })).text();
         names = [...html.matchAll(/\{name: "([^"]+)", pageUrl: "[^"]*?gid=(\d+)/g)].map((m) => ({ name: m[1], gid: m[2] }));
         if (!names.length) throw new Error('Không đọc được danh sách bảng của Sheet');
         try { localStorage.setItem(GK, JSON.stringify({ base, at: Date.now(), names })); } catch (e) { }
@@ -199,7 +221,7 @@
       await Promise.all(WANT.map(async (w) => {
         const t = names.find((n) => nk(n.name) === nk(w)) || (w.startsWith('PANCAKE') ? null : names.find((n) => nk(n.name).startsWith(nk(w)) && !/thật|that/i.test(n.name) && !/^pancake/i.test(n.name)));
         if (!t) return;
-        try { tabs[w] = rowsToObjects(parseCSV(await (await fetch(base + '/pub?output=csv&gid=' + t.gid)).text())); } catch (e) { }
+        try { tabs[w] = rowsToObjects(parseCSV(await (await fetch(base + '/pub?output=csv&gid=' + t.gid, { signal: hetGio(40000) })).text())); } catch (e) { }
       }));
       const kb = { at: Date.now() };
       kb.voice = {}; (tabs['GIỌNG ĐIỆU'] || []).forEach((o) => { kb.voice[col(o, 'thương hiệu')] = col(o, 'hồ sơ giọng'); });
@@ -215,8 +237,8 @@
       kb.hasPancake = !!(kb.policiesP.length || Object.keys(kb.voiceP).length);
       S.kb = kb; try { localStorage.setItem(KB_KEY, JSON.stringify(kb)); } catch (e) { }
       if (!tabs['PANCAKE – GIÁ'] && names === (gc || {}).names) localStorage.removeItem(GK);
-      S.kbStatus = kbSummary(); log('Đã tải kho: ' + S.kbStatus, 'ok', false);
-    }, 45000).catch((e) => { S.kbStatus = 'lỗi: ' + e.message; if (cached) { S.kb = cached; S.kbStatus += ' (dùng bản cũ)'; } });
+      S.kbStatus = kbSummary(); log('Đã tải kho: ' + S.kbStatus, 'ok', false); nk('tai_kho', 'ok', { ms: Date.now() - tKb });
+    }, 45000).catch((e) => { S.kbStatus = 'lỗi: ' + e.message; if (cached) { S.kb = cached; S.kbStatus += ' (dùng bản cũ)'; } nk('tai_kho', 'loi', { loi: e.message, pa: cached ? 'B' : 'C', ms: Date.now() - tKb }); });
     renderCfgInfo();
   }
   // 1.3.1: giá web sonmochuong.com (Apps Script đọc trang sản phẩm + giá từng size, lưu 6 giờ); lỗi → dùng bản lưu gần nhất / bảng PANCAKE – GIÁ
@@ -227,11 +249,11 @@
     if (!cfg.hook) return c;
     const t0 = Date.now();
     try {
-      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'giaweb=1&t=' + Date.now())).json();
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'giaweb=1&t=' + Date.now(), { signal: hetGio(45000) })).json();
       if (!j || !j.ok || !Array.isArray(j.lines) || !j.lines.length) throw new Error((j && j.error) || 'Apps Script chưa có phần giá web');
       const o = { got: Date.now(), at: j.at, lines: j.lines, cu: !!j.cu }; try { localStorage.setItem(GW_KEY, JSON.stringify(o)); } catch (e) { }
       log(`Đã tải giá web sonmochuong.com: ${j.lines.length} sản phẩm (${Math.round((Date.now() - t0) / 1000)}s)${j.cu ? ' – web đang lỗi, dùng bản lưu gần nhất' : ''}`, 'ok', false); return o;
-    } catch (e) { log('Không lấy được giá web (' + e.message + ') → dùng bảng PANCAKE – GIÁ' + (c ? ' + giá web lưu lúc ' + fmtT(c.got) : ''), 'warn', false); return c; }
+    } catch (e) { log('Không lấy được giá web (' + e.message + ') → dùng bảng PANCAKE – GIÁ' + (c ? ' + giá web lưu lúc ' + fmtT(c.got) : ''), 'warn', false); nk('gia_web', 'loi', { loi: e.message, pa: 'B', ms: Date.now() - t0 }); return c; }
   }
   function kbSummary() { const k = S.kb; if (!k) return 'chưa tải'; return `${k.products.length} SP · ${k.faq.length} hỏi–đáp · ${k.policies.length + k.policiesP.length} chính sách${k.hasPancake ? ' · có bộ não Pancake' : ' · kiến thức tạm'}`; }
 
@@ -251,12 +273,12 @@
   async function loadLessons(force) {
     if (!cfg.hook || (!force && Date.now() - LEARN.at < 15 * 60000)) return;
     try {
-      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'lessons=1&t=' + Date.now())).json();
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'lessons=1&t=' + Date.now(), { signal: hetGio(45000) })).json();
       if (!j || !j.ok || !Array.isArray(j.rows)) throw new Error((j && j.error) || 'Apps Script chưa có phần bài học');
       LEARN.list = j.rows.map(rowToLesson).filter(Boolean); LEARN.at = Date.now();
       const ids = new Set(LEARN.list.map((l) => l.id)); LEARN.local = LEARN.local.filter((l) => !ids.has(l.id) && Date.now() - l.ts < 3 * 864e5);
       applyNotCust(); saveLearn(); renderCfgInfo(); loadProfiles();
-    } catch (e) { LEARN.at = Date.now() - 10 * 60000; log('Không tải được bài học: ' + e.message, 'warn', false); }
+    } catch (e) { LEARN.at = Date.now() - 10 * 60000; log('Không tải được bài học: ' + e.message, 'warn', false); nk('bai_hoc', 'loi', { loi: e.message, pa: 'B' }); }
   }
   function addLesson(o) {
     if (!cfg.learn && !/phải khách|là khách/.test(o.type)) return;
@@ -393,7 +415,7 @@
   }
   async function readQR(url) {
     if (typeof window.jsQR !== 'function' || !url) return '';
-    try { const b = await (await fetch(url)).blob(); const bmp = await createImageBitmap(b); const sc = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)); const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc); const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, cv.width, cv.height); const d = cx.getImageData(0, 0, cv.width, cv.height); const r = window.jsQR(d.data, d.width, d.height); return r && r.data ? r.data : ''; } catch (e) { return ''; }
+    try { const b = await (await fetch(url, { signal: hetGio(15000) })).blob(); const bmp = await createImageBitmap(b); const sc = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)); const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc); const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, cv.width, cv.height); const d = cx.getImageData(0, 0, cv.width, cv.height); const r = window.jsQR(d.data, d.width, d.height); return r && r.data ? r.data : ''; } catch (e) { return ''; }
   }
   async function imagePart(url) {
     const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 9000);
@@ -407,14 +429,14 @@
     if (audMem[m.id]) return audMem[m.id];
     if (!cfg.geminiKey) return '';
     try {
-      const b = await (await fetch(a.url)).blob(); if (!b.size || b.size > 6e6) return '';
+      const b = await (await fetch(a.url, { signal: hetGio(20000) })).blob(); if (!b.size || b.size > 6e6) return '';
       const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(b); });
       const mime = /^audio\//.test(b.type) ? b.type : 'audio/aac';
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cfg.model || 'gemini-flash-lite-latest'}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Chép lại nguyên văn lời nói tiếng Việt trong đoạn ghi âm (khách hàng nhắn cho shop bán trầm hương). Chỉ trả về chữ, không giải thích.' }, { inline_data: { mime_type: mime, data } }] }], generationConfig: { maxOutputTokens: 400 } }) });
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cfg.model || 'gemini-flash-lite-latest'}:generateContent`, { method: 'POST', signal: hetGio(45000), headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Chép lại nguyên văn lời nói tiếng Việt trong đoạn ghi âm (khách hàng nhắn cho shop bán trầm hương). Chỉ trả về chữ, không giải thích.' }, { inline_data: { mime_type: mime, data } }] }], generationConfig: { maxOutputTokens: 400 } }) });
       const j = await r.json(); const t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || '').join('').trim();
       if (t) { audMem[m.id] = t; const ks = Object.keys(audMem); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach((k) => delete audMem[k]); try { localStorage.setItem(AUD_KEY, JSON.stringify(audMem)); } catch (e) { } }
       return t;
-    } catch (e) { return ''; }
+    } catch (e) { nk('nghe_thoai', 'loi', { loi: e.message, pa: 'B' }); return ''; } // B: soạn tiếp không có chữ tin thoại
   }
   // Shop ĐÃ HỎI gì – khách ĐÃ TRẢ LỜI gì (để bot không hỏi lại)
   function askedKnown(msgs) {
@@ -607,7 +629,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const A = S.active; if (!A || !A.page || !A.custId) return;
     const req = ++curReq;
     let data;
-    try { data = await timed('Đọc tin nhắn', () => fetchMsgs(A.pid, A.convId, A.custId, 2)); } catch (e) { S.err = 'Không đọc được tin nhắn: ' + e.message; render(); return; }
+    try { data = await timed('Đọc tin nhắn', () => fetchMsgs(A.pid, A.convId, A.custId, 2)); } catch (e) { S.err = 'Không đọc được tin nhắn: ' + e.message; nk('doc_tin', 'loi', { loi: e.message, pa: 'C' }); render(); return; }
     if (req !== curReq || S.active !== A) return;
     A.msgs = data.msgs; A.notes = data.notes; A.sysPhone = (data.sysPhones || [])[0] || A.sysPhone || '';
     A.info = extractInfo(data.msgs, data.notes); if (A.info && !A.info.sdt && A.sysPhone) { A.info.sdt = A.sysPhone; (A.info.from = A.info.from || []).push('SĐT lời mời kết bạn Zalo'); }
@@ -655,9 +677,10 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (!S.kb) await loadKB(false);
     if (S.sg[A.convId]) { compareSent(A); rememberDraft(A.convId, S.sg[A.convId]); }
     S.busy = true; S.busyAt = Date.now(); S.busyConv = A.convId; S.err = ''; S.aiModel = ''; render();
-    const convId = A.convId; const t0 = Date.now();
+    const convId = A.convId; const t0 = Date.now(); const tok = S.busyTok = (S.busyTok || 0) + 1; // 1.4.4: mã lượt soạn – lượt cũ bị tự dừng (quá 3 phút) thì không ghi đè lượt mới
     try {
       const out = await draftFor(A, extra);
+      if (S.busyTok !== tok) { log('Bỏ kết quả soạn cũ (lượt đã bị tự dừng vì quá 3 phút)', 'warn', false); nk('soan', 'bo_qua', { loi: 'kết quả về sau khi đã tự dừng', pa: 'C', ms: Date.now() - t0 }); return; }
       if (out.notCust) {
         notCust[convId] = out.loai || 'không phải khách'; saveNotCust(); delete S.sg[convId];
         addLesson({ type: 'không phải khách', br: A.page.short, q: (A.msgs || []).filter((m) => m.k).slice(-2).map((m) => m.text).join(' / ').slice(0, 300), why: out.loai || 'bot tự nhận ra', conv: convId, who: 'bot tự nhận' });
@@ -670,9 +693,10 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       if (S.active && S.active.convId === convId) { S.sg[convId] = out; if (!S.tabManual[convId]) S.tab = out.openDon ? 'don' : 'goi'; if (S.henFill && S.henFill.conv === convId) applyHenFill(S.active); else if (cfg.autoFill) pickOpt(0, false); }
       else S.sg[convId] = out;
       log(`Soạn xong (${out.sec}s, ${out.model})${out.handoff ? ' · nên chuyển người' : ''}`, 'ok', { conv: convId, opts: out.opts.map((o) => o.text), don: out.don });
+      nk('soan', 'ok', { pa: out.model === (cfg.model || 'gemini-flash-latest') ? 'A' : 'B', ms: Date.now() - t0 });
       if (out.ck) ckStart(convId, out); else maybeAutoNote(convId, out);
-    } catch (e) { S.err = e.message; log('Soạn lỗi: ' + e.message, 'err'); }
-    finally { S.busy = false; S.busyConv = ''; render(); const q = S.queued; S.queued = ''; if (q && S.active && S.active.convId === q && !S.sg[q]) setTimeout(() => suggest(false), 300); }
+    } catch (e) { if (S.busyTok === tok) { S.err = e.message; log('Soạn lỗi: ' + e.message, 'err'); } nk('soan', 'loi', { loi: e.message, pa: 'C', ms: Date.now() - t0 }); }
+    finally { if (S.busyTok !== tok) return; S.busy = false; S.busyConv = ''; render(); const q = S.queued; S.queued = ''; if (q && S.active && S.active.convId === q && !S.sg[q]) setTimeout(() => suggest(false), 300); }
   }
   // 1.3.2: KHÁCH BÁO ĐÃ CHUYỂN KHOẢN → đọc nhóm Lark "Tiền vào" (qua Apps Script), tìm khoản ĐÚNG số tiền trong ±10 phút.
   // Chưa thấy → câu chờ + tự kiểm tra lại mỗi ~1,5 phút tới khi quá 12 phút; thấy → ✓, đổi lại câu xác nhận, ô Thông tin "Thu cod: 0đ".
@@ -683,7 +707,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   const trackUrl = (tn) => 'https://spx.vn/track?' + tn;
   const XL_TEN = { hoan: '↩ Đang hoàn về Shop', giaolai: '⚠ Giao không thành công', thuhoiloi: '🔴 Thu hồi: SPX chưa lấy được hàng', ship: '📲 Chưa gửi được số shipper' };
   const XL_CAU = { giaolai: 'Dạ có ai liên hệ bạn giao hàng chưa', thuhoiloi: 'Dạ có ai liên hệ bạn để lấy hàng chưa ạ' };
-  async function hookJson(obj) { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) }); return r.json(); }
+  async function hookJson(obj, ms) { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj), signal: hetGio(ms || 45000) }); return r.json(); } // 1.4.4: có giới hạn thời gian
   function spxPhones(A) { const d = donOf(A) || {}; const i = A.info || {}; return [...new Set([A.sysPhone, i.sdt, d.sdt, ...phonesIn((A.notes || []).map((n) => n.msg).join('\n'))].filter(Boolean).map((p) => String(p).replace(/\D/g, '').slice(-9)).filter((p) => p.length === 9))]; }
   async function spxLoad(A, force) {
     if (!cfg.hook || !A || !A.page) return; const ps = spxPhones(A); const ma = (A.info || {}).ma || (donOf(A) || {}).ma || '';
@@ -718,14 +742,14 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   async function xlLoad(force) {
     if (!cfg.hook || (!force && Date.now() - S.xl.at < rnd(120, 180) * 1000)) return; S.xl.at = Date.now();
     try {
-      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'spxloi=1&t=' + Date.now())).json();
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'spxloi=1&t=' + Date.now(), { signal: hetGio(45000) })).json();
       if (!j || !j.ok) throw new Error((j && j.error) || 'Apps Script lỗi');
       S.xl.list = j.loi || []; S.xl.err = '';
       S.xl.list.forEach((x) => { const t = S.xl.tim[x.tn]; if (!x.conv && t && t.conv) x.conv = t.conv; }); // khách đã tìm thấy trên Pancake (Apps Script có thể chưa kịp lưu)
       const con = new Set(S.xl.list.map((x) => x.tn)); Object.keys(S.xl.xong).forEach((k) => { if (!con.has(k)) delete S.xl.xong[k]; });
       renderHead(); renderXl(); if (S.active) renderZone();
       for (const x of S.xl.list) { if (!x.conv && !S.xl.xong[x.tn]) await xlTim(x); }
-    } catch (e) { S.xl.err = e.message; log('Không lấy được danh sách đơn cần xử lý: ' + e.message, 'warn', false); }
+    } catch (e) { S.xl.err = e.message; log('Không lấy được danh sách đơn cần xử lý: ' + e.message, 'warn', false); nk('don_can_xl', 'loi', { loi: e.message, pa: 'B' }); }
   }
   // Tìm khách trên Pancake bằng ô tìm kiếm: mã vận đơn → mã đơn sàn → SĐT; ra đúng 1 hội thoại mới nhận, nhiều hội thoại thì bỏ (không dùng tên)
   async function xlTim(x) {
@@ -791,7 +815,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (!cfg.hook || !mkBuf.length) return; if (!force && mkBuf.length < 60 && Date.now() - mkBufAt < 60000) return;
     const rows = mkBuf.splice(0, 400); mkBufAt = Date.now();
     try { const j = await hookJson({ action: 'makhach', rows }); if (!j || !j.ok) throw new Error((j && j.error) || 'Apps Script lỗi'); }
-    catch (e) { mkBuf = rows.concat(mkBuf); log('Lưu mã khách lỗi, sẽ thử lại: ' + e.message, 'warn', false); }
+    catch (e) { mkBuf = rows.concat(mkBuf); if (mkBuf.length > 20000) mkBuf = mkBuf.slice(0, 20000); log('Lưu mã khách lỗi, sẽ thử lại: ' + e.message, 'warn', false); nk('ma_khach', 'loi', { loi: e.message + ' · chờ gửi ' + mkBuf.length + ' dòng', pa: 'B' }); } // 1.4.4: giới hạn hàng chờ
   }
   function mkQueue(c, pid) {
     if (!c || !c.id || String(c.id).includes('_g_') || MK_INQ.has(c.id)) return;
@@ -852,7 +876,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (!cfg.geminiKey) return '';
     const p = await imagePart(url); if (!p) return '';
     const model = cfg.model || 'gemini-flash-latest';
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Ảnh có thể là tem vận đơn, ảnh đơn hàng Shopee/TikTok hoặc ảnh chụp màn hình. Chép lại CHÍNH XÁC từng ký tự các mã có trong ảnh: mã vận đơn (bắt đầu SPXVN), mã đơn hàng Shopee (14 ký tự) hoặc TikTok (18 số), số điện thoại người nhận. Không thấy thì để mảng rỗng. Trả JSON {"ma":["..."]}.' }, p] }], generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json' } }) });
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', signal: hetGio(45000), headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Ảnh có thể là tem vận đơn, ảnh đơn hàng Shopee/TikTok hoặc ảnh chụp màn hình. Chép lại CHÍNH XÁC từng ký tự các mã có trong ảnh: mã vận đơn (bắt đầu SPXVN), mã đơn hàng Shopee (14 ký tự) hoặc TikTok (18 số), số điện thoại người nhận. Không thấy thì để mảng rỗng. Trả JSON {"ma":["..."]}.' }, p] }], generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json' } }) });
     const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || 'HTTP ' + r.status);
     const s = (((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map((x) => x.text || '').join('') : '';
     try { return (JSON.parse(s).ma || []).join('\n'); } catch (e) { return s; }
@@ -896,12 +920,16 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (trung || sauDo) return; // ô Thông tin đã có (nhân viên ghi trước) → không ghi trùng
     const url = `/api/v1/pages/${q.pid}/customers/${encodeURIComponent(q.cust)}/notes`;
     const body = { message: txt, conversation_id: q.id, images: '[]', links: '[]' };
-    let r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => null);
-    if (!r || !r.success) { const fd = new FormData(); Object.entries(body).forEach(([k, v]) => fd.append(k, v)); r = await fetch(url, { method: 'POST', credentials: 'include', body: fd }).then((x) => x.json()).catch(() => null); }
+    const tN = Date.now(); let pa = 'A';
+    const daCo = async () => { try { const d2 = await fetchMsgs(q.pid, q.id, q.cust, 1); return (d2.notes || []).some((n) => normBlock(n.msg) === normBlock(txt)) ? 1 : 0; } catch (e) { return -1; } }; // 1 có · 0 chưa · -1 không đọc được
+    let r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: hetGio(30000) }).then((x) => x.json()).catch(() => null);
+    // 1.4.4: cách A trả lời lạ → kiểm ô Thông tin TRƯỚC rồi mới gửi cách B (trước đây gửi B ngay → có lúc ghi 2 lần)
+    if (!r || !r.success) { await sleep(1500); if ((await daCo()) === 0) { pa = 'B'; const fd = new FormData(); Object.entries(body).forEach(([k, v]) => fd.append(k, v)); r = await fetch(url, { method: 'POST', credentials: 'include', body: fd, signal: hetGio(30000) }).then((x) => x.json()).catch(() => null); } }
     // kiểm tra lại đã có trong ô Thông tin
-    let ok = false; try { const d2 = await fetchMsgs(q.pid, q.id, q.cust, 1); ok = (d2.notes || []).some((n) => normBlock(n.msg) === normBlock(txt)); } catch (e) { }
+    let ok = (await daCo()) === 1;
     const mem = noteMem[q.id] || (noteMem[q.id] = { order: '', at: 0 }); if (ok) { mem.staffBlock = blk.id; mem.src = 'staff'; mem.lastText = txt; mem.order = hash(norm(txt)); mem.at = Date.now(); saveNoteMem(); }
     log(ok ? `Đã ghi ô Thông tin ngầm cho khách ${q.id.slice(-6)} (khung đơn nhân viên gửi lúc ${fmtT(mt)})` : `KHÔNG ghi được ô Thông tin ngầm cho khách ${q.id.slice(-6)} – mở khách để bot ghi lại`, ok ? 'ok' : 'warn', { conv: q.id, text: txt });
+    nk('ghi_chu_ngam', ok ? 'ok' : 'loi', { loi: ok ? '' : 'chưa thấy trong ô Thông tin – chờ mở khách', pa: ok ? pa : 'C', ms: Date.now() - tN });
   }
 
   // ---------- 1.3.5: TỰ GỬI SỐ SHIPPER khi SPX báo "Đơn hàng chuẩn bị giao tới người mua" ----------
@@ -933,22 +961,32 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
         let d; try { const cs = await api(`/api/v1/pages/${pid}/conversations/search?q=${encodeURIComponent(x.tn)}`); const c0 = ((cs && (cs.conversations || cs.data)) || []).find((c) => c.id === conv); const cust = (c0 && c0.customers && c0.customers[0] && c0.customers[0].id) || x.cust || ''; d = await fetchMsgs(pid, conv, cust || custOfConv(conv), 1); d.cust = cust; } catch (e) { log('Đọc hội thoại để gửi số shipper lỗi: ' + e.message, 'warn', false); continue; }
         const last = d.msgs[d.msgs.length - 1];
         if (last && last.k === 1) { S.shipCho[conv] = { tn: x.tn, text: shipCau(p) }; log(`Đơn ${x.tn}: khách đang có tin chưa trả lời → không tự gửi số shipper, câu đã nằm sẵn ở phương án 1 khi mở khách`, '', false); continue; }
-        if (d.msgs.some((mm) => !mm.k && mm.text && mm.text.includes(p))) { SHIP[key] = 2; shipSave(); hookJson({ action: 'shipxong', tn: x.tn, ship: p }).catch(() => { }); continue; } // Shop đã gửi số này rồi
-        const text = shipCau(p); let ok = false, loi = '';
-        for (let lan = 1; lan <= 2 && !ok; lan++) {
+        if (d.msgs.some((mm) => !mm.k && mm.text && mm.text.includes(p))) { SHIP[key] = 2; shipSave(); hookJson({ action: 'shipxong', tn: x.tn, ship: p }).catch(() => { }); nk('so_shipper', 'bo_qua', { loi: 'đơn ' + x.tn + ': Shop đã gửi số này rồi' }); continue; } // Shop đã gửi số này rồi
+        const text = shipCau(p); let ok = false, loi = '', daGui = false; const tS = Date.now(); const cu2 = d.cust || custOfConv(conv);
+        const coTin = (ds) => ds.msgs.some((mm) => !mm.k && mm.text && (norm(mm.text) === norm(text) || mm.text.includes(p)));
+        // 1.4.4: chờ ngẫu nhiên 0–6 giây rồi đọc lại hội thoại ngay trước khi gửi (máy khác có thể vừa gửi / khách vừa nhắn)
+        await sleep(rnd(0, 6000));
+        try { const d0 = await fetchMsgs(pid, conv, cu2, 1); const l0 = d0.msgs[d0.msgs.length - 1];
+          if (coTin(d0)) { SHIP[key] = 2; shipSave(); hookJson({ action: 'shipxong', tn: x.tn, ship: p }).catch(() => { }); nk('so_shipper', 'bo_qua', { loi: 'đơn ' + x.tn + ': hội thoại đã có số này – không gửi lại' }); continue; }
+          if (l0 && l0.k === 1) { S.shipCho[conv] = { tn: x.tn, text }; nk('so_shipper', 'bo_qua', { loi: 'đơn ' + x.tn + ': khách vừa nhắn – để câu ở phương án 1' }); continue; }
+        } catch (e) { log('Đọc lại hội thoại trước khi gửi số shipper lỗi: ' + e.message + ' → lượt sau thử lại', 'warn', false); nk('so_shipper', 'bo_qua', { loi: 'đơn ' + x.tn + ': không đọc lại được hội thoại – chưa gửi', pa: 'B' }); continue; }
+        // 1.4.4: Pancake đã nhận lệnh gửi thì KHÔNG gửi lần 2 (trước đây kiểm chậm là gửi lại → khách nhận 2 tin). Gửi lỗi thì kiểm hội thoại trước khi thử lần 2.
+        for (let lan = 1; lan <= 2 && !daGui; lan++) {
+          if (lan === 2) { await sleep(3000); try { const dv = await fetchMsgs(pid, conv, cu2, 1); if (coTin(dv)) { daGui = ok = true; break; } } catch (e) { loi = 'lần 1 lỗi (' + loi + '), không kiểm được hội thoại → không gửi lại để tránh trùng'; break; } }
           try {
-            const r = await fetch(`/api/v1/pages/${pid}/conversations/${conv}/messages`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reply_inbox', message: text }) });
+            const r = await fetch(`/api/v1/pages/${pid}/conversations/${conv}/messages`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reply_inbox', message: text }), signal: hetGio(30000) });
             const rj = await r.json().catch(() => null); if (!r.ok || !rj || rj.success === false) throw new Error((rj && (rj.message || rj.e_code)) || 'HTTP ' + r.status);
-            await sleep(2500); const d2 = await fetchMsgs(pid, conv, d.cust || custOfConv(conv), 1); ok = d2.msgs.some((mm) => !mm.k && norm(mm.text) === norm(text));
-            if (!ok) loi = 'Pancake báo gửi nhưng không thấy tin trong hội thoại';
-          } catch (e) { loi = e.message; await sleep(3000); }
+            daGui = true;
+          } catch (e) { loi = e.message; }
         }
-        SHIP[key] = ok ? 2 : 1; shipSave(); delete S.shipCho[conv];
-        if (ok) { hookJson({ action: 'shipxong', tn: x.tn, ship: p }).catch(() => { }); log(`Đã tự gửi số shipper ${p} cho khách đơn ${x.tn}`, 'ok', { conv, text }); }
-        else { hookJson({ action: 'shiploi', tn: x.tn, ship: p, loi }).catch(() => { }); log(`Gửi số shipper đơn ${x.tn} LỖI: ${loi} – nhân viên gửi tay giúp`, 'err', { conv, text }); }
+        if (daGui && !ok) { for (let k = 0; k < 4 && !ok; k++) { await sleep(2500); try { ok = coTin(await fetchMsgs(pid, conv, cu2, 1)); } catch (e) { } } if (!ok) loi = 'Pancake báo đã gửi nhưng chưa thấy tin trong hội thoại'; }
+        SHIP[key] = daGui ? 2 : 1; shipSave(); delete S.shipCho[conv];
+        if (ok) { hookJson({ action: 'shipxong', tn: x.tn, ship: p }).catch(() => { }); log(`Đã tự gửi số shipper ${p} cho khách đơn ${x.tn}`, 'ok', { conv, text }); nk('so_shipper', 'ok', { loi: 'đơn ' + x.tn, ms: Date.now() - tS }); }
+        else if (daGui) { hookJson({ action: 'shiploi', tn: x.tn, ship: p, loi: loi + ' – kiểm tra hội thoại, đã có thì KHÔNG gửi tay' }).catch(() => { }); log(`Đơn ${x.tn}: Pancake báo đã gửi số shipper nhưng chưa thấy tin – không gửi lại, nhân viên mở khách kiểm tra`, 'warn', { conv }); nk('so_shipper', 'loi', { loi: 'đơn ' + x.tn + ': ' + loi, pa: 'C', ms: Date.now() - tS }); }
+        else { hookJson({ action: 'shiploi', tn: x.tn, ship: p, loi }).catch(() => { }); log(`Gửi số shipper đơn ${x.tn} LỖI: ${loi} – nhân viên gửi tay giúp`, 'err', { conv, text }); nk('so_shipper', 'loi', { loi: 'đơn ' + x.tn + ': ' + loi, pa: 'C', ms: Date.now() - tS }); }
         await sleep(rnd(1500, 3500));
       }
-    } catch (e) { log('Kiểm tra số shipper lỗi: ' + e.message, 'warn', false); }
+    } catch (e) { log('Kiểm tra số shipper lỗi: ' + e.message, 'warn', false); nk('so_shipper', 'loi', { loi: e.message, pa: 'B' }); }
     finally { shipBusy = false; }
   }
   const CK = {};
@@ -1014,11 +1052,11 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     S.stage = '';
     const lastCust = msgs.filter((m) => m.k).slice(-4).map((m) => m.text).join(' ');
     const attLabel = (m) => { const types = m.att.map((a) => a.type); if (!types.length) return ''; if (!m.k && types.includes('photo')) return ` [SHOP ĐÃ GỬI ${types.filter((t) => t === 'photo').length} ẢNH]`; return ' [' + types.map((t) => (t === 'audio' && m.voice ? 'thoại' : t)).join(', ') + ']'; };
-    const transcript = msgs.map((m) => `${m.k ? 'KHÁCH' : 'SHOP'} [${String(m.t).slice(5, 16).replace('T', ' ')}]: ${m.del ? (m.k ? '(khách đã xoá tin này) ' : '(Shop đã thu hồi tin này) ') : ''}${m.text || ''}${attLabel(m)}`).join('\n');
+    const transcript = msgs.map((m) => `${m.k ? 'KHÁCH' : 'SHOP'} [${tLoc(m.t)}]: ${m.del ? (m.k ? '(khách đã xoá tin này) ' : '(Shop đã thu hồi tin này) ') : ''}${m.text || ''}${attLabel(m)}`).join('\n');
     const pendIdx = (() => { let i = msgs.length; while (i > 0 && msgs[i - 1].k) i--; return i; })();
     const pend = msgs.slice(pendIdx);
     // ảnh khách gửi: lấy trong CẢ hội thoại gần đây (4 ảnh mới nhất), không chỉ cụm tin đang chờ
-    const custPhotos = cfg.readImages ? msgs.filter((m) => m.k).flatMap((m) => m.att.filter((a) => a.type === 'photo' && a.url).map((a) => ({ url: a.url, t: String(m.t).slice(5, 16).replace('T', ' ') }))).slice(-4) : [];
+    const custPhotos = cfg.readImages ? msgs.filter((m) => m.k).flatMap((m) => m.att.filter((a) => a.type === 'photo' && a.url).map((a) => ({ url: a.url, t: tLoc(m.t) }))).slice(-4) : [];
     const images = [], qrs = [], imgNotes = [];
     for (const ph of custPhotos) { const p = await imagePart(ph.url); if (p) { images.push(p); imgNotes.push(`ảnh #${images.length} khách gửi lúc ${ph.t}`); } const q = await readQR(ph.url); if (q) qrs.push(q); }
     const ak = askedKnown(msgs);
@@ -1026,7 +1064,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (qrs.length) { const c = findCodes(qrs.join(' ')); if (c.order && !info.ma) info.ma = c.order; if (c.track && !info.track) info.track = c.track; }
     const notesTxt = (A.notes || []).map((n) => n.msg).filter(Boolean).slice(-4).join('\n---\n');
     const user = [
-      `Hôm nay: ${new Date().toLocaleDateString('vi-VN')}. Tên khách trên Zalo: ${A.name || '(không rõ)'}.`,
+      `Hôm nay: ${new Date().toLocaleDateString('vi-VN')}, bây giờ ${nowStr().slice(0, 5)} (giờ trong hội thoại là giờ Việt Nam, dạng tháng-ngày giờ:phút). Tên khách trên Zalo: ${A.name || '(không rõ)'}.`,
       notesTxt ? `GHI CHÚ ĐÃ LƯU Ở Ô THÔNG TIN:\n${notesTxt}` : '',
       `THÔNG TIN ĐÃ TRÍCH (hệ thống đọc từ chat/ghi chú – kiểm tra lại):\n${['ten', 'sdt', 'dc', 'ma', 'viec', 'qua', 'thu'].map((k) => `${({ ten: 'Tên', sdt: 'SĐT', dc: 'Địa chỉ', ma: 'Mã đơn sàn', viec: 'Sản phẩm/việc', qua: 'Quà', thu: 'Thu' })[k]}: ${info[k] || '(chưa có)'}`).join('\n')}${info.track ? `\nKhách gửi MÃ VẬN ĐƠN ${info.track} (không phải mã đơn hàng)` : ''}`,
       qrs.length ? `MÃ QR ĐỌC ĐƯỢC TỪ ẢNH: ${qrs.join(' | ')}` : '',
@@ -1120,8 +1158,8 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const tryApi = async () => {
       const url = `/api/v1/pages/${A.pid}/customers/${encodeURIComponent(A.custId)}/notes${A.token ? '?access_token=' + encodeURIComponent(A.token) : ''}`;
       const body = { message: text, conversation_id: A.convId, images: '[]', links: '[]' };
-      let r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => null);
-      if (!r || !r.success) { const fd = new FormData(); Object.entries(body).forEach(([k, v]) => fd.append(k, v)); r = await fetch(url, { method: 'POST', credentials: 'include', body: fd }).then((x) => x.json()).catch(() => null); }
+      let r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: hetGio(30000) }).then((x) => x.json()).catch(() => null);
+      if (!r || !r.success) { await sleep(1500); if (await verify()) return true; const fd = new FormData(); Object.entries(body).forEach(([k, v]) => fd.append(k, v)); r = await fetch(url, { method: 'POST', credentials: 'include', body: fd, signal: hetGio(30000) }).then((x) => x.json()).catch(() => null); } // 1.4.4: kiểm trước khi gửi kiểu thứ 2
       return !!(r && r.success);
     };
     const tryUi = async () => {
@@ -1146,6 +1184,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       if (await verify()) ok = true; else { how = 'gửi ngầm – tải lại trang mới thấy'; ok = (await tryApi()) && (await verify()); }
     }
     log(ok ? `Đã ghi ô Thông tin (${how}, ${Math.round((Date.now() - t0) / 1000)}s)` : 'KHÔNG ghi được ô Thông tin – Cao chép tay giúp', ok ? 'ok' : 'err', { conv: A.convId, text });
+    nk('ghi_chu', ok ? 'ok' : 'loi', { loi: ok ? how : 'không ghi được – chép tay', pa: !ok ? 'C' : /gửi ngầm/.test(how) ? 'B' : 'A', ms: Date.now() - t0 });
     render(); return ok;
     } finally { NOTE_BUSY.delete(A.convId); }
   }
@@ -1304,16 +1343,21 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       if (btn) btn.click(); else enter();
       // 1.4.2: chờ Pancake xoá ô chat tới 5 giây; chưa xoá thì hỏi Pancake xem tin đã đi chưa rồi mới bấm Enter lần 2 (trước đây chỉ chờ 1,5 giây → gửi 2 lần)
       let roi = false; for (let k = 0; k < 10 && !roi; k++) { await sleep(500); const b = chatBox(); roi = !b || b.value.trim() !== text; }
-      if (!roi) { let thay = false; try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 1); thay = d.msgs.slice(-6).some((m) => !m.k && norm(m.text) === norm(text)); } catch (e) { }
-        if (!thay && chatBox() && chatBox().value.trim() === text) { enter(); await sleep(1500); } }
+      let pa = btn ? 'A' : 'B', chuaRo = false;
+      // 1.4.4: chỉ bấm Enter lần 2 khi ĐÃ hỏi được Pancake và chắc chắn tin chưa đi; không hỏi được thì không bấm (tránh khách nhận 2 tin)
+      if (!roi) { let thay = false, hoiDuoc = false; try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 1); hoiDuoc = true; thay = d.msgs.slice(-6).some((m) => !m.k && norm(m.text) === norm(text)); } catch (e) { }
+        if (!hoiDuoc) chuaRo = true;
+        else if (!thay && chatBox() && chatBox().value.trim() === text) { enter(); pa = 'B'; await sleep(1500); } }
       let ok = false;
       for (let k = 0; k < 4 && !ok; k++) { try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 1); ok = d.msgs.slice(-6).some((m) => !m.k && norm(m.text) === norm(text)); if (ok) { A.msgs = d.msgs; sg.lastMsgId = d.msgs[d.msgs.length - 1].id; } } catch (e) { } if (!ok) await sleep(1500); }
       sg.opts[i].sent = true; sg.sent = i + 1; sg.opts[i].text = text;
-      log(ok ? `Đã gửi phương án ${i + 1} (${Math.round((Date.now() - t0) / 1000)}s)` : `Bấm gửi phương án ${i + 1} nhưng chưa thấy tin trong hội thoại – kiểm tra giúp`, ok ? 'ok' : 'err', { conv: A.convId, text });
+      log(ok ? `Đã gửi phương án ${i + 1} (${Math.round((Date.now() - t0) / 1000)}s)` : `Bấm gửi phương án ${i + 1} nhưng chưa thấy tin trong hội thoại – kiểm tra giúp${chuaRo ? ' (không hỏi được Pancake nên bot KHÔNG bấm gửi lần 2)' : ''}`, ok ? 'ok' : 'err', { conv: A.convId, text });
+      if (!ok) S.err = 'Chưa thấy tin vừa gửi trong hội thoại – xem lại khung chat trước khi gửi lại';
+      nk('gui_tin', ok ? 'ok' : 'loi', { loi: ok ? '' : 'chưa thấy tin trong hội thoại' + (chuaRo ? ', không bấm lần 2' : ''), pa: ok ? pa : 'C', ms: Date.now() - t0 });
       const botOrig = (sg.orig || [])[i] || text; const sua = similarity(text, botOrig) < 0.85;
       hookSend({ action: 'log', rows: [[new Date().toISOString(), cfg.userName, 'gui', A.page.short + ' ' + A.convId, JSON.stringify({ chon: i + 1, bot: sg.orig || sg.opts.map((o) => o.text), gui: text, sua, nhom: sg.nhom || '' })]] });
       if (sua && !isTrivial(text)) addLesson({ type: 'mẫu câu', br: A.page.short, nhom: sg.nhom, q: sg.q, bot: botOrig, a: text, why: 'nhân viên sửa gợi ý trước khi gửi', conv: A.convId });
-    } catch (e) { S.err = 'Gửi lỗi: ' + e.message; log('Gửi lỗi: ' + e.message, 'err'); }
+    } catch (e) { S.err = 'Gửi lỗi: ' + e.message; log('Gửi lỗi: ' + e.message, 'err'); nk('gui_tin', 'loi', { loi: e.message, pa: 'C', ms: Date.now() - t0 }); }
     finally { S.sending = false; render(); }
   }
   // 1.3.1: nhớ các bản bot đã soạn trong 3 giờ → so tin nhân viên với ĐÚNG bản soạn trước lúc gửi (trước đây so nhầm bản mới hơn)
@@ -1411,14 +1455,14 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   async function flushHook() {
     if (flushing || !cfg.hook) return; flushing = true;
     // 1.4.1: 1 tin Apps Script từ chối 3 lần thì bỏ, không chặn mọi tin phía sau
-    try { while (HOOK_Q.length) { const it = HOOK_Q[0]; const ok = await postHook(it); if (!ok) { it.__thu = (it.__thu || 0) + 1; if (it.__thu >= 3) { if (HOOK_Q[0] === it) HOOK_Q.shift(); log('Apps Script không nhận tin "' + (it.action || '?') + '" sau 3 lần → bỏ qua tin này', 'warn', false); continue; } await sleep(rnd(20000, 40000)); continue; } if (HOOK_Q[0] === it) HOOK_Q.shift(); await sleep(rnd(300, 800)); } } finally { flushing = false; }
+    try { while (HOOK_Q.length) { const it = HOOK_Q[0]; const ok = await postHook(it); if (!ok) { it.__thu = (it.__thu || 0) + 1; if (it.__thu >= 3) { if (HOOK_Q[0] === it) HOOK_Q.shift(); log('Apps Script không nhận tin "' + (it.action || '?') + '" sau 3 lần → bỏ qua tin này', 'warn', false); nk('apps_script', 'loi', { loi: 'bỏ tin ' + (it.action || '?') + ' sau 3 lần', pa: 'C' }); continue; } await sleep(rnd(20000, 40000)); continue; } if (HOOK_Q[0] === it) HOOK_Q.shift(); await sleep(rnd(300, 800)); } } finally { flushing = false; }
   }
   async function postHook(obj) {
     const body = JSON.stringify(obj, (k, v) => (k === '__thu' ? undefined : v));
     try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body, signal: hetGio(60000) }); const j = await r.json().catch(() => null); return !!(j && j.ok); }
-    catch (e) { if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) return false; try { await fetch(cfg.hook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body }); return true; } catch (x) { return false; } }
+    catch (e) { if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) return false; try { await fetch(cfg.hook, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body, signal: hetGio(60000) }); if (Date.now() - (postHook.nkAt || 0) > 600000) { postHook.nkAt = Date.now(); nk('apps_script', 'ok', { loi: (obj.action || '?') + ': gửi kiểu no-cors (không đọc được trả lời; 10 phút ghi 1 lần)', pa: 'B' }); } return true; } catch (x) { return false; } }
   }
-  async function hookPing() { if (!cfg.hook) return 'chưa có link'; try { const t = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'ping=1')).text(); return /TDG-pancake Apps Script/.test(t) ? 'kết nối được ✓' : 'link trả về lạ: ' + t.slice(0, 60); } catch (e) { return 'không kết nối được: ' + e.message; } }
+  async function hookPing() { if (!cfg.hook) return 'chưa có link'; try { const t = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'ping=1', { signal: hetGio(30000) })).text(); return /TDG-pancake Apps Script/.test(t) ? 'kết nối được ✓' : 'link trả về lạ: ' + t.slice(0, 60); } catch (e) { return 'không kết nối được: ' + e.message; } }
 
   // ===================== ④ CÀO DỮ LIỆU =====================
   const DB = (() => {
@@ -1432,8 +1476,8 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (S.scrape.on) return; S.scrape.on = true; log('Bắt đầu cào dữ liệu', '', false);
     while (cfg.scrape) {
       const t0 = Date.now();
-      try { await scrapeRound(); await syncRound(); await buildPairs(); S.scrape.stage = 'xong lượt, chờ lượt sau'; S.scrape.last = nowStr(); log(`Xong 1 lượt cào (${Math.round((Date.now() - t0) / 1000)}s): ${S.scrape.done} hội thoại, ${S.scrape.msgs} tin`, 'ok', false); }
-      catch (e) { S.scrape.err = e.message; log('Cào lỗi: ' + e.message + ' → thử lại sau', 'err'); }
+      try { await scrapeRound(); await syncRound(); await buildPairs(); S.scrape.stage = 'xong lượt, chờ lượt sau'; S.scrape.last = nowStr(); log(`Xong 1 lượt cào (${Math.round((Date.now() - t0) / 1000)}s): ${S.scrape.done} hội thoại, ${S.scrape.msgs} tin`, 'ok', false); nk('cao_du_lieu', 'ok', { loi: S.scrape.done + ' hội thoại', ms: Date.now() - t0 }); }
+      catch (e) { S.scrape.err = e.message; log('Cào lỗi: ' + e.message + ' → thử lại sau', 'err'); nk('cao_du_lieu', 'loi', { loi: e.message, pa: 'B', ms: Date.now() - t0 }); }
       renderCfgInfo(); await sleep(rnd(8, 14) * 60000);
     }
     S.scrape.on = false; S.scrape.stage = 'đã tắt'; renderCfgInfo();
@@ -1557,7 +1601,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const models = [cfg.model || 'gemini-flash-lite-latest', 'gemini-flash-lite-latest', 'gemini-flash-latest'].filter((m, i, a) => a.indexOf(m) === i && !DEAD_MODELS.has(m)); let err;
     for (const model of models) for (let k = 0; k < 2; k++) {
       try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }].concat(images || []) }], generationConfig: { temperature: 0.3, maxOutputTokens: 1800, responseMimeType: 'application/json', responseSchema: schema } }) });
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', signal: hetGio(60000), headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }].concat(images || []) }], generationConfig: { temperature: 0.3, maxOutputTokens: 1800, responseMimeType: 'application/json', responseSchema: schema } }) });
         if (r.status === 429 || r.status === 503) { await sleep(1500 * (k + 1)); throw new Error('Gemini bận ' + r.status); }
         const j = await r.json(); if (r.status === 404) { DEAD_MODELS.add(model); throw new Error('model không còn'); } if (!r.ok) throw new Error((j.error && j.error.message) || 'HTTP ' + r.status);
         const t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || '').join(''); return JSON.parse(t);
@@ -1690,7 +1734,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   async function loadProfiles() {
     if (!cfg.hook) return;
     try {
-      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'profiles=1&t=' + Date.now())).json(); if (!j || !j.ok || !Array.isArray(j.rows)) return;
+      const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'profiles=1&t=' + Date.now(), { signal: hetGio(60000) })).json(); if (!j || !j.ok || !Array.isArray(j.rows)) return;
       let n = 0; j.rows.forEach((r) => { const at = Date.parse(r[4]) || 0; if (!r[0] || (PROF[r[0]] && (PROF[r[0]].at || 0) >= at)) return; let x = {}; try { x = JSON.parse(r[5] || '{}'); } catch (e) { } PROF[r[0]] = Object.assign({ conv: r[0], br: r[1], name: r[2], phones: String(r[3] || '').replace(/^'/, '').split(' ').filter(Boolean).map((p) => (/^[35789]\d{8}$/.test(p) ? '0' + p : p)), at }, x); n++; });
       if (n) { saveProf(); renderHs(); renderCtx(); renderHead(); }
     } catch (e) { }
@@ -1708,7 +1752,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       try {
         let c = null; try { c = await DB.get('kv', 'dvhc_v1'); } catch (e) { }
         if (force || !c || !c.map || Date.now() - (c.at || 0) > 7 * 864e5) {
-          const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          const get = (u) => fetch(u, { signal: hetGio(60000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
           const [m, now, meta] = await Promise.all([get(DVHC_URL + '?v=' + VERSION), get(DVHC_NOW + 'vn_only_simplified_json_generated_data_vn_units_minified.json'), get(DVHC_NOW + 'vn_provinces_metadata.json')]);
           const nowC = Array.isArray(now) ? { p: Object.fromEntries(now.map((p) => [p.Code, p.FullName])), w: Object.fromEntries(now.flatMap((p) => (p.Wards || []).map((w) => [w.Code, [w.FullName, p.Code]]))) } : null;
           if (m || nowC) {
@@ -1800,7 +1844,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   async function saveCustom(sh, kind, v) { const key = cusKey(sh, kind); if (v) CUS[key] = v; else delete CUS[key]; try { await DB.put('kv', v || null, 'img_' + key); } catch (e) { log('Lưu ảnh/câu tự chọn lỗi: ' + e.message, 'err', false); } }
   const hasImg = (sh, kind) => !!((CUS[cusKey(sh, kind)] || {}).blob) || !(IMG[kind].only && IMG[kind].only !== sh);
   async function imgFor(sh, kind) { const c = CUS[cusKey(sh, kind)]; if (c && c.blob) return new File([c.blob], IMG[kind].name, { type: c.blob.type || 'image/jpeg' }); return imgFile(kind); }
-  async function imgFile(kind) { const im = IMG[kind]; if (!imgCache[kind]) { const r = await fetch(im.url + '?v=' + VERSION); const b = await r.blob(); if (!r.ok || !b.size) throw new Error('không tải được ' + im.label); imgCache[kind] = b; } return new File([imgCache[kind]], im.name, { type: 'image/jpeg' }); }
+  async function imgFile(kind) { const im = IMG[kind]; if (!imgCache[kind]) { const r = await fetch(im.url + '?v=' + VERSION, { signal: hetGio(30000) }); const b = await r.blob(); if (!r.ok || !b.size) throw new Error('không tải được ' + im.label); imgCache[kind] = b; } return new File([imgCache[kind]], im.name, { type: 'image/jpeg' }); }
   async function copyImg(kind, sh) { const f = sh ? await imgFor(sh, kind) : await imgFile(kind); const bmp = await createImageBitmap(f); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; cv.getContext('2d').drawImage(bmp, 0, 0); const png = await new Promise((r) => cv.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); }
   function imgHint(A, sg) {
     if (!A || !A.page) return {}; const pend = pendingOf(A.msgs || []).map((m) => m.text || '').join(' '); const v = profileView(A);
@@ -1819,7 +1863,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   async function larkMembers() {
     try { const c = JSON.parse(localStorage.getItem(MEM_KEY) || 'null'); if (c && Date.now() - c.at < 6 * 3600e3 && c.list.length) return c.list; } catch (e) { }
     if (!cfg.hook) return MEM_DEF;
-    try { const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'members=1&t=' + Date.now())).json(); if (j && j.ok && Array.isArray(j.members) && j.members.length) { try { localStorage.setItem(MEM_KEY, JSON.stringify({ at: Date.now(), list: j.members })); } catch (e) { } return j.members; } } catch (e) { }
+    try { const j = await (await fetch(cfg.hook + (cfg.hook.includes('?') ? '&' : '?') + 'members=1&t=' + Date.now(), { signal: hetGio(30000) })).json(); if (j && j.ok && Array.isArray(j.members) && j.members.length) { try { localStorage.setItem(MEM_KEY, JSON.stringify({ at: Date.now(), list: j.members })); } catch (e) { } return j.members; } } catch (e) { }
     return MEM_DEF;
   }
   function openLarkBox() {
@@ -1855,12 +1899,16 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       const pf = PROF[A.convId] || (PROF[A.convId] = { conv: A.convId, br: A.page.short, name: A.name, inc: {}, ev: [] });
       const h = hash(norm(t)); const lk = pf.lark;
       if (lk && lk.h === h && !confirm(`Tin này đã gửi Lark lúc ${fmtAt(lk.at)}${lk.who ? ' (' + lk.who + ')' : ''}.\nGửi lại lần nữa?`)) { st.textContent = 'Đã huỷ – không gửi trùng'; log('Gửi Lark: huỷ vì trùng tin đã gửi', '', false); return; }
+      const lkCho = pf.larkCho; // 1.4.4: lần trước quá giờ chờ, chưa rõ đã gửi chưa
+      if (lkCho && lkCho.h === h && Date.now() - lkCho.at < 6 * 3600e3 && !confirm(`Lần gửi lúc ${fmtAt(lkCho.at)} quá giờ chờ – CHƯA RÕ nhóm Lark đã nhận chưa.\nXem nhóm "Tạo đơn TDG" trước. Vẫn gửi lại?`)) { st.textContent = 'Đã huỷ – kiểm tra nhóm Lark trước'; return; }
       if (lk && lk.h !== h && !confirm(`Khách này đã gửi Lark 1 đơn lúc ${fmtAt(lk.at)}${lk.who ? ' (' + lk.who + ')' : ''}.\nĐây là đơn khác – vẫn gửi?`)) { st.textContent = 'Đã huỷ'; return; }
       x.disabled = true; x.textContent = '⏳ Đang gửi…'; st.textContent = ''; log(`📤 Đang gửi Lark đơn ${A.name}…`, '', false);
-      let j = null;
-      try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'larkdon', text: t, user: cfg.userName || '', conv: A.convId, br: A.page.short, name: A.name, tags: members.filter((m) => picked.has(m.id)) }) }); j = await r.json().catch(() => null); } catch (err) { j = { ok: false, err: 'không kết nối được Apps Script' }; }
+      let j = null; const tL = Date.now();
+      try { const r = await fetch(cfg.hook, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'larkdon', text: t, user: cfg.userName || '', conv: A.convId, br: A.page.short, name: A.name, tags: members.filter((m) => picked.has(m.id)) }), signal: hetGio(90000) }); j = await r.json().catch(() => null); }
+      catch (err) { const tre = err && (err.name === 'TimeoutError' || err.name === 'AbortError'); j = { ok: false, err: tre ? 'quá 90 giây chưa có trả lời – CHƯA RÕ đã gửi chưa, xem nhóm Lark trước khi gửi lại' : 'không kết nối được Apps Script', tre }; if (tre) { pf.larkCho = { h, at: Date.now() }; saveProf(); } }
+      nk('gui_lark', j && j.ok ? 'ok' : 'loi', { loi: j && j.ok ? '' : String((j && (j.err || j.msg)) || 'Apps Script không trả lời'), pa: j && j.ok ? 'A' : 'C', ms: Date.now() - tL });
       if (j && j.ok) {
-        pf.lark = { at: Date.now(), who: cfg.userName || '', h, n: (lk && lk.h === h ? (lk.n || 1) + 1 : 1) }; pf.name = pf.name || A.name; pf.at = Date.now(); saveProf(); pushProfile(pf, true);
+        delete pf.larkCho; pf.lark = { at: Date.now(), who: cfg.userName || '', h, n: (lk && lk.h === h ? (lk.n || 1) + 1 : 1) }; pf.name = pf.name || A.name; pf.at = Date.now(); saveProf(); pushProfile(pf, true);
         learnDon(A, t); log(`✓ Đã gửi Lark đơn ${A.name}${tagLine() ? ' · tag ' + tagLine() : ''}${j.tag === false && tagLine() ? ' (Lark chưa nhận tag – đã gửi kèm tên dạng chữ)' : ''}`, 'ok'); box.remove(); render();
       } else {
         const why = (j && (j.err || j.msg)) || 'Apps Script không trả lời'; x.disabled = false; x.textContent = '📤 Gửi lại'; st.innerHTML = `<span style="color:#dc2626">✗ chưa gửi được: ${esc(why)}</span>`; log('✗ Gửi Lark lỗi: ' + why, 'err');
@@ -2006,9 +2054,10 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       const sum = { hoi_thoai: nConv, chot_don: chot, don_ten: donTen, bao_hanh: bh, bh_ten: bhTen, chua_tra_loi: unans, loi: cnt, bai_hoc_moi: L.length, cap_chat_cu: PAIRS.length, cap_chot_don: PSTAT.chot };
       rows.unshift([dkey, cfg.userName, 'TÓM TẮT', '', '', JSON.stringify(sum), '']);
       const ok = await postHook({ action: 'review', day: dkey, rows });
+      nk('ra_soat', ok ? 'ok' : 'loi', { loi: ok ? dkey : dkey + ': Apps Script chưa nhận', pa: ok ? 'A' : 'B', ms: Date.now() - t0 });
       if (ok) { localStorage.setItem(REV_KEY, dkey); log(`Tự rà soát ngày ${dkey} xong (${Math.round((Date.now() - t0) / 1000)}s): ${nConv} hội thoại, ${Object.values(cnt).reduce((a, b) => a + b, 0)} điểm cần xem`, 'ok', { sum }); }
       else log('Tự rà soát: Apps Script chưa nhận – sẽ thử lại sau', 'warn', false);
-    } catch (e) { log('Tự rà soát lỗi: ' + e.message, 'err'); }
+    } catch (e) { log('Tự rà soát lỗi: ' + e.message, 'err'); nk('ra_soat', 'loi', { loi: e.message, pa: 'B' }); }
     finally { reviewing = false; }
   }
   // ===================== KIỂM TRA BẢN MỚI (GitHub) =====================
@@ -2019,15 +2068,15 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   function reportVersion() { if (!cfg.hook) return; hookSend({ action: 'ver', row: [machineId, cfg.userName || '', VERSION, window.__TDGP_LOADER || 'cài thẳng (chưa có bộ nạp)', new Date().toISOString(), (navigator.userAgent.match(/(Chrome|Edg|Firefox)\/[\d.]+/) || [''])[0]] }); }
   async function checkUpdate() {
     try {
-      const t = await (await fetch((window.__TDGP_LOADER ? CORE_URL : RAW_URL) + '?t=' + Date.now(), { cache: 'no-store' })).text();
+      const t = await (await fetch((window.__TDGP_LOADER ? CORE_URL : RAW_URL) + '?t=' + Date.now(), { cache: 'no-store', signal: hetGio(30000) })).text();
       const m = t.match(/@version\s+([\d.]+)/); const w = (t.match(/@whatsnew\s+([^\n]+)/) || [])[1] || '';
       if (!m || cmpVer(m[1], VERSION) <= 0) return;
       if (S.newVer !== m[1]) log(`Có bản mới TDG-pancake ${m[1]}${w ? ': ' + w : ''}`, 'ok', false);
       S.newVer = m[1]; S.newWhat = w; renderHead();
       if (window.__TDGP_LOADER) {
         if (/==UserScript==/.test(t)) try { localStorage.setItem('tdgp_core_cache', t); } catch (e) { } // bộ nạp sẽ dùng ngay bản này khi tải lại
-        const ta = chatBox(); const idle = Date.now() - lastAct > 10 * 60000 && !(ta && ta.value.trim()) && !S.busy && !S.sending && !S.hsBusy;
-        if (idle) { log(`Tự tải lại Pancake để lên bản ${m[1]} (máy đang rảnh)`, 'ok'); await sleep(1500); location.reload(); }
+        const ta = chatBox(); const idle = Date.now() - lastAct > 10 * 60000 && !(ta && ta.value.trim()) && !S.busy && !S.sending && !S.hsBusy && !shipBusy && !NOTE_BUSY.size && !reviewing; // 1.4.4: không tải lại giữa lúc đang gửi số shipper / ghi ô Thông tin
+        if (idle) { log(`Tự tải lại Pancake để lên bản ${m[1]} (máy đang rảnh)`, 'ok'); nk('cap_nhat', 'ok', { loi: VERSION + ' → ' + m[1] }); await sleep(1500); location.reload(); }
       }
     } catch (e) { }
   }
@@ -2551,7 +2600,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     if (a.status === 'ok') return `<li class="adr"><span>📍 Địa chỉ cũ → mới</span><span class="mini">${esc(a.old)} → <b>${esc(a.neu)}</b>${a.stale ? ' <span style="color:#b45309">⚠ tên xã có thể đã đổi sau 2025, kiểm tra lại</span>' : ''} <button class="ib" data-act="addrmsg">💬 Câu xác nhận</button></span></li>`;
     return `<li class="adr"><span>⚠ Xã cũ đã tách</span><span class="mini">${esc(a.oldWard)} cũ nay thuộc ${a.opts.map((o) => esc(wardShow(o.ward))).join(' hoặc ')} – chưa đổi được <button class="ib" data-act="addrmsg">💬 Câu hỏi khách</button></span></li>`;
   }
-  function renderCfgInfo() { if (!panel) return; const sc = S.scrape; const k = panel.querySelector('#c-kb'); if (k) k.textContent = 'Kho tri thức: ' + S.kbStatus + ' · Địa giới: ' + (AD.map ? (AD.ver || 'bản 2025') + (AD.at ? ' (tải ' + new Date(AD.at).toLocaleDateString('vi-VN') + ')' : '') : 'chưa tải'); const e = panel.querySelector('#c-sc'); if (e && !/Apps Script:/.test(e.textContent)) e.innerHTML = `<b>Cào dữ liệu</b>: ${cfg.scrape ? (sc.on ? '● đang chạy' : 'chờ') : 'đã tắt'} · ${esc(sc.stage)}<br>Hội thoại ${sc.done}/${sc.total} · ${sc.msgs} tin · chờ gửi Sheet ${sc.unsynced}${sc.last ? ' · lượt cuối ' + sc.last : ''}${sc.err ? `<br><span class="no">Lỗi gần nhất: ${esc(sc.err)}</span>` : ''}`; const f = panel.querySelector('#c-foot'); if (f) f.textContent = `Người dùng: ${cfg.userName || '?'} · ${TITLE}${S.newVer ? ' · có bản mới ' + S.newVer : ''}`; const li = panel.querySelector('#c-learninfo'); if (li) { const all = allLessons(); li.innerHTML = `<b>Tự học</b>: ${all.length} bài học (${all.filter((l) => l.type === 'mẫu câu').length} mẫu câu · ${all.filter((l) => l.type === 'sửa sai').length} sửa sai · ${all.filter((l) => l.type === 'sửa đơn').length} sửa đơn · ${Object.keys(notCust).length} không phải khách)${LEARN.local.length ? ' · ' + LEARN.local.length + ' bài chưa lên Sheet' : ''}<br>Chat cũ: ${PAIRS.length} cặp · ${PSTAT.chot} dẫn tới chốt đơn · ${PSTAT.vui} khách hài lòng · ${PSTAT.xau} bị loại<br>Rà soát gần nhất: ${esc(localStorage.getItem(REV_KEY) || 'chưa')}${LEARN.at ? ' · tải bài học lúc ' + fmtT(LEARN.at) : ''}`; } }
+  function renderCfgInfo() { if (!panel) return; const sc = S.scrape; const k = panel.querySelector('#c-kb'); if (k) k.textContent = 'Kho tri thức: ' + S.kbStatus + ' · Địa giới: ' + (AD.map ? (AD.ver || 'bản 2025') + (AD.at ? ' (tải ' + new Date(AD.at).toLocaleDateString('vi-VN') + ')' : '') : 'chưa tải'); const e = panel.querySelector('#c-sc'); if (e && !/Apps Script:/.test(e.textContent)) e.innerHTML = `<b>Cào dữ liệu</b>: ${cfg.scrape ? (sc.on ? '● đang chạy' : 'chờ') : 'đã tắt'} · ${esc(sc.stage)}<br>Hội thoại ${sc.done}/${sc.total} · ${sc.msgs} tin · chờ gửi Sheet ${sc.unsynced}${sc.last ? ' · lượt cuối ' + sc.last : ''}${sc.err ? `<br><span class="no">Lỗi gần nhất: ${esc(sc.err)}</span>` : ''}`; const f = panel.querySelector('#c-foot'); if (f) f.textContent = `Người dùng: ${cfg.userName || '?'} · ${TITLE}${S.newVer ? ' · có bản mới ' + S.newVer : ''} · ${nkTom()}`; const li = panel.querySelector('#c-learninfo'); if (li) { const all = allLessons(); li.innerHTML = `<b>Tự học</b>: ${all.length} bài học (${all.filter((l) => l.type === 'mẫu câu').length} mẫu câu · ${all.filter((l) => l.type === 'sửa sai').length} sửa sai · ${all.filter((l) => l.type === 'sửa đơn').length} sửa đơn · ${Object.keys(notCust).length} không phải khách)${LEARN.local.length ? ' · ' + LEARN.local.length + ' bài chưa lên Sheet' : ''}<br>Chat cũ: ${PAIRS.length} cặp · ${PSTAT.chot} dẫn tới chốt đơn · ${PSTAT.vui} khách hài lòng · ${PSTAT.xau} bị loại<br>Rà soát gần nhất: ${esc(localStorage.getItem(REV_KEY) || 'chưa')}${LEARN.at ? ' · tải bài học lúc ' + fmtT(LEARN.at) : ''}`; } }
   function renderLog() { if (!els.log) return; els.log.innerHTML = S.log.slice(0, 60).map((l) => `<div class="${l.cls}">${l.t} ${esc(l.msg)}</div>`).join(''); }
 
   // ===================== NGƯỜI DÙNG = TÀI KHOẢN PANCAKE =====================
@@ -2564,7 +2613,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   setInterval(() => selfReviewTick(false), 10 * 60000 + rnd(0, 60000)); setTimeout(() => selfReviewTick(false), rnd(60000, 120000));
   setTimeout(checkUpdate, 20000); setInterval(checkUpdate, rnd(25, 35) * 60000); setTimeout(reportVersion, rnd(8000, 20000)); setInterval(verifyHen, rnd(4, 6) * 60000); setTimeout(verifyHen, rnd(30000, 60000)); setInterval(reportVersion, 6 * 3600e3);
   setInterval(() => { try { watchActive(); } catch (e) { } }, 1200);
-  setInterval(() => { if (S.busy && S.busyAt && Date.now() - S.busyAt > 180000) { S.busy = false; S.busyConv = ''; S.err = 'Bot soạn quá 3 phút không xong → đã dừng, bấm soạn lại'; log('Soạn quá 3 phút → tự dừng để bot không đứng', 'warn', false); } if (S.busy) renderZone(); renderHead(); }, 1000);
+  setInterval(() => { if (S.busy && S.busyAt && Date.now() - S.busyAt > 180000) { S.busyTok = (S.busyTok || 0) + 1; S.busy = false; S.busyConv = ''; S.err = 'Bot soạn quá 3 phút không xong → đã dừng, bấm soạn lại'; log('Soạn quá 3 phút → tự dừng để bot không đứng', 'warn', false); nk('soan', 'loi', { loi: 'quá 3 phút – tự dừng', pa: 'C', ms: Date.now() - S.busyAt }); } if (S.busy) renderZone(); renderHead(); }, 1000);
   setInterval(() => { try { const l = JSON.parse(localStorage.getItem('tdgp_leader') || 'null'); if (l && l.id === TAB_ID) localStorage.setItem('tdgp_leader', JSON.stringify({ id: TAB_ID, at: Date.now() })); } catch (e) { } }, 5000); laTabChinh();
   setInterval(() => { refreshWaiting(); }, 15000); setTimeout(refreshWaiting, 3000);
   setTimeout(() => xlLoad(true), rnd(6000, 10000)); setInterval(() => xlLoad(false), 30000);
@@ -2572,7 +2621,14 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   setTimeout(() => { mkTick(); setInterval(mkTick, rnd(4, 7) * 1000); }, rnd(15000, 25000));
   setInterval(() => loadKB(false), 5 * 60000);
   if (cfg.scrape) setTimeout(scrapeLoop, rnd(15000, 30000));
-  log(`${TITLE} đã chạy`, 'ok', false);
+  // 1.4.4: dọn bộ nhớ mỗi 30 phút (tab Pancake mở nhiều ngày không phình)
+  setInterval(() => { try { const cut = Date.now() - 6 * 3600e3; const act = S.active && S.active.convId;
+    Object.keys(S.sg).forEach((k) => { if (k !== act && (S.sg[k].at || 0) < cut) delete S.sg[k]; });
+    Object.keys(DRAFTS).forEach((k) => { if (k !== act && !(DRAFTS[k] || []).some((d) => (d.at || 0) > cut)) delete DRAFTS[k]; });
+    Object.keys(SPXD).forEach((k) => { if (k !== act && !SPXD[k].busy && (SPXD[k].at || 0) < cut) delete SPXD[k]; });
+    Object.keys(S.imgFill || {}).forEach((k) => { if (k !== act && (S.imgFill[k].at || 0) < cut) delete S.imgFill[k]; });
+  } catch (e) { } }, 30 * 60000);
+  log(`${TITLE} đã chạy`, 'ok', false); nk('khoi_dong', 'ok', { loi: window.__TDGP_LOADER ? 'qua bộ nạp' : 'cài thẳng' });
   // Cửa sổ kiểm thử nội bộ (không ảnh hưởng người dùng)
   window.TDGP = { S, cfg, CK, SPXD, MK, shipTick, bgNote, soShip, shipCau, mkTick, mkCodes, mkFlush, xlLoad, xlTim, renderXl, renderNav, renderHs, spxLoad, xlInject, ckStart, moneyIn, staffBlockNote, attachVideo, fillDecline, giaWeb, vidHint, useDoiDx, compareSent, rememberDraft, extractInfo, parseOrderBlock, findCodes, phonesIn, draftFor, fetchMsgs, buildSystem, pairs: () => PAIRS, refreshWaiting, openConv, isClosing, pendingOf, isShopAddr, lessons: allLessons, addLesson, loadLessons, selfReviewTick, notCust, lessonsFor, VERSION, PROF, PHONE_IDX, localProfile, histOf, profileView, profileText, buildProfile, crossOf, sendImage, imgHint, copyImg, openLarkBox, setHen, henDue, dueOf, openHen, checkHenDone, renderHead, render };
 })();
