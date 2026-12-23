@@ -1525,6 +1525,10 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     }
   }
   setInterval(() => { if (!DEAD_REF.dead) pendSweep().catch(() => { }); }, 30000 + Math.floor(Math.random() * 10000));
+  // (1.3.14) TẢI LẠI TRANG KHÔNG MẤT DÒNG "GỬI": cất câu bot đang chờ ghi (chưa ghi xong) khi rời trang, lấy lại khi trang mở (trong 30 phút) → pendSweep / checkActive ghi tiếp
+  const PEND_KEY = 'tdg_pend_v1';
+  try { window.addEventListener('pagehide', () => { try { const keep = {}; Object.entries(S.pendingLog || {}).forEach(([cid, p]) => { if (p && !p.done && Date.now() - (p.ts || 0) < 30 * 60000) { const { lastMsgs, ...rest } = p; keep[cid] = rest; } }); if (Object.keys(keep).length) localStorage.setItem(PEND_KEY, JSON.stringify({ at: Date.now(), keep })); else localStorage.removeItem(PEND_KEY); } catch (e) { } }); } catch (e) { }
+  (function pendRestore() { try { const o = JSON.parse(localStorage.getItem(PEND_KEY) || 'null'); localStorage.removeItem(PEND_KEY); if (!o || !o.keep || Date.now() - (o.at || 0) > 30 * 60000) return; let n = 0; Object.entries(o.keep).forEach(([cid, p]) => { if (!S.pendingLog[cid] && p && Date.now() - (p.ts || 0) < 30 * 60000) { S.pendingLog[cid] = { ...p, restored: true }; n++; } }); if (n) stepLog('ghiGui', 'ok', 'B', { g: 'lấy lại ' + n + ' câu chờ ghi sau khi tải lại trang' }); } catch (e) { } })();
 
   // ===================== KIỂM TRA HỘI THOẠI ĐANG MỞ =====================
   async function checkActive(justOpened) {
