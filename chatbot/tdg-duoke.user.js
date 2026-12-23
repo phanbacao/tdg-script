@@ -1903,6 +1903,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   }
   // (1.3.12) DỰ PHÒNG KHI CẢ 2 ĐƯỜNG AI LỖI: lấy câu đã duyệt + hỏi–đáp khớp nhất trong kho; không bao giờ tự gửi
   function kbOnlyOut(ctx, err) {
+    S.noAI = (S.noAI || 0) + 1;
     const out = { tu_dong_duoc: false, chuyen_nguoi: false, gui_the_sp: false, nhom_san_pham: ctx.group || '', _noAI: true, _model: 'KHO (AI lỗi)' };
     const seen = []; const add = (t, kieu) => { t = String(t || '').replace(/\s*\n+\s*/g, ' ').trim(); if (!t || seen.some((x) => similarity(x, t) >= 0.85) || seen.length >= 3) return; seen.push(t); out['reply_' + seen.length] = t; out['kieu_' + seen.length] = kieu; out['tu_suy_' + seen.length] = false; };
     try { pickApproved(ctx, 3).forEach((a) => add(pron(approvedText(a, ctx.platform), ctx), 'câu đã duyệt (AI lỗi)')); } catch (e) { }
@@ -3895,7 +3896,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   async function songBeat() {
     if (DEAD || !cfg.logWebhook) return;
     let lk = 0; try { lk = Number(localStorage.getItem('tdg_song_lock_' + EDITION)) || 0; if (Date.now() - lk < 10 * 60000) return; localStorage.setItem('tdg_song_lock_' + EDITION, String(Date.now())); } catch (e) { } // nhiều tab → 1 tab báo
-    const body = JSON.stringify({ kind: 'song', rid: newRid(), mid: mayId(), who: userLabel() || '', ver: VERSION, ed: EDITION, host: location.hostname, dn: !!getToken(), kb: KB.loadedAt || 0, q: hookQGet().length, cho: (S.waiting || []).length, auto: !!(cfg.auto && cfg.auto.on) });
+    const body = JSON.stringify({ kind: 'song', rid: newRid(), mid: mayId(), who: userLabel() || '', ver: VERSION, ed: EDITION, host: location.hostname, dn: !!getToken(), kb: KB.loadedAt || 0, q: hookQGet().length, cho: (S.waiting || []).length, auto: !!(cfg.auto && cfg.auto.on), gok: (S.sendCk || {}).ok || 0, gloi: (S.sendCk || {}).fail || 0, hok: S.hook.ok, hloi: S.hook.loi, noai: S.noAI || 0 });
     try { await hookSend(body); } catch (e) { }
   }
   setTimeout(() => { songBeat(); setInterval(songBeat, 15 * 60000); }, 30000);

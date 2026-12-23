@@ -74,7 +74,7 @@ function songGhi_(d, raw) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var m = songDoc_(), now = Date.now();
-    m[mid] = { t: now, who: String(d.who || '').slice(0, 40), ver: String(d.ver || '').slice(0, 12), ed: d.ed === 'chat' ? 'chat' : 'full', host: String(d.host || '').slice(0, 30), dn: !!d.dn, kb: Number(d.kb) || 0, q: Number(d.q) || 0, cho: Number(d.cho) || 0, auto: !!d.auto };
+    m[mid] = { t: now, who: String(d.who || '').slice(0, 40), ver: String(d.ver || '').slice(0, 12), ed: d.ed === 'chat' ? 'chat' : 'full', host: String(d.host || '').slice(0, 30), dn: !!d.dn, kb: Number(d.kb) || 0, q: Number(d.q) || 0, cho: Number(d.cho) || 0, auto: !!d.auto, gok: Number(d.gok) || 0, gloi: Number(d.gloi) || 0, hok: Number(d.hok) || 0, hloi: Number(d.hloi) || 0, noai: Number(d.noai) || 0 };
     Object.keys(m).forEach(function (k) { if (now - (m[k].t || 0) > 14 * 86400000) delete m[k]; });
     var ks = Object.keys(m).sort(function (a, b) { return m[b].t - m[a].t; }); ks.slice(40).forEach(function (k) { delete m[k]; });
     PropertiesService.getScriptProperties().setProperty(SONG_PROP_, JSON.stringify(m));
