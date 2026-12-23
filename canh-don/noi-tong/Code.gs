@@ -1,5 +1,8 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.1.9 (23/12/2026) — CANH MÁY BOT TDG-DUOKE: 15 phút/lần (8:00–22:00) đọc bảng máy TDG-duoke 1.3.12 (link trong Script
+                            Property DUOKE_SONG_URL). Báo nhóm hệ thống (tối đa 1 lần/giờ mỗi loại, hết lỗi báo 1 tin): 35 phút
+                            không máy nào vừa sống vừa đăng nhập Duoke · máy có từ 50 dòng nhật ký chờ · 2 lần liền không đọc được.
    Bản 1.1.8 (23/12/2026) — VÁ 5 CHỖ HỞ, MỖI BƯỚC CÓ NGƯỜI KIỂM (Cao duyệt 23/12, "một ông làm, một ông kiểm"):
                             - Tin nhóm hệ thống tự thêm từ khoá "[Hệ thống]" (Lark từ chối tin thiếu từ khoá, mã 19024 –
                               4 tin báo hộp xác minh TikTok SMH 11:32–11:42 23/12 bị mất vì vậy). Tin hệ thống gửi hỏng thì
@@ -135,7 +138,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.1.8',
+  PHIEN_BAN: '1.1.9',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -653,6 +656,7 @@ function kiemTra_() {
   });
   try { kiemCao(now, tatCa, gio); } catch (e) { console.log('kiem cao loi', e); }
   try { kiemNhip_(now, tatCa); } catch (e) { nk('nhip_loi', 'nơi tổng', '', String(e && e.message || e)); }
+  try { kiemDuoke_(now); } catch (e) { nk('duoke_loi', 'nơi tổng', 'TDG-duoke', String(e && e.message || e)); }   // 1.1.9
   if (phutTrongNgay(now) % 10 === 0) { try { gopTrung(now, tatCa); } catch (e) { console.log('gop trung loi', e); } }
 }
 
@@ -2110,4 +2114,64 @@ function doThoiGian_(now, ms) {
     tinNhom('he_thong', 'orange', '⚠️ Nơi tổng sắp chạm hạn 90 phút chạy/ngày của Google (lỗi tiềm ẩn)', 'Hôm nay đã chạy ' + Math.round(tg.ms / 60000) + ' phút (đo trong mã, Google tính thêm thời gian khởi động). Quá 90 phút Google tạm dừng trigger tới hôm sau.', '[Hệ thống] nơi tổng · ' + gioPhut(now), true);
   });
   Object.keys(P().getProperties()).forEach(function (k) { const m = /^TGN\|(\d{4}-\d{2}-\d{2})$/.exec(k); if (m && m[1] < ngayVN(now - 8 * 86400000)) P().deleteProperty(k); });
+}
+
+// --- 1.1.9: canh máy bot TDG-duoke (đọc bảng máy TDG-duoke 1.3.12 qua webhook của nó: POST {kind:'songXem'}; link cất ở
+// Script Property DUOKE_SONG_URL, không để trong mã). 15 phút/lần, 8:00–22:00. Báo nhóm hệ thống (mỗi loại tối đa 1 lần/giờ,
+// hết lỗi báo 1 tin): 35 phút không máy nào vừa báo sống vừa đăng nhập Duoke · máy có từ 50 dòng nhật ký chờ · 2 lần liền không đọc được.
+// Bỏ máy tên bắt đầu "THỬ".
+function duokeBao_(st, loai, coLoi, now, tieuDe, than, tieuDeHet, thanHet) {
+  const x = st[loai];
+  if (coLoi) {
+    if (x && now - x.cuoi < 60 * 60000 - 20000) return;
+    st[loai] = { tu: x ? x.tu : now, cuoi: now };
+    nk('duoke_' + loai, 'nơi tổng', 'TDG-duoke', tieuDe + ' · ' + than);
+    tinNhom('he_thong', loai === 'khong' ? 'red' : 'orange', tieuDe, than, '[Hệ thống] nơi tổng · ' + gioPhut(now), true);
+  } else if (x) {
+    delete st[loai];
+    nk('duoke_' + loai + '_het', 'nơi tổng', 'TDG-duoke', tieuDeHet);
+    tinNhom('he_thong', 'green', tieuDeHet, (thanHet ? thanHet + ' · ' : '') + 'gián đoạn khoảng ' + Math.round((now - x.tu) / 60000) + ' phút', '[Hệ thống] nơi tổng · ' + gioPhut(now), true);
+  }
+}
+function kiemDuoke_(now, ep) {
+  const ph = phutTrongNgay(now);
+  if (!ep && (ph < 8 * 60 || ph >= 22 * 60 || ph % 15 !== 0)) return null;
+  const url = P().getProperty('DUOKE_SONG_URL');
+  if (!url) return null;
+  const st = docJ('DUOKE_TT', {});
+  let j = null, loi = '';
+  for (let lan = 0; lan < 2; lan++) {
+    loi = ''; j = null;
+    try {
+      const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain', payload: JSON.stringify({ kind: 'songXem' }), muteHttpExceptions: true, followRedirects: true });
+      try { j = JSON.parse(r.getContentText()); } catch (e) { loi = 'HTTP ' + r.getResponseCode() + ' không phải JSON'; }
+    } catch (e) { loi = 'mạng: ' + (e && e.message || e); }
+    if (!loi && (!j || !j.ok || !j.song)) loi = 'trả về lạ: ' + sach(JSON.stringify(j), 80);
+    if (!loi) break;
+    Utilities.sleep(1500);
+  }
+  if (loi) {
+    st.soLoi = (st.soLoi || 0) + 1;
+    nk('duoke_doc_loi', 'nơi tổng', 'TDG-duoke', loi + ' · lần ' + st.soLoi);
+    if (st.soLoi >= 2) duokeBao_(st, 'loi', true, now, '⚠️ Nơi tổng không đọc được bảng máy TDG-duoke (lỗi)', loi + ' · ' + st.soLoi + ' lần liền, không biết máy bot Duoke còn chạy không.');
+    ghiJ('DUOKE_TT', st); return { ok: false, loi: loi };
+  }
+  st.soLoi = 0;
+  duokeBao_(st, 'loi', false, now, '', '', '✅ Nơi tổng đọc lại được bảng máy TDG-duoke', '');
+  const n = Number(j.now) || now;
+  const may = Object.keys(j.song).map(function (k) { const v = j.song[k] || {}; return { id: k, who: String(v.who || k), t: Number(v.t) || 0, dn: !!v.dn, q: Number(v.q) || 0, ver: String(v.ver || '') }; })
+    .filter(function (v) { return !/^\s*THỬ/i.test(v.who); });
+  const song = may.filter(function (v) { return n - v.t < 35 * 60000; });
+  const tot = song.filter(function (v) { return v.dn; });
+  const chuaDn = song.filter(function (v) { return !v.dn; });
+  const cuoi = may.slice().sort(function (a, b) { return b.t - a.t; }).slice(0, 4).map(function (v) { return v.who + ' ' + (v.t ? gioPhut(v.t) : '?') + (v.dn ? '' : ' (chưa đăng nhập)'); }).join(' · ');
+  duokeBao_(st, 'khong', !tot.length, now, '⚠️ TDG-duoke: không máy bot nào đang chạy và đăng nhập Duoke (lỗi?)',
+    'Trong 35 phút không máy nào vừa báo sống vừa đăng nhập Duoke.' + (chuaDn.length ? '\nĐang chạy mà CHƯA ĐĂNG NHẬP Duoke: ' + chuaDn.map(function (v) { return v.who; }).join(', ') : '') + '\nBáo sống gần nhất: ' + (cuoi || 'chưa có máy'),
+    '✅ TDG-duoke: đã có máy bot chạy lại', 'Máy đang chạy: ' + tot.map(function (v) { return v.who; }).join(', '));
+  const nhieu = song.filter(function (v) { return v.q >= 50; });
+  duokeBao_(st, 'q', nhieu.length > 0, now, '⚠️ TDG-duoke: nhật ký chưa lên Sheet (lỗi?)',
+    nhieu.map(function (v) { return v.who + ': ' + v.q + ' dòng chờ'; }).join(' · ') + '\nBot tự gửi lại 2 phút/lần; nếu không giảm cần xem webhook Sheet.',
+    '✅ TDG-duoke: nhật ký đã lên Sheet lại', '');
+  ghiJ('DUOKE_TT', st);
+  return { ok: true, may: may.length, song: song.length, tot: tot.length, chuaDn: chuaDn.map(function (v) { return v.who; }), qNhieu: nhieu.length };
 }
