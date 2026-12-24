@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.0.6
+// @version      1.0.7
 // @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn hôm nay cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 6:00–21:00, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc chưa xử lý và gửi về nơi tổng. Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @match        https://ai.duoke.com/*
@@ -77,7 +77,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.6'; // 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
+  const PHIEN_BAN = '1.0.7'; // 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
 
   /* ==========================================================================
      BẢN 1.0.4 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -306,7 +306,7 @@
 
   function log(m) {
     const a = get('nh_log', []); a.push({ t: now(), m: String(m).slice(0, 300) });
-    while (a.length > 200) a.shift(); set('nh_log', a);
+    while (a.length > 1500 || (a.length && now() - a[0].t > 3 * 86400000)) a.shift(); set('nh_log', a);   // 1.0.7: giữ 3 ngày (trước 200 dòng ≈ 6 giờ)
     try { console.log('[Nhanh hoả tốc ' + PHIEN_BAN + '] ' + m); } catch (e) {}
   }
   function vn(t) { return new Date((t || now()) + (7 * 60 + new Date().getTimezoneOffset()) * PHUT); }
@@ -362,7 +362,8 @@
     const da = get('nh_da_bao', {});
     if (now() - (da[loai] || 0) < 30 * PHUT || !trongGio() || !tk()) return;
     da[loai] = now(); set('nh_da_bao', da);
-    await hubGoi({ loai: 'tin', token: tk(), dich: 'he_thong', text: '⚠ [' + (MAY.ten || 'máy chưa đặt tên') + '] Nhanh.vn dự phòng: ' + text });
+    const j = await hubGoi({ loai: 'tin', token: tk(), dich: 'he_thong', text: '⚠ [' + (MAY.ten || 'máy chưa đặt tên') + '] Nhanh.vn dự phòng: ' + text });
+    if (!j || !j.ok) { const d2 = get('nh_da_bao', {}); d2[loai] = 0; set('nh_da_bao', d2); log('báo nhóm chưa gửi được (' + loai + ', ' + (j ? j.loi : 'mạng') + ') → lượt sau thử lại'); }   // 1.0.7
   }
 
   /* ----------------------------- gọi Nhanh.vn ----------------------------- */
@@ -397,9 +398,10 @@
     const bid = (LA_NHANH && new URLSearchParams(location.search).get('businessId')) || get('nh_bid', '158688');
     set('nh_bid', bid);
     body.businessId = bid;
+    if (dangChay) set('nh_khoa', now());   // 1.0.7: gia hạn khoá khi lượt còn đang chạy (lượt dài quá 3 phút -> 2 tab chạy chồng)
     let r;
     if (LA_NHANH) {
-      const f = await fetch(duong + '?businessId=' + bid, { method: 'POST', credentials: 'include', body: new URLSearchParams(body),
+      const f = await fetch(duong + '?businessId=' + bid, { method: 'POST', credentials: 'include', signal: AbortSignal.timeout(30000), body: new URLSearchParams(body),
         headers: { 'X-Requested-With': 'XMLHttpRequest', 'Npos-Csrf-Token-V1': csrf(), 'App-Version': '3', Accept: 'application/json, text/plain, */*' } });
       r = { url: f.url, status: f.status, text: await f.text() };
     } else {
@@ -457,7 +459,7 @@
   async function docDon(san) {
     let tat = [];
     for (let page = 1; page <= 6; page++) {
-      const b = { page: String(page), fromDate: ngay(), toDate: ngay() };
+      const b = { page: String(page), fromDate: ngay(now() - 14 * 3600000), toDate: ngay() };   // 1.0.7: đọc cả hôm qua khi mới qua ngày (trước chỉ hôm nay -> đơn 21:00–24:00 hôm trước không đọc)
       if (san !== 'lazada') b.step = '2';
       if (SAN[san].kenh) b.saleChannels = SAN[san].kenh;
       const d = await goi(SAN[san].duong, b);
@@ -465,6 +467,7 @@
       const kq = Array.isArray(d.result) ? d.result : Object.values(d.result || {});
       tat = tat.concat(kq.filter((o) => o && typeof o === 'object'));
       if (page >= Number(d.totalPages || 1)) break;
+      if (page === 6) log(SAN[san].ten + ': có ' + d.totalPages + ' trang đơn, chỉ đọc 6 trang đầu — có thể sót');
       await cho(300);
     }
     return tat;
@@ -490,14 +493,14 @@
     if (now() - get('nh_khoa', 0) < 3 * PHUT) return 'tab_khac';   // tab Nhanh.vn khác đang chạy
     if (!LA_NHANH && !bamTay && now() - get('nh_tab_nhanh', 0) < 150000) return;   // có tab Nhanh.vn đang mở: để tab đó chạy
     if (!LA_NHANH && !bamTay && now() - get('nh_ke_tab', [0, ''])[0] < 150000 && get('nh_ke_tab', [0, ''])[1] !== KE_ID) return; // trang mượn khác đang giữ lượt
-    dangChay = true; set('nh_khoa', now()); if (denChinh) set('nh_next', now() + ckPhut() * PHUT);
+    dangChay = true; set('nh_khoa', now()); set('nh_khoa_id', KE_ID); if (denChinh) set('nh_next', now() + ckPhut() * PHUT);
     const kq = { t: now(), shopee: '', tiktok: '', lazada: '', loi: '' };
     try {
       const daGui = get('nh_da_gui', {});
       Object.keys(daGui).forEach((m) => { if (now() - daGui[m] > 30 * 3600000) delete daGui[m]; });
       const shopIds = get('nh_shop', {});
       const cu = get('nh_kq', {}) || {};
-      for (const san of sanBat()) {
+      for (const san of sanBat()) { try {
         if (SAN[san].chiTai ? !denLzd : !denChinh) { kq[san] = cu[san] || ''; continue; }
         // tải dữ liệu (phương án A) cho TẤT CẢ gian hàng — lỗi thì vẫn đọc đơn đang có (phương án B)
         let tai = '';
@@ -518,21 +521,22 @@
         let moi = 0;
         for (const o of ht) {
           const ma = String(kenhCua(o).apiOrderId || '').trim().toUpperCase();
-          if (!ma || daGui[ma]) continue;
+          if (!ma || daGui[ma] || get('nh_da_gui', {})[ma]) continue;   // 1.0.7: tab khác vừa gửi thì bỏ
           const j = tk() ? await hubGoi({ loai: 'don_du_phong', token: tk(), ma, san, shop: shopCua(kenhCua(o).sellerName), text: tinDon(san, o) }) : null;
-          if (j && j.ok) { daGui[ma] = now(); moi++; set('nh_da_gui', daGui); }   // nhớ ngay: lượt lỗi giữa chừng không gửi lại
+          if (j && j.ok) { daGui[ma] = now(); moi++; set('nh_da_gui', daGui); } else log(SAN[san].ten + ': gửi nơi tổng chưa được ' + ma + ' (' + (j ? j.loi || 'lỗi' : tk() ? 'mạng' : 'máy chưa nối nơi tổng') + ') → lượt sau gửi lại');   // nhớ ngay: lượt lỗi giữa chừng không gửi lại
         }
         // tín hiệu còn sống nguồn Nhanh.vn cho từng shop của sàn này
         for (const shop of ['SMH', 'THHX']) {
           if (tk() && Object.keys(shopIds[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', trang: location.hostname, tt: 'ok', ck: ckPhut() * 60, ban: PHIEN_BAN, ct: ds.length + ' đơn hôm nay' });
         }
         kq[san] = tai + '· ' + ds.length + ' đơn hôm nay · ' + ht.length + ' hoả tốc chưa giao' + (moi ? ' · gửi nơi tổng ' + moi : '');
+      } catch (e) { if (e.dangXuat) throw e; kq[san] = 'LỖI: ' + e.message; kq.loi = (kq.loi ? kq.loi + ' | ' : '') + SAN[san].ten + ': ' + e.message; log(SAN[san].ten + ' LỖI (sàn khác vẫn chạy): ' + e.message); if (SAN[san].chiTai) set('nh_next_lzd', now() + 2 * PHUT); }   // 1.0.7: 1 sàn lỗi không bỏ sàn khác
       }
-      set('nh_shop', shopIds); set('nh_da_gui', daGui); set('nh_loi_lien', 0);
+      set('nh_shop', shopIds); set('nh_da_gui', Object.assign({}, get('nh_da_gui', {}), daGui)); set('nh_loi_lien', kq.loi ? get('nh_loi_lien', 0) + 1 : 0); if (kq.loi) { set('nh_next', now() + 2 * PHUT); if (get('nh_loi_lien', 0) >= 3) baoHeThong('loi', get('nh_loi_lien', 0) + ' lượt liền có sàn lỗi (' + kq.loi + ').'); }
       kq.cach = LA_NHANH ? 'tab Nhanh.vn' : 'chạy ké ' + location.hostname + ' (mã ' + get('nh_csrf_cach', '?') + ')';
-      log((LA_NHANH ? '' : '[ké ' + location.hostname + '] ') + sanBat().map((s) => SAN[s].ten + ': ' + (kq[s] || '-')).join(' | '));
+      log('[' + (MAY.ten || '?') + ' · ' + PHIEN_BAN + ' · ' + kq.cach + ' · ' + Math.round((now() - kq.t) / 1000) + ' giây] ' + sanBat().map((s) => SAN[s].ten + ': ' + (kq[s] || '-')).join(' | '));
     } catch (e) {
-      kq.loi = e.message; kq.cach = LA_NHANH ? 'tab Nhanh.vn' : 'chạy ké ' + location.hostname; log((LA_NHANH ? '' : '[ké ' + location.hostname + '] ') + 'LỖI: ' + e.message);
+      kq.loi = e.message; kq.cach = LA_NHANH ? 'tab Nhanh.vn' : 'chạy ké ' + location.hostname; log((LA_NHANH ? '' : '[ké ' + location.hostname + '] ') + 'LỖI sau ' + Math.round((now() - kq.t) / 1000) + ' giây (' + (MAY.ten || '?') + ' · ' + PHIEN_BAN + '): ' + e.message);
       const n = get('nh_loi_lien', 0) + 1; set('nh_loi_lien', n);
       set('nh_next', now() + 2 * PHUT);                              // lỗi: 2 phút sau thử lại
       if (lzdBat()) set('nh_next_lzd', now() + 2 * PHUT);           // Lazada cũng vậy (trước thử lại mỗi phút)
@@ -541,7 +545,7 @@
         for (const san of sanCanh()) for (const shop of ['SMH', 'THHX']) if (tk() && Object.keys(biet[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', trang: location.hostname, tt: 'dang_xuat', ck: ckPhut() * 60, ban: PHIEN_BAN });
         baoHeThong('dang_xuat', 'Nhanh.vn bị đăng xuất, cần đăng nhập lại.' + (LA_NHANH ? '' : ' (phát hiện khi chạy ké trên ' + location.hostname + ')'));
       } else if (n >= 3) baoHeThong('loi', n + ' lượt liền không đọc được đơn (' + e.message + ').');
-    } finally { set('nh_kq', kq); set('nh_khoa', 0); dangChay = false; veCham(); }
+    } finally { set('nh_kq', kq); if (get('nh_khoa_id', '') === KE_ID) set('nh_khoa', 0); dangChay = false; veCham(); }
     return 'xong';
   }
 
