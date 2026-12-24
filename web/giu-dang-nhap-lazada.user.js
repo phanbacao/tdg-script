@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Giu dang nhap Lazada
 // @namespace    tdg-script
-// @version      1.0.4
+// @version      1.0.6
 // @description  Giữ đăng nhập Lazada Seller Center: chạy ngầm giữ phiên (không F5, gõ cửa được cả từ tab Duoke/Pancake), nghe ngóng phát hiện văng tức thì, bị văng thì đi thẳng trang đăng nhập, xin Chrome tài khoản đã lưu rồi tự đăng nhập lại, Lazada hỏi OTP thì tự lấy mã trong Gmail, cần người thì báo Lark "Cao hệ thống". Tự cập nhật qua GitHub.
 // @match        https://sellercenter.lazada.vn/*
 // @match        https://mail.google.com/*
@@ -15,16 +15,41 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_openInTab
 // @grant        unsafeWindow
+// @grant        GM_notification
 // @connect      open.larksuite.com
 // @connect      mail.google.com
 // @connect      sellercenter.lazada.vn
 // @connect      raw.githubusercontent.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/web/giu-dang-nhap-lazada.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/web/giu-dang-nhap-lazada.user.js
 // ==/UserScript==
 
 /* ============================================================================
    GIỮ ĐĂNG NHẬP LAZADA SELLER CENTER — cài trên Chrome Quatang (máy CAO PC)
+   Bản 1.0.6 (24/12/2026, tổng kiểm tra đêm): máy CAOPC đã lên 1.0.5 lúc 23:33 nhưng CHƯA ghép nơi tổng (anh Cao chưa đồng ý ghép)
+     → tin lỗi không tới Lark, chỉ hiện thông báo trên máy. Sửa:
+   - Không tự ghép nơi tổng nữa: chỉ ghép khi có ô "Cho nối nơi tổng" được đánh dấu hoặc nhập mã ghép (trước đây máy Main mở ghép
+     cho script khác là Lazada cũng tự ghép, nhập link Lark dự phòng cũng tự ghép).
+   - Chưa ghép thì báo Lark thẳng bằng link Lark dự phòng lưu trong máy (ô cài đặt, không lên GitHub) → không còn mất tin.
+   - Lên bản mới chỉ ghi nhật ký tại máy, không gửi tin Lark nữa (tránh gửi tin khi cài thử).
+   - Gồm nhật ký bước (giờ, máy, bản, bước, kết quả, lỗi, phương án A/B/C, mất bao lâu; 7 ngày / 1000 dòng; không ghi mật khẩu,
+     mã OTP, link) và kiểm tab khác đã vào xong trước khi chạy dự phòng.
+   Bản 1.0.5 (23/12/2026): Cao dặn chung cho mọi script "mỗi bước có dự phòng + một ông làm, một ông kiểm tra".
+   - Kiểm lại sau khi vào: 1 phút và 5 phút sau khi tự đăng nhập, gõ cửa kiểm lại; văng lại thì báo Lark ngay.
+   - Mã OTP: Gmail đăng xuất / đọc ngầm lỗi → mở thẻ Gmail dự phòng ngay và báo Lark sớm (không chờ đủ 3 phút);
+     60 giây chưa có thư mã thì bấm "Gửi lại mã" 1 lần.
+   - Sai mật khẩu: nhận ra chữ "sai mật khẩu" của Lazada → báo Lark ngay, không thử lần 2 bằng mật khẩu đó;
+     mật khẩu cũ đã sai thì thôi dùng (chuyển sang chờ người bấm).
+   - Ông kiểm tra bên ngoài: gửi tín hiệu sống 5 phút/lần về nơi tổng canh đơn (cổng chung); script im quá
+     15 phút (7:40–21:00) thì nơi tổng báo nhóm "Cao hệ thống". Lazada văng quá 10 phút chưa vào lại → báo.
+   - Báo Lark: gửi qua nơi tổng (nơi tổng tự gửi lại khi Lark lỗi). Dự phòng: link Lark riêng cất trong máy
+     (ô cài đặt, KHÔNG để trong GitHub) → nếu chưa có thì hiện thông báo trên máy + giữ tin chờ gửi lại.
+     Bản 1.0.5 bỏ link Lark ghi thẳng trong mã (kho GitHub công khai).
+   - Nhật ký bước (tổng kiểm tra 24/12): mỗi bước ghi giờ, máy, bản, bước, kết quả, lỗi, phương án đã dùng (A/B/C),
+     mất bao lâu; lưu trong máy, tự bỏ dòng quá 7 ngày, tối đa 1000 dòng; không ghi mật khẩu, mã OTP, link Lark.
+     Xem: nút "Tải nhật ký" trong bảng cài đặt. Trước khi chạy dự phòng, kiểm tab khác đã vào xong chưa để khỏi đăng nhập trùng.
    Bản 1.0.4 (19/12/2026): Cao chọn "B. Cả gói tăng tốc + lấy mật khẩu từ Chrome như sonmochuong".
    Tăng tốc:
    - Phát hiện văng → đi THẲNG trang đăng nhập (kèm redirect_url về trang đang làm), bỏ bước về trang chủ.
@@ -50,10 +75,14 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.4';
+  const PHIEN_BAN = '1.0.6';
   const TEN_SCRIPT = 'Giu dang nhap Lazada ' + PHIEN_BAN;
   const TK_MAC_DINH = 'sonmochuong22@gmail.com';
-  const WEBHOOK = 'https://open.larksuite.com/open-apis/bot/v2/hook/3507babc-87bc-4080-9ab9-73d5b11efd92';
+  // 1.0.5: không còn link Lark trong mã. Tin đi qua nơi tổng canh đơn (link /exec đã có trong các script canh đơn).
+  const HUB_URL = 'https://script.google.com/macros/s/AKfycby0UVAKWlJjNywXoP8iC68d7bcz4FV99xOpZ370Rc0gU13E7t4dS4Qxpxbq5OJUb5Sy4A/exec';
+  const TEN_NHIP = 'Giữ đăng nhập Lazada';
+  const NHIP_PHUT = 5, NHIP_HAN = 15, NHIP_GIO = '7:40-21:00';
+  const HOOK_RE = /^https:\/\/open\.larksuite\.com\/open-apis\/bot\/v2\/hook\/[A-Za-z0-9-]+$/;
   const PHUT = 60 * 1000;
   const GIU_PHIEN_MIN = 4, GIU_PHIEN_MAX = 6;     // 1.0.4: giữ phiên ngẫu nhiên 4–6 phút/lần (1.0.3: 9–11)
   const DANG_NHAP_TOI_DA = 2, CUA_SO_THU = 30;    // tối đa 2 lần tự đăng nhập / 30 phút
@@ -85,6 +114,22 @@
     console.log('[' + TEN_SCRIPT + '] ' + msg);
     capNhatNhan();
   }
+
+  // 1.0.5: NHẬT KÝ BƯỚC (theo tổng kiểm tra 24/12): mỗi dòng = giờ, máy, bản, bước, kết quả, lỗi, phương án đã dùng, mất bao lâu.
+  // Lưu trong máy (Tampermonkey), tự bỏ dòng cũ hơn 7 ngày, tối đa 1000 dòng. Không ghi mật khẩu, mã OTP, link Lark hay mã nối.
+  const NK_NGAY = 7, NK_MAX = 1000;
+  const sach = (x) => String(x == null ? '' : x).replace(/https?:\/\/\S+/g, '[link]').replace(/\b\d{6}\b/g, '[mã]').slice(0, 160);
+  function nk(buoc, kq, pa, loi, ms) {
+    try {
+      const a = get('lzd_nk', []);
+      a.push({ t: now(), may: get('lzd_tenMay', 'CAOPC'), ban: PHIEN_BAN, buoc, kq, pa: pa || '', loi: loi ? sach(loi) : '', ms: ms == null ? null : Math.round(ms) });
+      const han = now() - NK_NGAY * 24 * 60 * PHUT;
+      let bo = 0; while (bo < a.length && a[bo].t < han) bo++;
+      const b = a.slice(Math.max(bo, a.length - NK_MAX));
+      set('lzd_nk', b);
+    } catch (e) {}
+  }
+  function nkChu(x) { return ngayGio(x.t) + ' | ' + x.may + ' | ' + x.ban + ' | ' + x.buoc + ' | ' + x.kq + ' | ' + (x.loi || '-') + ' | ' + (x.pa || '-') + ' | ' + (x.ms == null ? '-' : (x.ms / 1000).toFixed(1) + 's'); }
 
   // 1.0.4: mốc thời gian từng bước của 1 lượt văng → vào lại (để đo chỗ chậm thật)
   const TEN_MOC = [['trangDN', 'tới trang đăng nhập'], ['dien', 'điền + bấm'], ['otpHien', 'Lazada hỏi OTP'], ['otpCo', 'có mã OTP'], ['xong', 'vào xong']];
@@ -203,6 +248,7 @@
   function ghiBiVang(cach) {
     if (now() - get('lzd_vangDaGhi', 0) < 2 * PHUT) return;
     set('lzd_vangDaGhi', now());
+    if (!get('lzd_vangTu', 0)) set('lzd_vangTu', now());             // 1.0.5: mốc bắt đầu văng (cho tín hiệu sống + báo văng lâu)
     batDauMoc();
     const tay = now() - get('lzd_manualLogout', 0) < 5 * PHUT;
     ghiNhatKy('BỊ VĂNG (' + cach + ')' + (tay ? ' – do người bấm Đăng xuất' : ' – do sàn') +
@@ -217,6 +263,119 @@
     set('lzd_nextKeep', now() + ms);
   }
   // ---------- Báo Lark ----------
+  // ---------- Nơi tổng (1.0.5): cổng chung gửi tin + tín hiệu sống ----------
+  function hubGoi(d, han) {
+    return new Promise((res) => {
+      try {
+        GM_xmlhttpRequest({
+          method: 'POST', url: HUB_URL, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          data: JSON.stringify(d), timeout: han || 20000,
+          onload: (r) => { let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
+            if (j && j.kt) set('lzd_hubKt', Number(j.kt));
+            if (j && j.loi === 'can_dang_ky') set('lzd_hubToken', '');
+            if (j) set('lzd_hubOk', now()); res(j); },
+          onerror: () => res(null), ontimeout: () => res(null),
+        });
+      } catch (e) { res(null); }
+    });
+  }
+  async function sha256Hex(x) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(x)));
+    return Array.from(new Uint8Array(b)).map((v) => v.toString(16).padStart(2, '0')).join('');
+  }
+  // Nối máy với nơi tổng: có link Lark dự phòng trong máy → tự nhận; không thì chờ máy Main mở ghép, hoặc mã ghép
+  let dangNoiHub = false;
+  async function hubToken() {
+    let tk = get('lzd_hubToken', '');
+    if (tk) return tk;
+    if (!get('lzd_choNoi', false) && !get('lzd_maGhep', '')) return '';   // 1.0.6: chỉ ghép khi anh cho phép (ô cài đặt) hoặc có mã ghép
+    if (dangNoiHub || now() - get('lzd_hubThuNoi', 0) < 2 * PHUT) return '';
+    dangNoiHub = true; set('lzd_hubThuNoi', now());
+    try {
+      const d = { loai: 'dang_ky', ten: get('lzd_tenMay', 'CAOPC'), file: 'giu-dang-nhap-lazada', ban: PHIEN_BAN };
+      const hook = get('lzd_hookDuPhong', '');
+      if (HOOK_RE.test(hook)) { try { d.k = await sha256Hex(hook); } catch (e) {} d.hooks = { he_thong: hook }; }
+      const ma = get('lzd_maGhep', ''); if (ma) d.ma = ma;
+      const j = await hubGoi(d);
+      if (j && j.ok && j.token) { set('lzd_hubToken', j.token); set('lzd_maGhep', ''); set('lzd_choNoi', true); set('lzd_hubLoiNoi', ''); ghiNhatKy('Đã nối nơi tổng (máy "' + d.ten + '")'); return j.token; }
+      const loi = j ? (j.loi || 'lỗi') : 'không liên lạc được';
+      if (get('lzd_hubLoiNoi', '') !== loi) { set('lzd_hubLoiNoi', loi); ghiNhatKy('Chưa nối được nơi tổng: ' + loi + (loi === 'can_ma_ghep' ? ' (chờ máy Main mở ghép 15 phút, script tự thử lại 2 phút/lần)' : '')); }
+      if (loi === 'ma_ghep_sai') set('lzd_maGhep', '');
+      return '';
+    } finally { dangNoiHub = false; }
+  }
+  const hubSong = () => { const kt = get('lzd_hubKt', 0); return now() - get('lzd_hubOk', 0) < 15 * PHUT && (!kt || now() - kt < 15 * PHUT); };
+
+  // Dự phòng: gửi thẳng link Lark riêng cất trong máy (không có trong GitHub)
+  function guiThang(text) {
+    return new Promise((res) => {
+      const hook = get('lzd_hookDuPhong', '');
+      if (!HOOK_RE.test(hook)) return res(false);
+      GM_xmlhttpRequest({
+        method: 'POST', url: hook, headers: { 'Content-Type': 'application/json' },
+        data: JSON.stringify({ msg_type: 'text', content: { text: '[Hệ thống] ' + text } }), timeout: 20000,
+        onload: (r) => { let ok = r.status === 200; try { const j = JSON.parse(r.responseText); if (j.code && j.code !== 0) ok = false; } catch (e) {} res(ok); },
+        onerror: () => res(false), ontimeout: () => res(false),
+      });
+    });
+  }
+  // Gửi 1 tin: nơi tổng → link dự phòng trong máy → thông báo trên máy + giữ chờ gửi lại (tối đa 6 giờ)
+  async function guiTinLark(loai, text) {
+    let tk = ''; try { tk = await hubToken(); } catch (e) { ghiNhatKy('Nối nơi tổng lỗi (' + e.message + ') → dùng đường dự phòng'); }
+    if (tk) {
+      const j = await hubGoi({ loai: 'tin', token: tk, dich: 'he_thong', text });
+      if (j && j.ok) { nk('bao_lark', 'ok', 'A: nơi tổng', loai, null); ghiNhatKy('Đã báo Lark qua nơi tổng: ' + loai + (j.gui_lai ? ' (Lark đang lỗi, nơi tổng tự gửi lại)' : j.trung ? ' (trùng, đã gửi gần đây)' : '')); return true; }
+      ghiNhatKy('Nơi tổng chưa nhận tin ' + loai + ' (' + (j ? j.loi : 'không liên lạc được') + ') → thử đường dự phòng');
+    }
+    if (await guiThang(text)) { nk('bao_lark', 'ok', 'B: link dự phòng trong máy', loai, null); ghiNhatKy('Đã báo Lark qua link dự phòng trong máy: ' + loai); return true; }
+    try { GM_notification({ title: 'Giữ đăng nhập Lazada', text: text.slice(0, 200), timeout: 0 }); } catch (e) {}
+    const hang = get('lzd_hangCho', []);
+    if (!hang.some((x) => x.text === text)) { hang.push({ loai, text, t: now() }); while (hang.length > 20) hang.shift(); set('lzd_hangCho', hang); }
+    nk('bao_lark', 'cho_gui_bu', 'C: thông báo trên máy + hàng chờ', loai + (tk ? '' : ' (chưa nối nơi tổng)'), null);
+    ghiNhatKy('Chưa báo Lark được "' + loai + '" → hiện thông báo trên máy, giữ tin chờ gửi lại');
+    return false;
+  }
+  let dangGuiHang = false;
+  async function guiHangCho() {
+    if (dangGuiHang) return;
+    const hang = get('lzd_hangCho', []).filter((x) => now() - x.t < 6 * 60 * PHUT);
+    if (!hang.length) { if (get('lzd_hangCho', []).length) set('lzd_hangCho', []); return; }
+    if (now() - get('lzd_hangKhoa', 0) < 50 * 1000) return;            // nhiều tab: 1 tab gửi
+    dangGuiHang = true; set('lzd_hangKhoa', now());
+    try {
+      const con = [];
+      for (const x of hang) {
+        const tk = await hubToken();
+        let ok = false;
+        if (tk) { const j = await hubGoi({ loai: 'tin', token: tk, dich: 'he_thong', text: x.text + ' (gửi bù, tin lúc ' + gio(x.t).slice(0, 5) + ')' }); ok = !!(j && j.ok); }
+        if (!ok) ok = await guiThang(x.text + ' (gửi bù, tin lúc ' + gio(x.t).slice(0, 5) + ')');
+        if (ok) { ghiNhatKy('Đã gửi bù tin Lark: ' + x.loai); nk('gui_bu_lark', 'ok', 'hàng chờ', x.loai, now() - x.t); } else con.push(x);
+      }
+      set('lzd_hangCho', con);
+    } finally { dangGuiHang = false; }
+  }
+  // Tín hiệu sống: 5 phút/lần, 1 tab gửi. tt = tình trạng phiên Lazada (ok / văng / chờ người)
+  async function guiNhip(tt) {
+    if (now() - get('lzd_nhipLan', 0) < (NHIP_PHUT - 0.5) * PHUT) return;
+    set('lzd_nhipLan', now());
+    const tk = await hubToken();
+    if (!tk) return;
+    const j = await hubGoi({ loai: 'nhip', token: tk, ten: TEN_NHIP, han: NHIP_HAN, gio: NHIP_GIO, mo_ta: 'Lazada Seller Center, gõ cửa 4–6 phút', tt: tt || 'ok', ban: PHIEN_BAN });
+    if (!(j && j.ok) || get('lzd_nhipLoi', 0)) nk('nhip_song', j && j.ok ? 'ok' : 'loi', 'nơi tổng', j && j.ok ? 'nhận lại sau lỗi' : (j ? j.loi : 'không liên lạc được'), null);   // chỉ ghi khi lỗi / hết lỗi
+    if (j && j.ok) { if (get('lzd_nhipLoi', 0)) { set('lzd_nhipLoi', 0); ghiNhatKy('Tín hiệu sống: nơi tổng nhận lại bình thường'); } }
+    else {
+      const tu = get('lzd_nhipLoi', 0) || now(); set('lzd_nhipLoi', tu);
+      // Phương án B: nơi tổng không nhận liền 10 phút trong giờ canh → tự báo qua đường dự phòng, 1 lần/giờ
+      const h = new Date(), p = h.getHours() * 60 + h.getMinutes();
+      if (now() - tu >= 10 * PHUT && p >= 460 && p <= 1260 && now() - get('lzd_nhipBaoB', 0) > 60 * PHUT) {
+        set('lzd_nhipBaoB', now());
+        if (await guiThang('⚠ Giữ đăng nhập Lazada: nơi tổng canh đơn không nhận tín hiệu sống ' + Math.round((now() - tu) / PHUT) + ' phút (' + (j ? j.loi : 'không liên lạc được') + '). Nơi tổng có thể đang lỗi.')) ghiNhatKy('Nơi tổng không nhận nhịp 10 phút → đã báo qua link dự phòng');
+        else ghiNhatKy('Nơi tổng không nhận nhịp 10 phút, chưa có link dự phòng trong máy');
+      }
+    }
+  }
+  function ttPhien() { return dangTamDung() ? 'tam_dung' : (now() - get('lzd_vangTu', 0) < 60 * PHUT && get('lzd_vangTu', 0) ? 'vang' : 'ok'); }
+
   function baoLark(loai, noiDung, boQuaChan) {
     const daBao = get('lzd_lark_sent', {});
     if (!boQuaChan && daBao[loai] && now() - daBao[loai] < BAO_LARK_CACH * PHUT) {
@@ -224,26 +383,10 @@
       return;
     }
     daBao[loai] = now(); set('lzd_lark_sent', daBao);
-    const text = (loai === 'len_ban' ? 'ℹ️ Thông báo – Lazada Seller Center\n' : '⚠️ Hệ thống báo lỗi – Lazada Seller Center\n') + noiDung +
+    const text = (loai === 'len_ban' || loai === 'thu' ? 'ℹ️ Thông báo – Lazada Seller Center\n' : '⚠️ Hệ thống báo lỗi – Lazada Seller Center\n') + noiDung +
       '\nTài khoản: ' + taiKhoan() + '\nGiờ: ' + ngayGio() + '\n— ' + TEN_SCRIPT;
-    const gui = (lan) => {
-      GM_xmlhttpRequest({
-        method: 'POST', url: WEBHOOK, headers: { 'Content-Type': 'application/json' },
-        data: JSON.stringify({ msg_type: 'text', content: { text } }), timeout: 20000,
-        onload: (r) => {
-          let ok = r.status === 200;
-          try { const j = JSON.parse(r.responseText); if (j.code && j.code !== 0) ok = false; } catch (e) {}
-          if (ok) ghiNhatKy('Đã báo Lark: ' + loai);
-          else if (lan < 2) setTimeout(() => gui(lan + 1), 30000);
-          else ghiNhatKy('Báo Lark thất bại: ' + r.status + ' ' + (r.responseText || '').slice(0, 120));
-        },
-        onerror: () => { if (lan < 2) setTimeout(() => gui(lan + 1), 30000); else ghiNhatKy('Báo Lark thất bại (mất mạng?)'); },
-        ontimeout: () => { if (lan < 2) setTimeout(() => gui(lan + 1), 30000); else ghiNhatKy('Báo Lark thất bại (quá giờ)'); },
-      });
-    };
-    gui(1);
+    guiTinLark(loai, text);
   }
-
 
   // ---------- Gõ cửa từ tab khác (Duoke / Pancake) khi không có tab Lazada nào mở ----------
   function moTabNenDangNhap(tenTab) {
@@ -280,7 +423,7 @@
         try { p = new URL(r.finalUrl || 'https://sellercenter.lazada.vn/').pathname; } catch (e) {}
         const giay = ((now() - t0) / 1000).toFixed(1);
         if (biVang(p)) { ghiBiVang('phát hiện khi gõ cửa từ tab ' + tenTab); moTabNenDangNhap(tenTab); }
-        else if (r.status >= 200 && r.status < 400) { set('lzd_lastKeep', now()); set('lzd_bgFalseCount', 0); ghiNhatKy('Giữ phiên OK – gõ cửa từ tab ' + tenTab + ' (' + giay + ' giây)'); }
+        else if (r.status >= 200 && r.status < 400) { set('lzd_lastKeep', now()); set('lzd_vangTu', 0); set('lzd_bgFalseCount', 0); ghiNhatKy('Giữ phiên OK – gõ cửa từ tab ' + tenTab + ' (' + giay + ' giây)'); }
         else loi('máy chủ trả ' + r.status);
       },
       onerror: () => loi('mất mạng'), ontimeout: () => loi('quá 30 giây'),
@@ -290,6 +433,17 @@
     setTimeout(() => goCuaTuTabKhac(tenTab), 20000 + Math.random() * 20000);
     setInterval(() => goCuaTuTabKhac(tenTab), PHUT);
   }
+
+  // 1.0.5: văng quá 10 phút chưa vào lại → báo (dù tự đăng nhập đang chờ người hay đã dừng)
+  function kiemVangLau() {
+    const tu = get('lzd_vangTu', 0);
+    if (!tu || dangTamDung() || now() - tu < 10 * PHUT) return;
+    baoLark('vang_lau', 'Lazada đã bị đăng xuất ' + Math.round((now() - tu) / PHUT) + ' phút mà chưa vào lại được. Cần người mở Lazada trên Browser Quatang CAOPC xem.');
+  }
+  // Để kiểm từ xa (Claude đọc bằng JS trên trang Lazada): bản đang chạy + 30 dòng nhật ký bước cuối, không có mật khẩu
+  function ganNhatKyBuoc() { try { if (!/lazada\.vn$/.test(location.host)) return; document.documentElement.setAttribute('data-lzd-ban', PHIEN_BAN); document.documentElement.setAttribute('data-lzd-nk', JSON.stringify(get('lzd_nk', []).slice(-30).map(nkChu))); } catch (e) {} }
+  async function vongKiemTra() { ganNhatKyBuoc(); try { kiemVangLau(); await guiNhip(ttPhien()); await guiHangCho(); } catch (e) {} }
+  if (location.host !== 'mail.google.com') { setTimeout(vongKiemTra, 15000 + Math.random() * 15000); setInterval(vongKiemTra, PHUT); }
 
   if (location.host === 'mail.google.com') { chayGmail(); return; }
   if (location.host === 'ai.duoke.com') { chayTabKhac('Duoke'); return; }
@@ -346,6 +500,11 @@
     Tài khoản cố định:<input id="lzdgk-tk" autocomplete="off">
     <div id="lzdgk-mkinfo" style="margin:0 0 8px;font-size:12px;color:#374151"></div>
     Gmail nhận mã OTP:<input id="lzdgk-gmail" autocomplete="off" placeholder="Để trống = dùng tài khoản cố định">
+    Tên máy (nơi tổng):<input id="lzdgk-tenmay" autocomplete="off" placeholder="CAOPC">
+    Link Lark dự phòng (chỉ lưu máy này, không lên GitHub):<input id="lzdgk-hook" type="password" autocomplete="off" placeholder="Để trống = giữ link đã lưu">
+    Mã ghép nơi tổng (chỉ khi chưa nối):<input id="lzdgk-maghep" autocomplete="off" inputmode="numeric" placeholder="Bỏ trống nếu máy Main đã mở ghép">
+    <label style="display:block;margin:0 0 6px;font-size:13px"><input id="lzdgk-chonoi" type="checkbox" style="width:auto;margin:0 6px 0 0">Cho nối nơi tổng canh đơn (tín hiệu sống + gửi tin hộ)</label>
+    <div id="lzdgk-hubinfo" style="margin:0 0 8px;font-size:12px;color:#374151"></div>
     <button id="lzdgk-luu">Lưu</button><button id="lzdgk-giu" class="phu">Giữ phiên ngay</button>
     <button id="lzdgk-xemlog" class="phu">Nhật ký</button><button id="lzdgk-tailog" class="phu">Tải nhật ký</button><button id="lzdgk-thulark" class="phu">Gửi thử Lark</button>
     <button id="lzdgk-thugmail" class="phu">Thử đọc Gmail</button><button id="lzdgk-thuchrome" class="phu">Thử xin Chrome tài khoản</button>
@@ -377,6 +536,11 @@
     bang.style.display = bang.style.display === 'block' ? 'none' : 'block';
     $('lzdgk-tk').value = taiKhoan();
     $('lzdgk-gmail').value = get('lzd_gmail', '');
+    $('lzdgk-tenmay').value = get('lzd_tenMay', 'CAOPC'); $('lzdgk-hook').value = ''; $('lzdgk-maghep').value = ''; $('lzdgk-chonoi').checked = !!get('lzd_choNoi', false);
+    $('lzdgk-hubinfo').textContent = 'Nơi tổng: ' + (get('lzd_hubToken', '') ? 'đã nối' : 'chưa nối' + (get('lzd_hubLoiNoi', '') ? ' (' + get('lzd_hubLoiNoi', '') + ')' : '')) +
+      (get('lzd_hubToken', '') && get('lzd_nhipLan', 0) ? ' • tín hiệu sống gần nhất ' + gio(get('lzd_nhipLan', 0)).slice(0, 5) : '') +
+      ' • link Lark dự phòng: ' + (HOOK_RE.test(get('lzd_hookDuPhong', '')) ? 'đã có' : 'chưa có') +
+      (get('lzd_hangCho', []).length ? ' • ' + get('lzd_hangCho', []).length + ' tin chờ gửi lại' : '');
     hienMk();
     trangThai('');
     const cn = get('lzd_capNhat', null), oCn = $('lzdgk-cn');
@@ -399,8 +563,17 @@
   nhan.onclick = moBang;
   $('lzdgk-luu').onclick = () => {
     const tk = $('lzdgk-tk').value.trim(), gm = $('lzdgk-gmail').value.trim();
+    const tenMay = $('lzdgk-tenmay').value.trim(), hook = $('lzdgk-hook').value.trim(), maGhep = $('lzdgk-maghep').value.replace(/\D/g, '');
     if (!tk) return trangThai('Chưa nhập tài khoản.', true);
+    if (hook && !HOOK_RE.test(hook)) return trangThai('Link Lark dự phòng không đúng dạng link bot Lark.', true);
     set('lzd_account', tk); set('lzd_gmail', gm);
+    if (tenMay && tenMay !== get('lzd_tenMay', 'CAOPC')) { set('lzd_tenMay', tenMay); set('lzd_hubToken', ''); }
+    if (hook) set('lzd_hookDuPhong', hook);
+    if (maGhep) { set('lzd_maGhep', maGhep); set('lzd_hubThuNoi', 0); }
+    const choNoi = $('lzdgk-chonoi').checked; set('lzd_choNoi', choNoi);
+    if (!choNoi && !maGhep && get('lzd_hubToken', '')) { set('lzd_hubToken', ''); ghiNhatKy('Anh bỏ dấu "Cho nối nơi tổng" → ngừng gửi qua nơi tổng'); }
+    $('lzdgk-hook').value = ''; $('lzdgk-maghep').value = '';
+    if (!get('lzd_hubToken', '') && (choNoi || maGhep)) { set('lzd_hubThuNoi', 0); hubToken(); }
     set('lzd_attempts', []);
     trangThai('Đã lưu ' + gio());
     ghiNhatKy('Đã lưu cài đặt tài khoản ' + tk + ' – Gmail nhận mã: ' + gmailNhanMa());
@@ -410,7 +583,8 @@
   $('lzdgk-xemlog').onclick = () => { const l = $('lzdgk-log'); l.style.display = l.style.display === 'block' ? 'none' : 'block'; hienLog(); };
   $('lzdgk-tailog').onclick = () => {
     const log = get('lzd_log', []);
-    const txt = log.map((x) => ngayGio(x.t) + ' – ' + x.msg).join('\r\n');
+    const txt = 'NHẬT KÝ BƯỚC (giờ | máy | bản | bước | kết quả | lỗi | phương án | mất bao lâu)\r\n' + get('lzd_nk', []).map(nkChu).join('\r\n') +
+      '\r\n\r\nNHẬT KÝ CHI TIẾT\r\n' + log.map((x) => ngayGio(x.t) + ' – ' + x.msg).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' }));
     a.download = 'Nhat ky Giu dang nhap Lazada.txt';
@@ -446,7 +620,7 @@
   };
   $('lzdgk-xoamk').onclick = () => {
     if (!confirm('Xoá mật khẩu Lazada cũ (bản 1.0.3) đang lưu trên máy này? Sau khi xoá, script chỉ lấy mật khẩu từ Chrome.')) return;
-    set('lzd_pass', ''); hienMk();
+    set('lzd_pass', ''); set('lzd_passSai', null); hienMk();
     trangThai('Đã xoá mật khẩu cũ. Từ giờ script chỉ lấy mật khẩu từ Chrome.');
     ghiNhatKy('Người bấm xoá mật khẩu cũ lưu trên máy');
   };
@@ -490,13 +664,15 @@
   function xongGiuPhien(bamTay, t0, cach) {
     dangGiu = false;
     const s = ((now() - t0) / 1000).toFixed(1);
-    set('lzd_lastKeep', now());
+    set('lzd_lastKeep', now()); set('lzd_vangTu', 0);
     ghiNhatKy('Giữ phiên OK – ' + cach + ' (' + s + ' giây) – lý do gõ cửa: ' + nguonGoCua);
+    nk('giu_phien', 'ok', cach, '', now() - t0);
     if (bamTay) trangThai('Giữ phiên OK lúc ' + gio() + ' – ' + cach + ' (' + s + ' giây)');
     capNhatNhan();
   }
   function phatHienVang(bamTay, cach) {
     dangGiu = false;
+    nk('giu_phien', 'van_ra', cach, 'phiên đã hết', null);
     ghiBiVang('phát hiện khi giữ phiên ' + cach + ', lý do gõ cửa: ' + nguonGoCua);
     if (bamTay) trangThai('Phát hiện bị văng – đang tự đăng nhập lại…', true);
     set('lzd_returnUrl', location.href);
@@ -512,8 +688,8 @@
       if (!r.ok) throw new Error('máy chủ trả ' + r.status);
       xongGiuPhien(bamTay, t0, ten);
     }).catch((e) => {
-      if (!laDuPhong) { ghiNhatKy('Giữ phiên nhẹ lỗi (' + e.message + ') → thử tải đầy đủ'); return giuPhienDayDu(bamTay, t0, true); }
-      dangGiu = false;
+      if (!laDuPhong) { ghiNhatKy('Giữ phiên nhẹ lỗi (' + e.message + ') → thử tải đầy đủ'); nk('giu_phien', 'loi', 'A: nhẹ → chuyển B', e.message, now() - t0); return giuPhienDayDu(bamTay, t0, true); }
+      dangGiu = false; nk('giu_phien', 'loi', 'C: dừng an toàn, 2 phút sau thử lại', e.message, now() - t0);
       ghiNhatKy('Giữ phiên thất bại cả 2 cách (' + e.message + ') – 2 phút sau thử lại');
       if (bamTay) trangThai('Giữ phiên thất bại – mạng có vấn đề? 2 phút sau thử lại.', true);
       set('lzd_nextKeep', now() + 2 * PHUT);
@@ -531,8 +707,8 @@
       setTimeout(() => f.remove(), 8000);
       if (ok && biVang(p)) return phatHienVang(bamTay, ten);
       if (ok) return xongGiuPhien(bamTay, t0, ten);
-      if (!laDuPhong) { ghiNhatKy('Giữ phiên đầy đủ lỗi (' + ghiChu + ') → thử cách nhẹ'); return giuPhienNhe(bamTay, t0, true); }
-      dangGiu = false;
+      if (!laDuPhong) { ghiNhatKy('Giữ phiên đầy đủ lỗi (' + ghiChu + ') → thử cách nhẹ'); nk('giu_phien', 'loi', 'A: đầy đủ → chuyển B', ghiChu, now() - t0); return giuPhienNhe(bamTay, t0, true); }
+      dangGiu = false; nk('giu_phien', 'loi', 'C: dừng an toàn, 2 phút sau thử lại', ghiChu, now() - t0);
       ghiNhatKy('Giữ phiên thất bại cả 2 cách (' + ghiChu + ') – 2 phút sau thử lại');
       set('lzd_nextKeep', now() + 2 * PHUT);
     };
@@ -647,6 +823,16 @@
     if (/mã otp|nhập mã|mã xác (minh|thực)|xác minh danh tính|verification code/.test(txt)) return 'mã OTP / xác minh';
     return '';
   }
+  const SAI_MK = /sai mật khẩu|mật khẩu (không đúng|chưa đúng|sai)|incorrect password|wrong password|password is incorrect|(tài khoản|tên đăng nhập|email) hoặc mật khẩu (không đúng|sai|chưa đúng)|invalid (account|username) or password/i;
+  function laSaiMatKhau() { const l = thongBaoLoiTrang(); return SAI_MK.test(l) ? l : ''; }
+  function xuLySaiMatKhau(loi) {
+    const nguon = get('lzd_nguonMk', '');
+    const cu = /mật khẩu cũ/.test(nguon);
+    if (cu) set('lzd_passSai', { t: now(), tk: taiKhoan() });          // thôi dùng mật khẩu cũ (không xoá, anh tự xoá bằng nút trong bảng)
+    const a = get('lzd_attempts', []); while (a.length < DANG_NHAP_TOI_DA) a.push(now()); set('lzd_attempts', a);   // không thử lần 2 bằng mật khẩu sai
+    baoThatBai('Lazada báo SAI MẬT KHẨU ("' + loi.slice(0, 80) + '") – mật khẩu lấy từ: ' + (nguon || '?') +
+      (cu ? '. Script thôi dùng mật khẩu cũ lưu trên máy; lần văng sau sẽ chờ người bấm' : '') + '. Có thể mật khẩu Lazada vừa được đổi', 'sai_mat_khau');
+  }
   function thongBaoLoiTrang() {
     const e = document.querySelector('.next-message-content, .next-form-item-help, [class*="error-msg"], [class*="errorMsg"], .ant-form-item-explain-error');
     return e ? e.textContent.trim().slice(0, 150) : '';
@@ -681,8 +867,18 @@
       ds.find((b) => /đăng nhập/i.test(b.textContent.trim())) || null;
   }
 
+  // 1.0.5: nút "Gửi lại mã" gần ô mã (chỉ nút đang bấm được)
+  function timNutGuiLai(kq) {
+    let p = kq && kq.o && kq.o[0] ? kq.o[0].parentElement : document.body, ds = [];
+    for (let i = 0; i < 7 && p && !ds.length; i++, p = p.parentElement) {
+      ds = [...p.querySelectorAll('button, a, span, [role=button]')].filter((b) => dangHien(b) && !b.disabled &&
+        !/disabled/i.test(b.className || '') && /^(gửi lại( mã)?|lấy lại mã|gửi lại otp|resend( code| otp)?|send again)$/i.test((b.textContent || '').trim()));
+    }
+    return ds[0] || null;
+  }
   function baoThatBai(ly, loai) {
     set('lzd_pending', 0); set('lzd_otpWanted', null); set('lzd_loginLock', 0);
+    nk('dang_nhap', 'that_bai', 'C: dừng an toàn + báo Lark', (loai || '') + ': ' + ly, now() - get('lzd_since', now()));
     ghiNhatKy('Tự đăng nhập thất bại – ' + ly + ' (sau ' + Math.round((now() - get('lzd_since', now())) / 1000) + ' giây)');
     khungDo(ly + ' – cần người đăng nhập tay.');
     baoLark(loai, ly + '. Cần người vào đăng nhập tay trên Browser Quatang CAOPC.');
@@ -696,6 +892,7 @@
       const kq = timOTP();
       if (kq) return xuLyOTP(kq, tuLuc);
       if (coThanhTruot()) return baoThatBai('Lazada yêu cầu kéo thanh trượt / mã xác minh', 'can_nguoi');
+      const saiMk = laSaiMatKhau(); if (saiMk) return xuLySaiMatKhau(saiMk);     // 1.0.5: báo ngay, không chờ hết 30 giây
       // 1.0.4: Lazada cho chọn cách nhận mã → chọn Email (mã về Gmail để script tự đọc)
       const qe = [...document.querySelectorAll('button, [role=button], a, li, div[class*="item" i]')].find((b) => dangHien(b) && !daChon.includes(b) &&
         /^(email|qua email|bằng email|xác minh (qua|bằng) email|via email|by email)$/i.test((b.textContent || '').trim()));
@@ -721,13 +918,28 @@
     ghiNhatKy('Lazada hỏi mã OTP (' + (kq.kieu === 'nhieu' ? '6 ô' : '1 ô') + ') → lấy mã trong Gmail ' + gmailNhanMa());
     khungVang('Lazada hỏi mã OTP – đang lấy mã trong Gmail… (tối đa 3 phút)');
     set('lzd_otpCode', null);
-    let ma = null, tabDuPhong = null, loiNgam = '', lan = 0;
+    let ma = null, tabDuPhong = null, loiNgam = '', lan = 0, daBaoGmail = false, daGuiLai = false;
     while (now() - t0 < OTP_CHO_TOI_DA) {
       lan++;
       try { ma = await docMaNgam(tuLuc, layBangGM); } catch (e) { loiNgam = e.message; }
       if (!ma) { const c = get('lzd_otpCode', null); if (c && c.since === tuLuc && c.code) ma = c.code; }
       if (ma) break;
-      if (!tabDuPhong && now() - t0 > OTP_MO_TAB_SAU) {
+      // 1.0.5: đọc ngầm lỗi (Gmail đăng xuất…) → báo Lark sớm, vẫn chờ tiếp bằng thẻ Gmail dự phòng
+      if (loiNgam && !daBaoGmail && lan >= 2) {
+        daBaoGmail = true;
+        ghiNhatKy('Đọc ngầm Gmail lỗi 2 lần (' + loiNgam + ') → báo Lark sớm, vẫn chờ mã qua thẻ Gmail dự phòng');
+        nk('otp', 'loi', 'A: đọc ngầm Gmail → B: thẻ Gmail dự phòng', loiNgam, now() - t0);
+        baoLark('gmail_loi', 'Lazada đang hỏi mã OTP nhưng script đọc Gmail ' + gmailNhanMa() + ' bị lỗi: ' + loiNgam + '. Có thể Gmail trên Browser Quatang CAOPC đã đăng xuất. Script vẫn chờ mã tới 3 phút.');
+      }
+      // 1.0.5: 60 giây chưa có thư mã → bấm "Gửi lại mã" 1 lần
+      if (!daGuiLai && now() - t0 > 60 * 1000) {
+        daGuiLai = true;
+        const nutGL = timNutGuiLai(timOTP() || kq);
+        nk('otp', nutGL ? 'gui_lai_ma' : 'loi', 'C: bấm Gửi lại mã', nutGL ? '' : 'không thấy nút gửi lại', now() - t0);
+        if (nutGL) { ghiNhatKy('60 giây chưa có thư mã → bấm "' + nutGL.textContent.trim() + '" 1 lần'); nutGL.click(); }
+        else ghiNhatKy('60 giây chưa có thư mã, không thấy nút gửi lại mã (hoặc nút đang khoá)');
+      }
+      if (!tabDuPhong && (now() - t0 > OTP_MO_TAB_SAU || (loiNgam && lan >= 2))) {
         set('lzd_otpWanted', { since: tuLuc, t: now() });
         try { tabDuPhong = GM_openInTab(urlTabGmail(), { active: false, insert: true }) || {}; ghiNhatKy('Đọc ngầm chưa thấy mã' + (loiNgam ? ' (' + loiNgam + ')' : '') + ' → mở tab Gmail dự phòng'); }
         catch (e) { tabDuPhong = {}; ghiNhatKy('Không mở được tab Gmail dự phòng: ' + e.message); }
@@ -743,7 +955,7 @@
       dangLayOTP = false;
       return baoThatBai('Lazada hỏi mã OTP nhưng ' + s + ' giây không thấy thư mã trong Gmail ' + gmailNhanMa() + sms + (loiNgam ? ' – lỗi đọc ngầm: ' + loiNgam : ''), 'otp_loi');
     }
-    datMoc('otpCo');
+    datMoc('otpCo'); nk('otp', 'ok', tabDuPhong ? 'B: thẻ Gmail dự phòng' : 'A: đọc ngầm Gmail', '', now() - t0);
     ghiNhatKy('Đã lấy được mã OTP sau ' + s + ' giây (' + lan + ' lượt) → điền mã');
     const kq2 = timOTP() || kq;
     dienOTP(kq2, ma);
@@ -816,6 +1028,7 @@
     }
     const daNhan = !!oMk.value && oTk.value === tk;
     mk = '';                                                      // không giữ mật khẩu lại
+    nk('dien_o', daNhan ? 'ok' : 'loi', 'A: điền nhanh, B: gõ phím', daNhan ? '' : 'trang không nhận chữ', null);
     if (!daNhan) { set('lzd_loginLock', 0); return baoThatBai('Điền tài khoản / mật khẩu nhưng trang Lazada không nhận chữ', 'dang_nhap_loi'); }
     await cho(200 + Math.random() * 300);
     const a = get('lzd_attempts', []); a.push(now()); set('lzd_attempts', a);
@@ -827,7 +1040,7 @@
     // Dự phòng: 5 giây sau vẫn đứng yên ở trang đăng nhập (không hỏi mã, không báo lỗi) → bấm lại 1 lần
     setTimeout(() => {
       if (biVang() && document.contains(nut) && oMk.value && !timOTP() && !coThanhTruot() && !thongBaoLoiTrang() && !dangLayOTP) {
-        ghiNhatKy('Bấm Đăng nhập 5 giây vẫn đứng yên → bấm lại 1 lần'); nut.click();
+        ghiNhatKy('Bấm Đăng nhập 5 giây vẫn đứng yên → bấm lại 1 lần'); nk('bam_dang_nhap', 'bam_lai', 'B: bấm lại sau 5 giây', 'đứng yên', 5000); nut.click();
       }
     }, 5000);
     theoDoiSauDangNhap(tuLuc, 30000);                             // nếu trang tải lại thì phần Khởi động bên dưới làm tiếp
@@ -838,6 +1051,7 @@
   async function choNguoi(oTk, oMk, nut, lyDo) {
     if (dangChoNguoi) return; dangChoNguoi = true;
     const dienSan = () => { try { return oMk.matches(':-webkit-autofill') || oMk.matches(':autofill'); } catch (e) { return false; } };
+    nk('lay_mat_khau', 'cho_nguoi', 'C: chờ người + báo Lark', lyDo, null);
     ghiNhatKy('Chưa tự lấy được mật khẩu (' + lyDo + ') → chờ người: chọn tài khoản trong bảng của Chrome, hoặc bấm 1 lần trên trang nếu Chrome đã điền sẵn');
     khungDo('Lazada bị đăng xuất, script chưa tự lấy được mật khẩu. Anh bấm chọn tài khoản trong bảng của Chrome (nếu hiện), hoặc bấm 1 lần bất kỳ đâu trên trang này: script tự đăng nhập tiếp.');
     baoLark('cho_nguoi', 'Lazada bị đăng xuất nhưng Chrome không tự đưa mật khẩu (' + lyDo + '). Cần người mở tab Lazada trên Browser Quatang CAOPC: bấm chọn tài khoản trong bảng của Chrome, hoặc bấm 1 lần trên trang, script tự đăng nhập tiếp.');
@@ -928,6 +1142,7 @@
 
       // Cách chính: xin Chrome tài khoản đã lưu (không hỏi)
       let tk = '', mk = '', nguon = '';
+      const tXin = now();
       let kq = await xinChrome('silent', 6000);
       if (kq.c) {
         if (daCaiTk() && !giongTk(kq.c.id, taiKhoan())) {
@@ -935,9 +1150,15 @@
           kq = { loi: 'Chrome đưa tài khoản khác tài khoản cố định' };
         } else { tk = kq.c.id; mk = kq.c.password; nguon = 'Chrome'; kq = { loi: '' }; }
       } else ghiNhatKy('Xin Chrome tài khoản: ' + kq.loi);
+      nk('lay_mat_khau', mk ? 'ok' : 'loi', 'A: Chrome (không hỏi)', mk ? '' : kq.loi, now() - tXin);
       // Dự phòng 1: mật khẩu cũ bản 1.0.3 còn lưu trên máy
-      if (!mk && get('lzd_pass', '')) { tk = taiKhoan(); mk = get('lzd_pass', ''); nguon = 'mật khẩu cũ lưu trên máy (dự phòng)'; }
-      if (!mk) { set('lzd_loginLock', 0); choNguoi(oTk, oMk, nut, kq.loi); return; }   // dự phòng 2: chờ người
+      const passSai = get('lzd_passSai', null);
+      if (!mk && get('lzd_pass', '') && passSai) ghiNhatKy('Mật khẩu cũ lưu trên máy đã bị Lazada báo sai lúc ' + ngayGio(passSai.t) + ' → không dùng');
+      // Trước khi chạy dự phòng: kiểm tab khác đã vào xong chưa (tránh đăng nhập trùng)
+      if (!mk && get('lzd_lastLoginOk', 0) > tXin - 1000) { set('lzd_loginLock', 0); nk('dang_nhap', 'bo_qua', 'tab khác đã vào', '', now() - tXin); ghiNhatKy('Tab khác vừa đăng nhập xong → không chạy dự phòng, tải lại tab này'); location.href = '/'; return; }
+      if (!mk && get('lzd_pass', '') && !passSai) { tk = taiKhoan(); mk = get('lzd_pass', ''); nguon = 'mật khẩu cũ lưu trên máy (dự phòng)'; nk('lay_mat_khau', 'ok', 'B: mật khẩu cũ lưu trên máy', '', null); }
+      else if (!mk) nk('lay_mat_khau', 'loi', 'B: mật khẩu cũ', passSai ? 'đã bị Lazada báo sai' : 'không có mật khẩu cũ', null);
+      if (!mk) { set('lzd_loginLock', 0); choNguoi(oTk, oMk, nut, kq.loi + (passSai && get('lzd_pass', '') ? '; mật khẩu cũ lưu trên máy đã bị Lazada báo sai' : '')); return; }   // dự phòng 2: chờ người
       const m2 = mk; mk = '';
       await dienVaBam(oTk, oMk, nut, tk, m2, nguon);
     } finally { dangXuLy = false; }
@@ -951,16 +1172,47 @@
       set('lzd_pending', 0); set('lzd_attempts', []); set('lzd_otpWanted', null); set('lzd_loginLock', 0);
       set('lzd_lastLoginOk', now()); set('lzd_vangDaGhi', 0); set('lzd_bgCheck', 0); set('lzd_bgFalseCount', 0);
       set('lzd_lastKeep', now()); henLanSau();
-      const lark = get('lzd_lark_sent', {}); ['can_nguoi', 'dang_nhap_loi', 'qua_so_lan', 'chua_mat_khau', 'otp_loi', 'cho_nguoi', 'doi_giao_dien'].forEach((k) => delete lark[k]); set('lzd_lark_sent', lark);
+      const lark = get('lzd_lark_sent', {}); ['can_nguoi', 'dang_nhap_loi', 'qua_so_lan', 'chua_mat_khau', 'otp_loi', 'cho_nguoi', 'doi_giao_dien', 'gmail_loi', 'sai_mat_khau', 'vang_lai'].forEach((k) => delete lark[k]); set('lzd_lark_sent', lark);
       const d = $('lzdgk-do'); if (d) d.remove();
       const ve = get('lzd_returnUrl', '');
       set('lzd_returnUrl', '');
-      datMoc('xong');
+      datMoc('xong'); set('lzd_vangTu', 0);
+      set('lzd_kiemSau', { t: now(), lan: 0 });                       // 1.0.5: kiểm lại sau 1 phút và 5 phút
+      nk('dang_nhap', 'ok', get('lzd_nguonMk', '?') + (coOTP ? ' + OTP' : ''), '', now() - get('lzd_since', pending));
       ghiNhatKy('Tự đăng nhập THÀNH CÔNG sau ' + giay + ' giây' + (coOTP ? ' (có nhập mã OTP)' : ' (không hỏi OTP)') + ' – mật khẩu: ' + get('lzd_nguonMk', '?') + (ve ? ' → quay lại trang đang làm' : ''));
       const mc = chuoiMoc(); if (mc) ghiNhatKy(mc);
       let cung = false; try { const u = new URL(ve); cung = u.pathname + u.search === location.pathname + location.search; } catch (e) {}
       if (ve && !cung && !biVang(new URL(ve).pathname)) setTimeout(() => { location.href = ve; }, 1500);   // Lazada đã tự về đúng trang (redirect_url) thì thôi
     }
+  }
+
+  // ---------- Kiểm lại sau khi vào (1.0.5): "một ông làm, một ông kiểm tra" ----------
+  function kiemPhien() {
+    return fetch('/', { credentials: 'include', cache: 'no-store' }).then((r) => {
+      if (biVang(new URL(r.url).pathname)) return false;
+      return r.ok ? true : null;
+    }).catch(() => null);
+  }
+  let dangKiemSau = false;
+  async function kiemSauDangNhap() {
+    const k = get('lzd_kiemSau', null);
+    if (!k || dangKiemSau || biVang()) return;
+    const moc = k.lan === 0 ? 60 * 1000 : 5 * PHUT;
+    if (now() - k.t < moc) return;
+    if (now() - k.t > 30 * PHUT) { set('lzd_kiemSau', null); return; }
+    dangKiemSau = true;
+    const kq = await kiemPhien();
+    dangKiemSau = false;
+    const phut = Math.round((now() - k.t) / 60000 * 10) / 10;
+    if (kq === true) {
+      ghiNhatKy('Kiểm lại sau khi vào (' + phut + ' phút): vẫn còn phiên'); nk('kiem_lai', 'ok', 'sau ' + phut + ' phút', '', null);
+      set('lzd_kiemSau', k.lan === 0 ? { t: k.t, lan: 1 } : null);
+    } else if (kq === false) {
+      set('lzd_kiemSau', null);
+      ghiNhatKy('KIỂM LẠI: vào xong nhưng văng lại sau ' + phut + ' phút'); nk('kiem_lai', 'van_lai', 'báo Lark + tự đăng nhập lại', 'văng sau ' + phut + ' phút', null);
+      baoLark('vang_lai', 'Lazada vừa tự đăng nhập xong nhưng ' + phut + ' phút sau lại bị đăng xuất. Script sẽ tự đăng nhập lại (tối đa ' + DANG_NHAP_TOI_DA + ' lần / ' + CUA_SO_THU + ' phút); văng lặp lại thì cần người xem.');
+      giuPhien(true, 'kiểm lại sau khi vào');
+    } else ghiNhatKy('Kiểm lại sau khi vào: chưa rõ (mất mạng?) – lát kiểm tiếp');
   }
 
   // ---------- Tự cập nhật (1.0.4) ----------
@@ -976,7 +1228,7 @@
     if (get('lzd_banDangChay', '') === PHIEN_BAN) return;
     set('lzd_banDangChay', PHIEN_BAN);
     const cn = get('lzd_capNhat', null); if (cn && !banCuHon(PHIEN_BAN, cn.ban)) set('lzd_capNhat', null);
-    if (cu) { ghiNhatKy('ĐÃ LÊN BẢN ' + PHIEN_BAN + ' (trước đó ' + cu + ')'); baoLark('len_ban', '✅ Script Giữ đăng nhập Lazada đã lên bản ' + PHIEN_BAN + ' (trước đó ' + cu + '). Tin báo, không phải lỗi.', true); }
+    if (cu) { ghiNhatKy('ĐÃ LÊN BẢN ' + PHIEN_BAN + ' (trước đó ' + cu + ')'); nk('len_ban', 'ok', 'chỉ ghi nhật ký tại máy (1.0.6: không gửi Lark)', 'trước đó ' + cu, null); }
     else ghiNhatKy('Bản ' + PHIEN_BAN + ' chạy lần đầu trên máy này');
   }
   function kiemBanMoi() {
@@ -1038,5 +1290,6 @@
     ngheNgong();
     if (!get('lzd_nextKeep', 0) || get('lzd_nextKeep', 0) - now() > GIU_PHIEN_MAX * PHUT) henLanSau();
     setInterval(() => giuPhien(false), PHUT);
+    setInterval(kiemSauDangNhap, 20000);                              // 1.0.5
   }
 })();
