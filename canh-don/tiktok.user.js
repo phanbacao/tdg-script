@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.1.9
+// @version      1.2
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -34,6 +34,42 @@
    CANH ĐƠN TIKTOK — 1 BẢN CHO CẢ 2 SHOP (Sơn Mộc Hương = SMH, Trầm Hương Hà Xá = THHX)
    Cài 1 lần vào Tampermonkey của mỗi profile, KHÔNG cần sửa gì: script tự biết profile đang đăng
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH ⚫" và "Canh đơn THHX ⚫" (tắt 2 bản cũ sau khi cài).
+
+   ---------------------------------------------------------------------------
+   BẢN 1.2 (25/12/2026) — MÁY TỰ BÁO HUỶ SAU KHI XỬ LÝ + BÁO KHÁCH XIN HUỶ
+   Vì sao: đơn đã báo nhóm mà kho xử lý xong (rời "chờ vận chuyển") thì máy xoá hồ sơ, không theo dõi nữa.
+     Khách/sàn huỷ sau đó máy KHÔNG báo, chỉ nơi tổng báo thay (khác mẫu, ghi tên hàng Nhanh.vn) — vd đơn
+     587899426440251329 (THHX): báo 14:26, xử lý 15:03, khách huỷ 15:57; 587129410557871284 (SMH): sàn huỷ sau xử lý.
+     Khách XIN huỷ thì không có tin nào.
+   Làm gì:
+   - SỔ THEO DÕI (state.theoDoi, lưu cùng state + 1 bản sao riêng): đơn đã có tin trong nhóm (tin đơn, tin
+     "ĐÃ XỬ LÝ trong vòng N phút", tin gộp đầu ngày) mà rời "chờ vận chuyển" vì đã xử lý -> vào sổ, giữ tối đa
+     48 giờ hoặc tới khi đang giao / giao xong. Mỗi vòng:
+       · đơn còn trong tab Cần gửi (đã xử lý, chờ lấy hàng) đọc thẳng từ danh sách vừa hỏi (không tốn lượt gọi);
+       · đơn không còn trong tab đó -> gọi 1 lần danh sách hoả tốc TẤT CẢ (delivery_option 5, 50 đơn, sort_info '6')
+         rồi tìm đơn trong sổ:
+         104 + reverse_module.canceled_during_status 'RTS' (hoặc trước khi giao) -> 1 tin "ĐÃ HUỶ SAU KHI XỬ LÝ 1 đơn
+           hoả tốc …" (thân 3 dòng như tin ĐÃ HUỶ), thẻ xám "❌ Đã huỷ sau khi xử lý · <hàng>";
+         104 mà lý do giao thất bại / huỷ khi đang giao -> bỏ khỏi sổ, KHÔNG báo (luật 4);
+         102 (đang giao) / 103 (xong) -> bỏ khỏi sổ, im lặng; không thấy trong 50 đơn -> giữ tới 48 giờ.
+       · gọi danh sách tất cả lỗi -> phương án B: danh sách tab Đã huỷ (layDonHoaTocDaHuy); vẫn lỗi -> giữ, vòng sau tra lại.
+   - KHÁCH XIN HUỶ (luật 3): đơn đã báo (còn chờ vận chuyển hoặc trong sổ) mà có reverse_module (yêu cầu huỷ) trong
+     khi main_order_status chưa 104 -> 1 tin "KHÁCH XIN HUỶ 1 đơn hoả tốc …", thẻ cam "⚠️ Khách xin huỷ · <hàng>",
+     dòng "Khách xin huỷ lúc HH:MM — kiểm tra trước khi giao". Mỗi đơn 1 lần.
+     CHƯA KIỂM TRÊN ĐƠN THẬT: chưa bắt được đơn TikTok nào đang xin huỷ (90 ngày không tra được giờ xin huỷ), cách
+     nhận này dựa vào cấu trúc reverse_module của đơn ĐÃ huỷ. Cần xem nhật ký khi có đơn xin huỷ đầu tiên.
+   - Đơn rời danh sách chờ mà có trong tab Đã huỷ: canceled_during_status 'RTS' -> "ĐÃ HUỶ SAU KHI XỬ LÝ", còn lại
+     "ĐÃ HUỶ" như cũ. Tra huỷ lỗi 3 vòng mà đơn đã báo nhóm -> vào sổ (trước bỏ luôn, có thể mất tin huỷ).
+   - Chống trùng: mỗi đơn tối đa 1 tin huỷ + 1 tin xin huỷ (cờ trong sổ daThay, mọi đường cùng xét). Đơn quay lại
+     danh sách chờ mà nhóm chưa từng thấy -> huỷ chỉ báo im nơi tổng (luật 1; trước có thể báo "ĐÃ HUỶ" — mục E14).
+   - Tự kiểm (luật 6): mỗi lần lưu state, đơn daThay ghi "đang theo dõi" mà mất khỏi sổ -> thêm lại; bản sao sổ
+     (khoá …_theodoi) khôi phục khi state bị ghi đè. Mỗi vòng xét lại TOÀN BỘ sổ (1 lần gọi phủ hết), nên máy bật lại
+     sau đêm thì vòng đầu báo ngay đơn đã báo mà huỷ trong đêm (luật 2).
+   - Tin nhóm Hoả tốc gửi THẲNG Lark (nơi tổng không trả lời / bận) -> báo im nơi tổng cùng nội dung (thử 3 lần,
+     cách 2 phút) để nơi tổng đánh dấu mã, Nhanh.vn / đối soát không báo thay trùng (mục E4).
+   Không thêm @grant/@connect (bản nạp nhanh từ GitHub lên được ngay, không phải bấm cài tay).
+   Quay lại: bản 1.1.9 ở commit 591cb54 (canh-don/tiktok.user.js) — dán lại vào Tampermonkey. State 1.2 chỉ thêm
+     trường mới (theoDoi, lanTheoDoi, cờ trong daThay); bản 1.1.9 đọc được, không cần xoá gì.
 
    ---------------------------------------------------------------------------
    BẢN 1.1.5 (17/12/2026) — NẠP NHANH BẢN MỚI TỪ GITHUB, MÁY KHÔNG PHẢI BẤM GÌ
@@ -272,7 +308,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.1.9'; // 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2'; // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -797,6 +833,19 @@
   const KEY_TAB_CHINH = KEY + '_tabchinh';   // tab nào đang canh
   const KEY_TU_SUA = KEY + '_tusua';         // sổ các lần tự tải lại
 
+  // 1.2: sổ theo dõi đơn đã báo nhóm sau khi xử lý (xem BẢN 1.2 đầu file)
+  const KEY_THEO_DOI = KEY + '_theodoi';   // bản sao sổ theo dõi (tự kiểm: state bị ghi đè / mất thì khôi phục)
+  const TD = {
+    GIU_MS: 48 * 3600000,          // giữ tối đa 48 giờ
+    NHIP_TRA_MS: 2 * 60000,        // Shopee: mỗi đơn ~2 phút tra 1 lần
+    NHIP_LICH_SU_MS: 5 * 60000,    // Shopee: đọc lịch sử trạng thái (khách xin huỷ) ~5 phút 1 lần mỗi đơn
+    TOI_DA_MOI_VONG: 4,            // Shopee: tối đa 4 đơn/vòng lúc bình thường
+    TOI_DA_TOAN_BO: 15,            // Shopee: tra lại toàn bộ sổ (sau gián đoạn) tối đa 15 đơn/vòng
+    GIAN_DOAN_MS: 10 * 60000,      // gián đoạn quá 10 phút (đêm, tắt máy) -> tra lại toàn bộ sổ
+    TOI_DA_SO: 200,                // sổ quá 200 đơn thì bỏ đơn cũ nhất
+    HAN_VONG_MS: 90000,            // 1 vòng tra sổ tối đa 90 giây, còn lại để vòng sau
+  };
+
   // Bản 1.1: chép dữ liệu của bản cũ (localStorage của seller-vn.tiktok.com) sang kho chung, 1 lần
   (function chepDuLieuCu() {
     try {
@@ -1049,6 +1098,8 @@
       dangBaoLoi: false,
       daThuLamMoiXacMinh: false,
       soLanF5XacMinh: 0,          // bản 6.1: đã F5 mấy lần trong đợt xác minh này
+      theoDoi: {},         // 1.2: sổ theo dõi đơn đã báo nhóm sau khi xử lý (mã đơn -> {ma, vao, tinHuy, …})
+      lanTheoDoi: 0,       // 1.2: lần gần nhất chạy sổ theo dõi
     };
   }
 
@@ -1056,7 +1107,7 @@
     if (stateBoNho) return JSON.parse(JSON.stringify(stateBoNho));
     try {
       const raw = KHO.getItem(KEY);
-      if (!raw) return stateMacDinh();
+      if (!raw) { const s0 = stateMacDinh(); khoiPhucTheoDoi(s0); return s0; }   // 1.2: state mất hẳn -> vẫn khôi phục sổ theo dõi từ bản sao
       const s = Object.assign(stateMacDinh(), JSON.parse(raw));
       if (!s.hoSo || typeof s.hoSo !== 'object') s.hoSo = {};
       // Chuyển tiếp từ bản cũ: đơn từng báo nhưng chưa có hồ sơ thì tạo hồ sơ
@@ -1073,6 +1124,9 @@
         const h = s.hoSo[k];
         if (h && h.daBao === undefined) h.daBao = true;
       }
+      // 1.2: sổ theo dõi — thiếu thì tạo; bản sao riêng còn đơn mà state mất -> khôi phục (tự kiểm, luật 6)
+      if (!s.theoDoi || typeof s.theoDoi !== 'object' || Array.isArray(s.theoDoi)) s.theoDoi = {};
+      khoiPhucTheoDoi(s);
       return s;
     } catch (e) { return stateMacDinh(); }
   }
@@ -1080,9 +1134,11 @@
   // Giữ thêm 1 bản trong bộ nhớ trang: lỡ bộ nhớ trình duyệt đầy / ghi hỏng
   // thì trong phiên này vẫn nhớ đơn nào đã báo — không bị báo lặp mỗi vòng.
   function luuState(s) {
+    kiemSoTheoDoi(s);   // 1.2: tự kiểm sổ theo dõi trước khi ghi
     stateBoNho = JSON.parse(JSON.stringify(s));
     try { KHO.setItem(KEY, JSON.stringify(s)); }
     catch (e) { baoKhoDay(e); }
+    try { KHO.setItem(KEY_THEO_DOI, JSON.stringify(s.theoDoi || {})); } catch (e) {}   // 1.2: bản sao sổ theo dõi
   }
 
   // ---------- hàng chờ gửi Lark: không để rơi tin ----------
@@ -1128,16 +1184,18 @@
     return CAU_HINH.WEBHOOK_URL;
   }
 
-  function guiLark(text, dich, tienToId) {
+  function guiLark(text, dich, tienToId, them) {
     const heThong = dich === 'he_thong', quaHan = dich === 'qua_han';
     const tuKhoa = heThong ? CAU_HINH.TU_KHOA_BAT_BUOC_HE_THONG
       : quaHan ? CAU_HINH.TU_KHOA_BAT_BUOC_QUA_HAN : CAU_HINH.TU_KHOA_BAT_BUOC;
     if (tuKhoa && text.indexOf(tuKhoa) === -1 && !(quaHan && /chưa in|chưa quét/.test(text))) text = text + ' [' + tuKhoa + ']';   // bot Quá hạn có cả từ khoá "in"
     const a = docHangCho();
-    a.push({
+    const tinMoi = {
       id: (tienToId || '') + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
       text: text, thu: 0, dich: heThong ? 'he_thong' : quaHan ? 'qua_han' : 'don',
-    });
+    };
+    if (them && them.gioXin) tinMoi.gioXin = String(them.gioXin);   // 1.2: giờ khách xin huỷ (dòng thân thẻ cam)
+    a.push(tinMoi);
     luuHangCho(a);
     log('xếp hàng gửi Lark:', text);
     dayHangCho();
@@ -1196,7 +1254,7 @@
   }
   // Bản 9.0/6.0: thẻ NGẮN — nhìn biểu tượng là biết. Script vẫn soạn tin chữ như cũ,
   // tới lúc gửi mới dựng thẻ; Lark từ chối thẻ thì gửi lại bằng tin chữ.
-  function dungThe(text) {
+  function dungThe(text, tin) {   // 1.2: tin = mục hàng chờ (lấy giờ khách xin huỷ)
     const s = String(text || '').replace(/ \[(hoả tốc|Hệ thống|hạn)\]$/, '');
     let m;
     // --- tin nhóm Quá hạn / thử kết nối: "⏰ SMH 🟠 · 3 đơn chưa xử lý · hạn 12h · Quá hạn\n<mã>" ---
@@ -1257,6 +1315,19 @@
     if ((m = /^ĐÃ XỬ LÝ trong vòng (\d+) phút \((\d+) đơn hoả tốc (.+?): ([\s\S]*) \| (\S+?)(?: \(([^()]+)\))?\)$/.exec(s))) {
       return the('green', '✅ Đã xử lý trong ' + m[1] + ' phút · ' + m[4].replace(/\s*\n\s*/g, ', '), '',   // bản 6.4.4
         m[5] + (m[6] ? ' · ' + m[6] : '') + ' · hoả tốc · ' + TEN_NGAN);
+    }
+    // --- 1.2: huỷ sau khi xử lý / khách xin huỷ (thân 3 dòng như tin ĐÃ HUỶ, hợp đồng 25/12) ---
+    if ((m = /^(ĐÃ HUỶ SAU KHI XỬ LÝ|KHÁCH XIN HUỶ) /.exec(s))) {
+      const nd = s.slice(m[0].length);
+      let g = nd.replace(/\n\(/, '\n').replace(/\)$/, '').split('\n');
+      if (g.length >= 3 && g[0].indexOf(':') === -1) g = [g[0] + ': ' + g[1]].concat(g.slice(2));
+      const d = tachTinDon(g.join('\n'));
+      const chan = d ? d.ma + (d.vc ? ' · ' + d.vc : '') + ' · hoả tốc · ' + TEN_NGAN : 'hoả tốc · ' + TEN_NGAN;
+      if (m[1] === 'KHÁCH XIN HUỶ') {
+        return the('orange', '⚠️ Khách xin huỷ' + (d ? ' · ' + d.hang : ''),
+          'Khách xin huỷ lúc ' + ((tin && tin.gioXin) || gioPhut()) + ' — kiểm tra trước khi giao' + (d ? '' : '\n' + boMd(nd)), chan);
+      }
+      return the('grey', '❌ Đã huỷ sau khi xử lý' + (d ? ' · ' + d.hang : ''), d ? '' : boMd(nd), chan);
     }
     // --- khách huỷ ---
     if (/^ĐÃ HUỶ /.test(s)) {
@@ -1383,6 +1454,20 @@
     try {
       if (!coHub() || !HUB.token || !text) return;
       hubGoi({ loai: 'tin', token: HUB.token, dich: 'im', text: String(text) }, function (j) { if (!j || !j.ok) log('nơi tổng chưa nhận tin im: ' + (j ? j.loi : 'mạng')); }, 15000);
+    } catch (e) {}
+  }
+  // 1.2 (E4): máy vừa gửi THẲNG Lark 1 tin nhóm Hoả tốc (nơi tổng không trả lời / bận) -> báo im nơi tổng cùng
+  // nội dung: nơi tổng ghi mã "đã báo" (tin huỷ thì đánh dấu đã huỷ) để đường dự phòng của nơi tổng (Nhanh.vn,
+  // theo dõi huỷ, đối soát) không gửi trùng. Hỏng thì thử lại, tối đa 3 lần, cách 2 phút. Không bao giờ gửi Lark.
+  function baoNoiTongDaGuiThang(text, lan) {
+    try {
+      lan = lan || 1;
+      if (!coHub() || !HUB.token || !text) return;
+      hubGoi({ loai: 'tin', token: HUB.token, dich: 'im', text: String(text) }, function (j) {
+        if (j && j.ok) { log('đã báo im nơi tổng tin vừa gửi thẳng Lark (để nơi tổng không báo thay trùng)'); return; }
+        if (lan < 3) setTimeout(function () { baoNoiTongDaGuiThang(text, lan + 1); }, 120000);
+        else log('nơi tổng chưa nhận tin im sau 3 lần (tin đã gửi thẳng Lark): ' + String(text).split('\n')[0].slice(0, 80));
+      }, 15000);
     } catch (e) {}
   }
   // Gửi 1 tin qua nơi tổng; hỏng/chậm thì gọi guiThang() để gửi thẳng Lark như cũ.
@@ -1536,13 +1621,13 @@
     } catch (e) { log('mở cấu hình máy lỗi', e); }
   }
 
-  function guiMot(text, dich, xong) {
+  function guiMot(text, dich, xong, tin) {
     const DIA_CHI = diaChiGui(dich);
     const bodyChu = JSON.stringify({ msg_type: 'text', content: { text: text } });
     // Gửi dạng THẺ; nếu Lark từ chối thẻ thì gửi lại ngay bằng tin chữ cũ — không mất tin.
     let body = bodyChu, laThe = false;
     if (CAU_HINH.GUI_DANG_THE !== false) {
-      try { body = JSON.stringify(dungThe(text)); laThe = true; } catch (e) { log('dựng thẻ lỗi, gửi tin chữ:', e); }
+      try { body = JSON.stringify(dungThe(text, tin)); laThe = true; } catch (e) { log('dựng thẻ lỗi, gửi tin chữ:', e); }
     }
     let daXong = false;
     let hen = setTimeout(function () {
@@ -1636,6 +1721,8 @@
           '· ' + ({ hub: 'qua nơi tổng', hub_trung: 'nơi tổng bỏ trùng', thang: 'gửi thẳng Lark (phương án B)' }[loai] || 'không rõ đường')
           + ' · lần thử ' + ((m.thu || 0) + 1) + (tId ? ' · chờ ' + Math.round((Date.now() - Number(tId[1])) / 1000) + ' giây' : '')
           + ' · gửi mất ' + Math.round((Date.now() - batDauGui) / 1000) + ' giây');
+        // 1.2 (E4): tin nhóm Hoả tốc đi THẲNG Lark (nơi tổng không biết) -> báo im nơi tổng cùng nội dung
+        if (loai === 'thang' && (m.dich || 'don') === 'don') baoNoiTongDaGuiThang(m.text, 1);
         // Tin thử kết nối nhóm Quá hạn đi được -> báo nghiệm thu vào nhóm Hệ thống
         if (String(m.id).indexOf('nt-') === 0) tinHeThong('🧪 bản ' + PHIEN_BAN + ' · Hệ thống + Quá hạn OK');
         if (docHangCho().length) setTimeout(dayHangCho, 1200);
@@ -1660,7 +1747,7 @@
       if (loai === 'mang') { try { KHO.setItem(KEY + '_manghong', String(Date.now())); } catch (e) {} }   // bản 6.4.4: để ghi nguyên nhân "mất mạng"
       log('gửi hỏng (' + (loai || '?') + '), còn', b.length, 'tin trong hàng chờ');
       if (loai === 'tu_choi' && b.length && !b[0].thu) setTimeout(dayHangCho, 3000);
-    });
+    }, m);   // 1.2: kèm mục hàng chờ để dựng thẻ (giờ khách xin huỷ)
   }
 
   function baoLarkTuChoi(dich) {
@@ -2364,10 +2451,144 @@
       const bo = {};
       for (const o of list) {
         const id = String(o.main_order_id || '');
-        if (id) bo[id] = true;
+        if (id) bo[id] = o;   // 1.2: giữ cả đơn (reverse_module: lúc huỷ, lý do) — vẫn là giá trị "đúng" như trước
       }
       return bo;
     } catch (e) { return null; }
+  }
+
+  // ---------- 1.2: ĐỌC TRẠNG THÁI ĐƠN TIKTOK CHO SỔ THEO DÕI ----------
+  // order_status_module[].main_order_status: 101 cần gửi, 102 đang giao, 103 xong, 104 huỷ (đối chiếu thật 24/12).
+  function trangThaiChinh(don) {
+    const m = don && don.order_status_module;
+    const ds = Array.isArray(m) ? m : (m && typeof m === 'object' ? Object.values(m) : []);
+    for (const x of ds) {
+      if (x && x.main_order_status !== undefined && x.main_order_status !== null && String(x.main_order_status) !== '') return Number(x.main_order_status);
+    }
+    return 0;
+  }
+  // reverse_module[0]: cancelled_time (giây), canceled_during_status ('RTS' = huỷ sau khi kho xử lý, 'STOCKING' = huỷ
+  // lúc còn chờ, '<UNSET>'), reverse_from (1 khách, 4 hệ thống/ĐVVC), reverse_reason (vd "Giao gói hàng thất bại").
+  function thongTinHuy(don) {
+    const m = don && don.reverse_module;
+    const ds = Array.isArray(m) ? m : (m && typeof m === 'object' ? Object.values(m) : []);
+    for (const x of ds) { if (x && typeof x === 'object') return x; }
+    return null;
+  }
+  function lucHuyTT(rv) { return String((rv && (rv.canceled_during_status || rv.cancelled_during_status)) || '').toUpperCase(); }
+  function huySauXuLyTT(rv) { return /^(RTS|READY_TO_SHIP|AWAITING_COLLECTION)$/.test(lucHuyTT(rv)); }
+  // giao thất bại / huỷ khi đang giao -> không báo (luật 4). Dữ liệu thật: 3 đơn "Giao gói hàng thất bại", '<UNSET>'.
+  function laGiaoThatBai(rv) {
+    if (!rv) return false;
+    const ly = [rv.reverse_reason, rv.reason, rv.cancel_reason, rv.reverse_reason_text].map(function (x) { return String(x || ''); }).join(' ');
+    return /thất bại|hoàn hàng|trả hàng|giao không thành/i.test(ly) || /TRANSIT|SHIPPED|SHIPPING|DELIVER/.test(lucHuyTT(rv));
+  }
+  // có yêu cầu huỷ thật (không phải ô rỗng): có mã yêu cầu / loại / lý do / lúc tạo
+  function laYeuCauHuy(rv) {
+    if (!rv) return false;
+    const co = function (v) { return v !== undefined && v !== null && String(v).trim() !== '' && String(v) !== '0' && String(v) !== '<UNSET>'; };
+    return co(rv.reverse_order_id) || co(rv.reverse_main_order_id) || co(rv.reverse_id) || Number(rv.reverse_type) > 0
+      || co(rv.reverse_reason) || Number(rv.create_time) > 0 || Number(rv.apply_time) > 0;
+  }
+  function gioXinTT(rv) {
+    const ds = ['apply_time', 'request_time', 'create_time', 'reverse_create_time', 'apply_cancel_time', 'update_time'];
+    for (const k of ds) { const n = Number(rv && rv[k]); if (n > 0) return gioCua(n); }
+    return gioPhut();
+  }
+  // Khách XIN huỷ: còn 101 (chưa huỷ hẳn) mà có reverse_module -> 1 tin. CHƯA kiểm trên đơn thật (xem BẢN 1.2).
+  function xetXinHuyTT(state, k, d, goc) {
+    if (trangThaiChinh(d) !== 101) return;
+    const rv = thongTinHuy(d);
+    if (!laYeuCauHuy(rv) || Number(rv.cancelled_time) > 0) return;   // đã huỷ xong mà trạng thái chưa đổi: chờ 104
+    const c = state.daThay && state.daThay[k];
+    if (c && (c.xin || c.huy)) return;
+    log('đơn ' + k + ' có yêu cầu huỷ (reverse_module) mà chưa huỷ -> tin KHÁCH XIN HUỶ · ' + JSON.stringify(rv).slice(0, 200));
+    guiTinMotLan(state, k, 'xin', tinXinHuy(goc || tinGocHuy(moTaHang(d), k, gioTaoDon(d), tenDvvc(d))), { gioXin: gioXinTT(rv) });
+  }
+  // Danh sách hoả tốc TẤT CẢ (mọi trạng thái), 50 đơn mới nhất — như trang ?tab=all&selected_sort=6.
+  // Trả { mã: đơn } | 'xac_minh' (bị bắt xác minh: không hỏi tiếp) | null (lỗi).
+  async function layDonHoaTocTatCa() {
+    try {
+      const body = {
+        search_condition: { condition_list: { delivery_option: { value: [GIAO_HOA_TOC] } } },
+        offset: 0, count: 50, sort_info: '6', search_cursor: '', pagination_type: 0,
+      };
+      const res = await fetchCoHan(API_LIST + thamSoTrang(), {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'include',
+      });
+      if (!res.ok) return null;
+      let j = null;
+      try { j = await docJson(res); } catch (e) { return null; }
+      if (j && MA_CAN_XAC_MINH.indexOf(Number(j.code)) !== -1) return 'xac_minh';
+      if (!j || Number(j.code) !== 0) return null;
+      const bo = {};
+      for (const o of ((j.data && j.data.main_orders) || [])) { const id = String((o && o.main_order_id) || ''); if (id) bo[id] = o; }
+      return bo;
+    } catch (e) { return null; }
+  }
+  function tinGocTheoDoi(h, d, k) {
+    if (h.tinHuy && h.tinHuy.indexOf(CAU_HINH.CHUA_DOC_DUOC_HANG) === -1) return h.tinHuy;
+    const hang = moTaHang(d || {});
+    if (hang || !h.tinHuy) return tinGocHuy(hang, k, gioTaoDon(d || {}), tenDvvc(d || {}));
+    return h.tinHuy;
+  }
+  function xetDonTheoDoi(state, k, d, la104) {
+    const h = state.theoDoi && state.theoDoi[k];
+    if (!h) return;
+    h.loi = 0; h.khongThay = 0; h.traCuoi = Date.now();
+    let st = trangThaiChinh(d);
+    if (!st && la104) st = 104;
+    const rv = thongTinHuy(d), goc = tinGocTheoDoi(h, d, k);
+    if (st === 104) {
+      if (laGiaoThatBai(rv)) { boTheoDoi(state, k, 'sàn huỷ do giao thất bại / huỷ khi đang giao -> không báo (luật 4)'); return; }
+      const truocXuLy = h.chuaRo && lucHuyTT(rv) === 'STOCKING';   // chỉ đơn chưa xác minh được mới có thể huỷ lúc còn chờ
+      guiTinMotLan(state, k, 'huy', truocXuLy ? tinDaHuy(goc) : tinHuySauXuLy(goc));
+      boTheoDoi(state, k, 'đã huỷ' + (lucHuyTT(rv) ? ' (lúc ' + lucHuyTT(rv) + ')' : ''));
+      return;
+    }
+    if (st === 103) { boTheoDoi(state, k, 'đã giao xong'); return; }
+    if (st === 102) { boTheoDoi(state, k, 'ĐVVC đã lấy hàng, đang giao'); return; }
+    if (st === 101) xetXinHuyTT(state, k, d, goc);
+  }
+  // Mỗi vòng xét TOÀN BỘ sổ: đơn còn trong tab Cần gửi đọc thẳng, còn lại gọi danh sách tất cả 1 lần
+  // (phương án B: tab Đã huỷ; vẫn lỗi -> giữ, vòng sau tra lại).
+  async function theoDoiSauXuLy(state, tatCa) {
+    if (!state.theoDoi || typeof state.theoDoi !== 'object' || Array.isArray(state.theoDoi)) state.theoDoi = {};
+    const td = state.theoDoi, now = Date.now();
+    for (const k of Object.keys(td)) {
+      if (!td[k] || typeof td[k] !== 'object') { delete td[k]; continue; }
+      if (now - (Number(td[k].vao) || 0) > TD.GIU_MS) boTheoDoi(state, k, 'quá 48 giờ chưa thấy giao / huỷ' + (td[k].loi ? ' (tra lỗi ' + td[k].loi + ' vòng liền)' : ''));
+    }
+    const ds = Object.keys(td);
+    if (!ds.length) { state.lanTheoDoi = now; return; }
+    if (!state.lanTheoDoi || now - state.lanTheoDoi > TD.GIAN_DOAN_MS) log('sổ theo dõi: vừa gián đoạn / mới mở máy -> tra lại toàn bộ ' + ds.length + ' đơn');
+    state.lanTheoDoi = now;
+    const theoMa = {};
+    for (const d of (tatCa || [])) { const id = String((d && d.main_order_id) || ''); if (id) theoMa[id] = d; }
+    const conLai = [];
+    for (const k of ds) {
+      if (state.hoSo[k]) { boTheoDoi(state, k, 'đơn quay lại danh sách chờ, hồ sơ chờ xử lý theo dõi tiếp'); continue; }
+      if (theoMa[k]) xetDonTheoDoi(state, k, theoMa[k], false); else conLai.push(k);
+    }
+    if (!conLai.length) return;
+    let nguon = await layDonHoaTocTatCa(), la104 = false;
+    if (!nguon || nguon === 'xac_minh') {
+      if (nguon !== 'xac_minh') { nguon = await layDonHoaTocDaHuy(); la104 = true; } else nguon = null;
+      if (!nguon) {
+        for (const k of conLai) { if (td[k]) td[k].loi = (td[k].loi || 0) + 1; }
+        log('sổ theo dõi: chưa tra được ' + conLai.length + ' đơn (danh sách tất cả' + (la104 ? ' + tab Đã huỷ' : ', TikTok bắt xác minh') + ' lỗi), vòng sau tra lại');
+        return;
+      }
+      log('sổ theo dõi: đọc danh sách tất cả lỗi -> dùng tab Đã huỷ (phương án B)');
+    }
+    for (const k of conLai) {
+      const d = nguon[k];
+      if (d && typeof d === 'object') xetDonTheoDoi(state, k, d, la104);
+      else if (td[k]) {
+        td[k].khongThay = (td[k].khongThay || 0) + 1;
+        if (td[k].khongThay === 1 || td[k].khongThay % 12 === 0) log('sổ theo dõi: đơn ' + k + ' không có trong 50 đơn ' + (la104 ? 'đã huỷ' : 'mới nhất') + ', giữ tới 48 giờ');
+      }
+    }
   }
 
   // Đơn nhân sự xử lý xong NHANH tới mức script chưa kịp thấy nó ở danh sách
@@ -2387,13 +2608,17 @@
       ghiDaThay(state, k, true);
       if (dauNgay) {
         const ts0 = Number(gioTaoDon(d)) || 0;
-        if (ts0 * 1000 >= truoc - 90000 && gop.length < 30) gop.push(k + ' · ' + String(moTaHang(d) || '').replace(/\s*\n\s*/g, ', ') + (tenDvvc(d) ? ' · ' + tenDvvc(d) : ''));
+        if (ts0 * 1000 >= truoc - 90000 && gop.length < 30) {
+          gop.push(k + ' · ' + String(moTaHang(d) || '').replace(/\s*\n\s*/g, ', ') + (tenDvvc(d) ? ' · ' + tenDvvc(d) : ''));
+          themTheoDoi(state, k, { ma: k, tinHuy: tinGocHuy(moTaHang(d), k, ts0, tenDvvc(d)) }, { lyDo: 'có trong tin gộp đầu ngày' });   // 1.2
+        }
         continue;
       }
       if (!coTheBao) continue;
       const ts = Number(gioTaoDon(d)) || 0;
       if (ts * 1000 < truoc - 90000) continue; // đơn cũ, không phải đơn vừa có
       guiLark(ghiPhut(tinDaXuLy(moTaHang(d), k, tenDvvc(d)), ts));
+      themTheoDoi(state, k, { ma: k, tinHuy: tinGocHuy(moTaHang(d), k, ts, tenDvvc(d)) }, { lyDo: 'xử lý nhanh, đã báo ĐÃ XỬ LÝ' });   // 1.2
     }
     if (gop.length) { log('đầu ngày: ' + gop.length + ' đơn hoả tốc đã xử lý ngoài giờ canh -> gửi 1 tin gộp'); guiLark('✅ Trước ' + nhanTruocGio() + ' đã xử lý ' + gop.length + ' đơn hoả tốc\n' + gop.join('\n')); }
     else if (dauNgay) log('đầu ngày: không có đơn hoả tốc nào xử lý ngoài giờ canh');
@@ -2537,7 +2762,7 @@
   // tìm lại tài xế) thì KHÔNG báo lại như đơn mới.
   function ghiDaThay(state, k, roi) {
     if (!state.daThay || typeof state.daThay !== 'object') state.daThay = {};
-    const c = state.daThay[k] || { t: Date.now() };
+    const c = state.daThay[k] || { t: Date.now(), v: 12 };   // 1.2: v = mục lập từ bản 1.2 (cờ bao biết chắc nhóm đã thấy đơn chưa)
     if (roi) c.roi = 1;
     state.daThay[k] = c;
   }
@@ -2580,6 +2805,95 @@
     than[0] = '(' + than[0];
     than[than.length - 1] = than[than.length - 1] + ')';
     return [dauDe].concat(than).join('\n');
+  }
+
+  // ---------- 1.2: TIN HUỶ SAU KHI XỬ LÝ / KHÁCH XIN HUỶ + SỔ THEO DÕI (chung cho cả 2 sàn) ----------
+  // Hai mẫu tin mới, CÙNG THÂN 3 dòng như tin "ĐÃ HUỶ" (hợp đồng 25/12):
+  //   ĐÃ HUỶ SAU KHI XỬ LÝ 1 đơn hoả tốc SMH Shopee      KHÁCH XIN HUỶ 1 đơn hoả tốc SMH Shopee
+  //   (TRÒN ĐƠN CHUẨN 8li SMH x1                          (TRÒN ĐƠN CHUẨN 8li SMH x1
+  //   14:30 - 17/12/2026 - 2612179JSJFQ84 (SPX Instant))   14:30 - 17/12/2026 - 2612179JSJFQ84 (SPX Instant))
+  function tinHuySauXuLy(tinGoc) { return tinDaHuy(tinGoc).replace(/^ĐÃ HUỶ /, 'ĐÃ HUỶ SAU KHI XỬ LÝ '); }
+  function tinXinHuy(tinGoc) { return tinDaHuy(tinGoc).replace(/^ĐÃ HUỶ /, 'KHÁCH XIN HUỶ '); }
+  // giờ HH:MM từ mốc giây (hoặc mili giây); không có thì lấy giờ hiện tại
+  function gioCua(ts) {
+    const n = Number(ts) || 0;
+    if (!n) return gioPhut();
+    const d = new Date(n > 1e12 ? n : n * 1000);
+    return hai(d.getHours()) + ':' + hai(d.getMinutes());
+  }
+  // Gửi 1 tin về đơn vào nhóm Hoả tốc, MỖI ĐƠN TỐI ĐA 1 LẦN mỗi loại (loai 'huy' | 'xin'). Cờ nằm trong sổ
+  // daThay (giữ 3 ngày) nên mọi đường (đơn rời danh sách chờ, sổ theo dõi, tự kiểm) cùng xét, không báo trùng.
+  function guiTinMotLan(state, k, loai, text, them) {
+    ghiDaThay(state, k);
+    const c = state.daThay[k];
+    if (c[loai]) { log('bỏ trùng: đơn ' + k + ' đã có tin ' + (loai === 'huy' ? 'huỷ' : 'khách xin huỷ') + ' rồi, không gửi lại'); return false; }
+    if (loai === 'xin' && c.huy) { log('bỏ tin khách xin huỷ: đơn ' + k + ' đã có tin huỷ'); return false; }
+    c[loai] = Date.now();
+    guiLark(text, 'don', '', them);
+    return true;
+  }
+  // Đưa 1 đơn ĐÃ CÓ TIN TRONG NHÓM (tin đơn / "ĐÃ XỬ LÝ" / tin gộp đầu ngày) vào sổ theo dõi sau khi xử lý.
+  // h: { ma, oid, tinHuy } · them: { traNgay (tra ngay vòng này), chuaRo (chưa xác minh được huỷ hay xử lý), lyDo }
+  function themTheoDoi(state, k, h, them) {
+    if (!k || !state) return;
+    them = them || {};
+    if (!state.theoDoi || typeof state.theoDoi !== 'object' || Array.isArray(state.theoDoi)) state.theoDoi = {};
+    ghiDaThay(state, k, true);
+    const c = state.daThay[k];
+    c.bao = 1;                              // nhóm đã thấy đơn này (luật 1: chỉ đơn đã báo mới có tin huỷ)
+    if (state.theoDoi[k] || c.huy) return;  // đang theo dõi / đã có tin huỷ rồi
+    const now = Date.now();
+    state.theoDoi[k] = {
+      ma: String((h && h.ma) || k), oid: String((h && h.oid) || ''), vao: now, tinHuy: String((h && h.tinHuy) || ''),
+      traCuoi: them.traNgay ? 0 : now - Math.round(TD.NHIP_TRA_MS / 2), lsCuoi: 0, loi: 0, loiLs: 0, chuaRo: them.chuaRo ? 1 : 0,
+    };
+    c.td = 1; c.tdVao = now;                // tự kiểm: daThay ghi "đang theo dõi" -> sổ mất đơn thì thêm lại
+    if (h && h.oid) c.oid = String(h.oid);
+    log('sổ theo dõi: thêm đơn ' + state.theoDoi[k].ma + (them.lyDo ? ' (' + them.lyDo + ')' : '') + ' · đang theo dõi ' + Object.keys(state.theoDoi).length + ' đơn');
+    const ds = Object.keys(state.theoDoi);
+    if (ds.length > TD.TOI_DA_SO) {
+      ds.sort(function (a, b) { return (Number(state.theoDoi[a].vao) || 0) - (Number(state.theoDoi[b].vao) || 0); });
+      for (const x of ds.slice(0, ds.length - TD.TOI_DA_SO)) boTheoDoi(state, x, 'sổ quá ' + TD.TOI_DA_SO + ' đơn, bỏ đơn cũ nhất');
+    }
+  }
+  function boTheoDoi(state, k, lyDo) {
+    const h = state.theoDoi && state.theoDoi[k];
+    if (state.theoDoi) delete state.theoDoi[k];
+    if (state.daThay && state.daThay[k]) state.daThay[k].td = 2;
+    if (lyDo) log('sổ theo dõi: thôi theo dõi đơn ' + ((h && h.ma) || k) + ' — ' + lyDo);
+  }
+  // Tự kiểm (luật 6 — "một ông làm, một ông kiểm"): gọi mỗi lần lưu state. Đơn daThay ghi "đang theo dõi"
+  // (td = 1) mà không còn trong sổ (bị ghi đè / lỗi giữa chừng) -> thêm lại, tra ngay vòng tới.
+  function kiemSoTheoDoi(s) {
+    try {
+      if (!s.theoDoi || typeof s.theoDoi !== 'object' || Array.isArray(s.theoDoi)) s.theoDoi = {};
+      const dt = s.daThay || {};
+      for (const k of Object.keys(dt)) {
+        const c = dt[k];
+        if (!c || c.td !== 1 || c.huy || s.theoDoi[k] || (s.hoSo && s.hoSo[k])) continue;
+        if (Date.now() - (Number(c.tdVao) || 0) > TD.GIU_MS) { c.td = 2; continue; }
+        s.theoDoi[k] = { ma: k, oid: String(c.oid || ''), vao: Number(c.tdVao) || Date.now(), tinHuy: '', traCuoi: 0, lsCuoi: 0, loi: 0, loiLs: 0, chuaRo: 0, khoiPhuc: 1 };
+        log('tự kiểm: đơn ' + k + ' đang theo dõi mà mất khỏi sổ -> thêm lại, tra ngay vòng tới');
+      }
+    } catch (e) {}
+  }
+  // Tự kiểm khi đọc state: bản sao sổ (khoá …_theodoi) còn đơn mà state mất -> khôi phục.
+  function khoiPhucTheoDoi(s) {
+    try {
+      const raw = KHO.getItem(KEY_THEO_DOI);
+      if (!raw) return;
+      const bk = JSON.parse(raw);
+      if (!bk || typeof bk !== 'object') return;
+      for (const k of Object.keys(bk)) {
+        const x = bk[k];
+        if (!x || typeof x !== 'object' || s.theoDoi[k] || (s.hoSo && s.hoSo[k])) continue;
+        const c = s.daThay && s.daThay[k];
+        if (c && (c.td === 2 || c.huy)) continue;
+        if (Date.now() - (Number(x.vao) || 0) > TD.GIU_MS) continue;
+        s.theoDoi[k] = Object.assign({}, x, { traCuoi: 0 });
+        log('tự kiểm: khôi phục đơn ' + (x.ma || k) + ' vào sổ theo dõi từ bản sao');
+      }
+    } catch (e) {}
   }
 
   // ---------- bị đăng xuất ----------
@@ -2858,11 +3172,26 @@
         const daHuyBo = await layDonHoaTocDaHuy();
         if (daHuyBo) {
           for (const h of bienMat) {
-            const huy = !!daHuyBo[h.ma];
-            if (h.daBao) {
-              if (huy) guiLark(tinDaHuy(h.tinHuy || h.tinDon));
-              else baoNoiTongIm(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));   // 1.1.7: báo im nơi tổng
-            } else if (!huy) guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
+            const donHuy = daHuyBo[h.ma];
+            const huy = !!donHuy;
+            if (h.daBao && h.chuaBaoNhom) {
+              // 1.2 (luật 1): đơn quay lại mà nhóm chưa từng thấy -> chỉ báo im nơi tổng như đơn đang treo
+              if (huy) baoNoiTongIm('ĐÃ HUỶ trước khi báo: ' + h.ma);
+              else baoNoiTongIm(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
+            } else if (h.daBao) {
+              if (huy) {
+                // 1.2: huỷ khi kho đã xử lý (canceled_during_status RTS) -> "ĐÃ HUỶ SAU KHI XỬ LÝ"
+                const rv = thongTinHuy(donHuy);
+                if (laGiaoThatBai(rv)) log('đơn ' + h.ma + ' huỷ do giao thất bại -> không báo (luật 4)');
+                else guiTinMotLan(state, h.ma, 'huy', huySauXuLyTT(rv) ? tinHuySauXuLy(h.tinHuy || h.tinDon) : tinDaHuy(h.tinHuy || h.tinDon));
+              } else {
+                baoNoiTongIm(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));   // 1.1.7: báo im nơi tổng
+                themTheoDoi(state, h.ma, h, { lyDo: 'đã báo nhóm, đã xử lý' });                   // 1.2
+              }
+            } else if (!huy) {
+              guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma, ''), h.goc || h.tao));
+              themTheoDoi(state, h.ma, h, { lyDo: 'đã báo ĐÃ XỬ LÝ' });   // 1.2: nhóm đã thấy đơn qua tin ĐÃ XỬ LÝ
+            }
             else baoNoiTongIm('ĐÃ HUỶ trước khi báo: ' + h.ma);                                    // 1.1.7: Nhanh.vn khỏi báo thay
           }
         } else {
@@ -2870,7 +3199,8 @@
           for (const h of bienMat) {
             h.lanXetHuy = (h.lanXetHuy || 0) + 1;
             if (h.lanXetHuy <= 3) state.choXetHuy.push(h);
-            else log('tra đơn huỷ lỗi 3 vòng, thôi xét đơn ' + h.ma + (h.daBao ? ' (đã báo nhóm)' : ' (chưa báo nhóm)'));
+            else if (h.daBao && !h.chuaBaoNhom) themTheoDoi(state, h.ma, h, { chuaRo: true, lyDo: 'tra đơn huỷ lỗi 3 vòng, chuyển sang sổ theo dõi (phương án B)' });   // 1.2
+            else log('tra đơn huỷ lỗi 3 vòng, thôi xét đơn ' + h.ma + ' (chưa báo nhóm)');
           }
           log('tra danh sách đơn huỷ lỗi, ' + state.choXetHuy.length + ' đơn chờ tra lại vòng sau');
         }
@@ -2912,6 +3242,8 @@
           state.hoSo[k].daBao = true;
           state.hoSo[k].quayLai = true;
           state.hoSo[k].daGap = true; // đã xử lý rồi -> không tính trễ, không báo GẤP
+          if (state.daThay[k].v && !state.daThay[k].bao) state.hoSo[k].chuaBaoNhom = true;   // 1.2: nhóm chưa từng thấy đơn -> huỷ chỉ báo im (luật 1)
+          if (state.theoDoi && state.theoDoi[k]) boTheoDoi(state, k, 'đơn quay lại danh sách chờ, hồ sơ chờ xử lý theo dõi tiếp');
           log('đơn quay lại danh sách chờ, không báo lại:', state.hoSo[k].ma);
         }
       }
@@ -2925,10 +3257,19 @@
         h.daBao = true;
         thongKe(state, 'don');
         guiLark(h.tinDon || tinMotDon('', h.ma || k, h.tao || 0));
+        ghiDaThay(state, k); state.daThay[k].bao = 1;   // 1.2: nhóm đã thấy đơn
+      }
+      // 1.2: khách XIN huỷ đơn đã báo còn chờ vận chuyển (đọc ngay trong danh sách vừa hỏi, không tốn lượt gọi)
+      for (const d of (ket.tatCa || [])) {
+        const k = String((d && d.main_order_id) || ''), h = k && state.hoSo[k];
+        if (!h || !h.daBao || h.chuaBaoNhom || h.vang) continue;
+        xetXinHuyTT(state, k, d, h.tinHuy);
       }
       luuState(state);   // 1.1.9: ghi ngay đơn đã báo trước khi đi hỏi sàn tiếp (kiểm GẤP), lỡ tải lại không báo lại
 
       kiemTraGap(state);
+      // 6) 1.2: sổ theo dõi đơn đã báo nhóm sau khi xử lý (huỷ sau xử lý, khách xin huỷ)
+      try { await theoDoiSauXuLy(state, ket.tatCa || []); } catch (e) { log('sổ theo dõi lỗi (vòng sau làm lại):', e); }
       kiemTraImLang(state);
       donDepDaThay(state);
       soNgoaiLe = 0;
