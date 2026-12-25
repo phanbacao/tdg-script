@@ -1,5 +1,8 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.2.5 (25/12/2026) — Tin gộp đầu ngày "✅ Trước 7h40 đã xử lý …" đã lên nhóm thì bảng đơn ghi giờ báo nhóm (b) cho từng
+                            mã (trước chỉ ghi xl = -1, trang Lịch sử hiện "báo nhóm —" và báo cáo tháng phần C không đếm các đơn
+                            đêm này; rà 25/12 thấy ở đơn 261224QVSSCSV1). Không đổi tin nào gửi nhóm.
    Bản 1.2.4 (25/12/2026) — ĐỐI SOÁT GỬI BÙ "ĐÃ XỬ LÝ" (anh Cao 25/12 21:44: "Vậy thì cần báo “Đã xử lý trong … phút” chứ!"):
                             đơn ban ngày kho đã xử lý / đang giao / đã giao (carrierCode, Nhanh.vn 42/43/58/59/60, hoặc máy ghi
                             xl) mà NHÓM CHƯA CÓ TIN NÀO -> đối soát gửi bù đúng 1 tin "ĐÃ XỬ LÝ trong vòng N phút" (N = số phút máy
@@ -199,7 +202,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2.4',
+  PHIEN_BAN: '1.2.5',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -2269,7 +2272,7 @@ function donGhiTin(may, dich, text, kieu, loi) {
     return;
   }
   if (/^KHÁCH XIN HUỶ /.test(s)) { maDon(s).forEach(function (ma) { donSua(ma, false, function (r) { if (!r.xh) r.xh = now; }); }); return; }   // 1.2
-  if (/^✅ Trước \S+ đã xử lý/.test(s)) { maDon(s).forEach(function (ma) { donSua(ma, false, function (r) { if (!r.xl) r.xl = -1; }); }); return; }
+  if (/^✅ Trước \S+ đã xử lý/.test(s)) { maDon(s).forEach(function (ma) { donSua(ma, false, function (r) { if (!r.xl) r.xl = -1; if (kieu === 'b' && !r.b) r.b = now; }); }); return; }   // 1.2.5: tin gộp đã lên nhóm -> ghi giờ báo nhóm
   if ((m = /^\(GẤP\) (\S+) .+?ĐÃ QUÁ HẠN/.exec(s))) { donSua(m[1], false, function (r) { r.qh = now; }); return; }
   if ((m = /^\(GẤP\) (\S+) .+? chỉ còn (\d+) phút/.exec(s))) { donSua(m[1], false, function (r) { r.gap = Number(m[2]); }); return; }
 }
