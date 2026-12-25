@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.2.1
+// @version      1.2.2
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -35,6 +35,13 @@
    Cài 1 lần vào Tampermonkey của mỗi profile, KHÔNG cần sửa gì: script tự biết profile đang đăng
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH ⚫" và "Canh đơn THHX ⚫" (tắt 2 bản cũ sau khi cài).
 
+   ---------------------------------------------------------------------------
+   BẢN 1.2.2 (25/12/2026) — THEO DÕI 72 GIỜ + THÔI TRA ĐƠN TIKTOK ĐÃ GIAO (anh Cao chọn B, 25/12 12:02)
+   - Sổ theo dõi đơn đã báo nhóm giữ 72 giờ (trước 48): kiểm 25/12 thấy đơn thật giao thất bại sau 43,2 giờ
+     (584211089778640735) và 47,7 giờ (583503691949900909). Sổ đơn đã thấy (daThay, cờ 1 tin/đơn) giữ 4 ngày.
+   - Đơn TikTok 102 mà dòng vận chuyển cuối là "Đã giao kiện hàng" -> bỏ khỏi sổ, không tin (TikTok giữ 102 nhiều
+     ngày chờ người mua xác nhận; 9 đơn thật 25/12). Không đọc được dòng vận chuyển -> giữ như cũ (phương án B).
+     Ông kiểm: nơi tổng 1.2.3 vẫn theo dõi đơn qua Nhanh.vn 72 giờ, có thất bại / hoàn thì báo thay.
    ---------------------------------------------------------------------------
    BẢN 1.2.1 (25/12/2026) — BÁO 1 TIN KHI ĐƠN GIAO THẤT BẠI / HOÀN HÀNG (anh Cao chọn 25/12, câu 2B)
    - Đơn đã báo nhóm, ĐVVC đã lấy hàng: sổ theo dõi GIỮ đơn (trước bỏ ngay) tới khi giao xong hoặc thất bại.
@@ -316,7 +323,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.1'; // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2.2'; // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -844,7 +851,7 @@
   // 1.2: sổ theo dõi đơn đã báo nhóm sau khi xử lý (xem BẢN 1.2 đầu file)
   const KEY_THEO_DOI = KEY + '_theodoi';   // bản sao sổ theo dõi (tự kiểm: state bị ghi đè / mất thì khôi phục)
   const TD = {
-    GIU_MS: 48 * 3600000,          // giữ tối đa 48 giờ
+    GIU_MS: 72 * 3600000,          // 1.2.2: giữ tối đa 72 giờ (trước 48; đơn thật giao thất bại sau 43,2 và 47,7 giờ)
     NHIP_TRA_MS: 2 * 60000,        // Shopee: mỗi đơn ~2 phút tra 1 lần
     NHIP_LICH_SU_MS: 5 * 60000,    // Shopee: đọc lịch sử trạng thái (khách xin huỷ) ~5 phút 1 lần mỗi đơn
     NHIP_GIAO_MS: 5 * 60000,       // 1.2.1: đơn ĐVVC đang giao tra ~5 phút 1 lần (chờ giao xong / thất bại)
@@ -2495,6 +2502,23 @@
     const ly = [rv.reverse_reason, rv.reason, rv.cancel_reason, rv.reverse_reason_text].map(function (x) { return String(x || ''); }).join(' ');
     return /thất bại|hoàn hàng|trả hàng|giao không thành/i.test(ly) || /TRANSIT|SHIPPED|SHIPPING|DELIVER/.test(lucHuyTT(rv));
   }
+  // 1.2.2: dòng vận chuyển cuối (logistics_info_module[*].logistics_detail_item.display_msg). daGiao chỉ khi đúng câu
+  // "Đã giao kiện hàng" (đo thật 25/12: 48 đơn giao xong đều câu này; giao thất bại là "Đã trả kiện hàng về cho người bán").
+  // Không có / câu khác -> daGiao false (giữ sổ như 1.2.1).
+  function dongVanChuyenTT(don) {
+    try {
+      const m = don && don.logistics_info_module;
+      const ds = Array.isArray(m) ? m : (m && typeof m === 'object' ? Object.values(m) : []);
+      for (const x of ds) {
+        const it = x && x.logistics_detail_item;
+        if (!it || !it.display_msg) continue;
+        let chu = String(it.display_msg).trim();
+        try { chu = chu.normalize('NFC'); } catch (e) {}
+        return { chu: chu, daGiao: /^đã giao kiện hàng\.?$/i.test(chu) };
+      }
+    } catch (e) {}
+    return { chu: '', daGiao: false };
+  }
   // có yêu cầu huỷ thật (không phải ô rỗng): có mã yêu cầu / loại / lý do / lúc tạo
   function laYeuCauHuy(rv) {
     if (!rv) return false;
@@ -2564,6 +2588,8 @@
     }
     if (st === 103) { boTheoDoi(state, k, 'đã giao xong'); return; }
     if (st === 102) {   // 1.2.1: đang giao -> giữ trong sổ tới khi 103 (giao xong) / 104 (thất bại)
+      const vc = dongVanChuyenTT(d);   // 1.2.2: TikTok giữ 102 nhiều ngày dù đã giao -> dòng vận chuyển "Đã giao kiện hàng" thì thôi tra
+      if (vc.daGiao) { boTheoDoi(state, k, 'dòng vận chuyển "' + vc.chu + '" (TikTok còn để đang giao)'); return; }
       if (!h.giao) { h.giao = Date.now(); log('sổ theo dõi: đơn ' + k + ' ĐVVC đã lấy hàng, theo dõi tới khi giao xong / thất bại'); }
       return;
     }
@@ -2576,7 +2602,7 @@
     const td = state.theoDoi, now = Date.now();
     for (const k of Object.keys(td)) {
       if (!td[k] || typeof td[k] !== 'object') { delete td[k]; continue; }
-      if (now - (Number(td[k].vao) || 0) > TD.GIU_MS) boTheoDoi(state, k, 'quá 48 giờ chưa thấy giao / huỷ' + (td[k].loi ? ' (tra lỗi ' + td[k].loi + ' vòng liền)' : ''));
+      if (now - (Number(td[k].vao) || 0) > TD.GIU_MS) boTheoDoi(state, k, 'quá ' + Math.round(TD.GIU_MS / 3600000) + ' giờ chưa thấy giao / huỷ' + (td[k].loi ? ' (tra lỗi ' + td[k].loi + ' vòng liền)' : ''));
     }
     const ds = Object.keys(td);
     if (!ds.length) { state.lanTheoDoi = now; return; }
@@ -2607,7 +2633,7 @@
       if (d && typeof d === 'object') xetDonTheoDoi(state, k, d, la104);
       else if (td[k]) {
         td[k].khongThay = (td[k].khongThay || 0) + 1;
-        if (td[k].khongThay === 1 || td[k].khongThay % 12 === 0) log('sổ theo dõi: đơn ' + k + ' không có trong 50 đơn ' + (la104 ? 'đã huỷ' : 'mới nhất') + ', giữ tới 48 giờ');
+        if (td[k].khongThay === 1 || td[k].khongThay % 12 === 0) log('sổ theo dõi: đơn ' + k + ' không có trong 50 đơn ' + (la104 ? 'đã huỷ' : 'mới nhất') + ', giữ tới ' + Math.round(TD.GIU_MS / 3600000) + ' giờ');
       }
     }
   }
@@ -2789,7 +2815,7 @@
   }
   function donDepDaThay(state) {
     if (!state.daThay) return;
-    const han = Date.now() - 3 * 86400000;
+    const han = Date.now() - Math.max(3 * 86400000, TD.GIU_MS + 86400000);   // 1.2.2: giữ lâu hơn sổ theo dõi 1 ngày (4 ngày) để cờ 1 tin/đơn không mất trước sổ
     for (const k of Object.keys(state.daThay)) {
       if (!state.daThay[k] || state.daThay[k].t < han) delete state.daThay[k];
     }
