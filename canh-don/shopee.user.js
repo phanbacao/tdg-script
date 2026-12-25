@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn Shopee 🟠
 // @namespace    sonmochuong
-// @version      1.2
+// @version      1.2.1
 // @description  1 bản cho cả 2 shop Shopee (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn + chưa in nhãn → nơi tổng → Lark. Tab Shopee đóng/treo thì chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -36,6 +36,14 @@
    Cài 1 lần vào Tampermonkey của mỗi profile, KHÔNG cần sửa gì: script tự biết profile đang đăng
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH 🟠" và "Canh đơn THHX" (tắt 2 bản cũ sau khi cài).
 
+   ---------------------------------------------------------------------------
+   BẢN 1.2.1 (25/12/2026) — BÁO 1 TIN KHI ĐƠN GIAO THẤT BẠI / HOÀN HÀNG (anh Cao chọn 25/12, câu 2B)
+   - Đơn đã báo nhóm, ĐVVC đã lấy hàng: sổ theo dõi GIỮ đơn (trước bỏ ngay) tới khi giao xong hoặc thất bại.
+     Thất bại / hoàn (Shopee: huỷ khi ĐVVC đã cầm hàng, hoặc logistics 6 giao thất bại / 8 COD bị từ chối;
+     TikTok: 104 do giao thất bại, huỷ khi đang giao) -> 1 tin "GIAO THẤT BẠI 1 đơn hoả tốc …" (thân 3 dòng như
+     tin ĐÃ HUỶ), thẻ đỏ "↩️ Giao thất bại · <hàng>". Mỗi đơn tối đa 1 tin (cờ gtb trong daThay, giữ 3 ngày).
+   - Đơn đang giao tra thưa hơn (~5 phút 1 lần). Đơn cũ trước bản này không báo bù. Nơi tổng 1.2.2 báo thay
+     (mã đơn, " · dự phòng") khi máy không báo.
    ---------------------------------------------------------------------------
    BẢN 1.2 (25/12/2026) — MÁY TỰ BÁO HUỶ SAU KHI XỬ LÝ + BÁO KHÁCH XIN HUỶ
    Vì sao: đơn đã báo nhóm mà kho xử lý xong (rời mục "Chưa xử lý") thì máy xoá hồ sơ, không theo dõi nữa.
@@ -271,7 +279,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2'; // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2.1'; // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -758,6 +766,7 @@
     GIU_MS: 48 * 3600000,          // giữ tối đa 48 giờ
     NHIP_TRA_MS: 2 * 60000,        // Shopee: mỗi đơn ~2 phút tra 1 lần
     NHIP_LICH_SU_MS: 5 * 60000,    // Shopee: đọc lịch sử trạng thái (khách xin huỷ) ~5 phút 1 lần mỗi đơn
+    NHIP_GIAO_MS: 5 * 60000,       // 1.2.1: đơn ĐVVC đang giao tra ~5 phút 1 lần (chờ giao xong / thất bại)
     TOI_DA_MOI_VONG: 4,            // Shopee: tối đa 4 đơn/vòng lúc bình thường
     TOI_DA_TOAN_BO: 15,            // Shopee: tra lại toàn bộ sổ (sau gián đoạn) tối đa 15 đơn/vòng
     GIAN_DOAN_MS: 10 * 60000,      // gián đoạn quá 10 phút (đêm, tắt máy) -> tra lại toàn bộ sổ
@@ -1223,7 +1232,7 @@
         m[5] + (m[6] ? ' · ' + m[6] : '') + ' · hoả tốc · ' + TEN_NGAN);
     }
     // --- 1.2: huỷ sau khi xử lý / khách xin huỷ (thân 3 dòng như tin ĐÃ HUỶ, hợp đồng 25/12) ---
-    if ((m = /^(ĐÃ HUỶ SAU KHI XỬ LÝ|KHÁCH XIN HUỶ) /.exec(s))) {
+    if ((m = /^(ĐÃ HUỶ SAU KHI XỬ LÝ|KHÁCH XIN HUỶ|GIAO THẤT BẠI) /.exec(s))) {
       const nd = s.slice(m[0].length);
       let g = nd.replace(/\n\(/, '\n').replace(/\)$/, '').split('\n');
       if (g.length >= 3 && g[0].indexOf(':') === -1) g = [g[0] + ': ' + g[1]].concat(g.slice(2));
@@ -1232,6 +1241,9 @@
       if (m[1] === 'KHÁCH XIN HUỶ') {
         return the('orange', '⚠️ Khách xin huỷ' + (d ? ' · ' + d.hang : ''),
           'Khách xin huỷ lúc ' + ((tin && tin.gioXin) || gioPhut()) + ' — kiểm tra trước khi giao' + (d ? '' : '\n' + boMd(nd)), chan);
+      }
+      if (m[1] === 'GIAO THẤT BẠI') {   // 1.2.1
+        return the('red', '↩️ Giao thất bại' + (d ? ' · ' + d.hang : ''), 'Đơn hoả tốc giao không thành, hàng hoàn về' + (d ? '' : '\n' + boMd(nd)), chan);
       }
       return the('grey', '❌ Đã huỷ sau khi xử lý' + (d ? ' · ' + d.hang : ''), d ? '' : boMd(nd), chan);
     }
@@ -2266,6 +2278,7 @@
   // 2 lấy hàng xong, 5 đã giao, 6 giao thất bại, 7 huỷ sau khi xử lý (261224PV5V2U1Q), 10 huỷ khi chưa xử lý).
   const LOGISTICS_DA_LAY = [2, 5, 6, 8, 11];   // ĐVVC đã cầm hàng: lấy xong / đã giao / giao thất bại / COD bị từ chối / thất lạc
   const LOGISTICS_DA_XU_LY = [1, 3, 4, 7];     // kho đã xử lý, ĐVVC chưa cầm hàng
+  const LOGISTICS_THAT_BAI = [6, 8];           // 1.2.1: giao thất bại / COD bị từ chối -> tin GIAO THẤT BẠI (dữ liệu thật: 261117J0RHTR3B, 261119PNDYPH27 = 5/6)
   let daBaoCachCu = false;
   function chuTrangThaiShopee(d) {
     let chu = '';
@@ -2416,14 +2429,24 @@
       h.loi = 0;
       const pt = r.pt;
       if (r.d.order_sn) h.ma = String(r.d.order_sn);
+      // 1.2.1: giao thất bại / hoàn hàng (huỷ khi ĐVVC đã cầm hàng, hoặc logistics 6 giao thất bại / 8 COD bị từ chối) -> 1 tin
+      if ((pt.huy && pt.daLay) || LOGISTICS_THAT_BAI.indexOf(pt.lg) !== -1) {
+        guiTinMotLan(state, k, 'gtb', tinGiaoThatBai(tinGocTheoDoi(h, r.d)));
+        boTheoDoi(state, k, 'giao thất bại / hoàn hàng (status ' + pt.st + ', logistics ' + pt.lg + ')');
+        continue;
+      }
       if (pt.huy) {
-        if (pt.daLay) { boTheoDoi(state, k, 'sàn huỷ sau khi ĐVVC đã lấy hàng (giao thất bại / hoàn hàng, logistics ' + pt.lg + ') -> không báo (luật 4)'); continue; }
         const goc = tinGocTheoDoi(h, r.d);
         guiTinMotLan(state, k, 'huy', h.chuaRo && !pt.daXuLy ? tinDaHuy(goc) : tinHuySauXuLy(goc));
         boTheoDoi(state, k, 'đã huỷ (status ' + pt.st + ', logistics ' + pt.lg + ')');
         continue;
       }
-      if (pt.xong || pt.daLay) { boTheoDoi(state, k, pt.xong ? 'đã giao xong' : 'ĐVVC đã lấy hàng (logistics ' + pt.lg + ')'); continue; }
+      if (pt.xong) { boTheoDoi(state, k, 'đã giao xong'); continue; }
+      if (pt.daLay) {   // 1.2.1: ĐVVC đang giao -> giữ trong sổ tới khi giao xong / thất bại, tra thưa (~5 phút 1 lần)
+        if (!h.giao) { h.giao = Date.now(); log('sổ theo dõi: đơn ' + h.ma + ' ĐVVC đã lấy hàng (logistics ' + pt.lg + '), theo dõi tới khi giao xong / thất bại'); }
+        h.traCuoi = Date.now() + TD.NHIP_GIAO_MS - TD.NHIP_TRA_MS;
+        continue;
+      }
       // khách XIN huỷ (luật 3): đọc lịch sử khi có dấu hiệu, cộng ~5 phút 1 lần cho mọi đơn trong sổ
       const c = state.daThay && state.daThay[k];
       if (c && c.xin) continue;
@@ -2650,6 +2673,7 @@
   //   14:30 - 17/12/2026 - 2612179JSJFQ84 (SPX Instant))   14:30 - 17/12/2026 - 2612179JSJFQ84 (SPX Instant))
   function tinHuySauXuLy(tinGoc) { return tinDaHuy(tinGoc).replace(/^ĐÃ HUỶ /, 'ĐÃ HUỶ SAU KHI XỬ LÝ '); }
   function tinXinHuy(tinGoc) { return tinDaHuy(tinGoc).replace(/^ĐÃ HUỶ /, 'KHÁCH XIN HUỶ '); }
+  function tinGiaoThatBai(tinGoc) { return tinDaHuy(tinGoc).replace(/^ĐÃ HUỶ /, 'GIAO THẤT BẠI '); }   // 1.2.1
   // giờ HH:MM từ mốc giây (hoặc mili giây); không có thì lấy giờ hiện tại
   function gioCua(ts) {
     const n = Number(ts) || 0;
@@ -2662,7 +2686,8 @@
   function guiTinMotLan(state, k, loai, text, them) {
     ghiDaThay(state, k);
     const c = state.daThay[k];
-    if (c[loai]) { log('bỏ trùng: đơn ' + k + ' đã có tin ' + (loai === 'huy' ? 'huỷ' : 'khách xin huỷ') + ' rồi, không gửi lại'); return false; }
+    if (c[loai]) { log('bỏ trùng: đơn ' + k + ' đã có tin ' + (loai === 'huy' ? 'huỷ' : loai === 'gtb' ? 'giao thất bại' : 'khách xin huỷ') + ' rồi, không gửi lại'); return false; }
+    if (loai === 'gtb' && c.huy) { log('bỏ tin giao thất bại: đơn ' + k + ' đã có tin huỷ'); return false; }
     if (loai === 'xin' && c.huy) { log('bỏ tin khách xin huỷ: đơn ' + k + ' đã có tin huỷ'); return false; }
     c[loai] = Date.now();
     guiLark(text, 'don', '', them);
@@ -2966,8 +2991,8 @@
           else if (daHuy === false) baoNoiTongIm(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma || k, ''), h.goc || h.tao));
         } else if (h.daBao) {
           if (daHuy === true) {
-            // 1.2: huỷ khi kho đã xử lý -> "ĐÃ HUỶ SAU KHI XỬ LÝ"; ĐVVC đã lấy hàng (giao thất bại) -> không báo (luật 4)
-            if (pt.daLay) log('đơn ' + (h.ma || k) + ' huỷ sau khi ĐVVC đã lấy hàng (giao thất bại / hoàn) -> không báo (luật 4)');
+            // 1.2: huỷ khi kho đã xử lý -> "ĐÃ HUỶ SAU KHI XỬ LÝ"; 1.2.1: ĐVVC đã lấy hàng (giao thất bại) -> "GIAO THẤT BẠI"
+            if (pt.daLay) guiTinMotLan(state, k, 'gtb', tinGiaoThatBai(h.tinHuy || h.tinDon));   // 1.2.1: giao thất bại / hoàn hàng -> 1 tin
             else guiTinMotLan(state, k, 'huy', pt.daXuLy ? tinHuySauXuLy(h.tinHuy || h.tinDon) : tinDaHuy(h.tinHuy || h.tinDon));
           } else if (daHuy === false) {
             baoNoiTongIm(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma || k, ''), h.goc || h.tao));
