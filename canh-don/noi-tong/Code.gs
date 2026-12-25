@@ -1,5 +1,8 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.2.1 (25/12/2026) — SỬA GIỜ ĐẶT ĐƯỜNG NHANH.VN API: info.createdById (= 0) đứng trước createdAt nên giờ đặt
+                            bị đọc thành 0 (đo thật 25/12 bằng hàm tạm, đã gỡ). Hậu quả: tin dự phòng API thiếu dòng
+                            "HH:mm - dd/MM/yyyy", đơn đêm không tính hạn từ 7:40 mà từ lúc thấy. Nay dùng gioTaoNhanh_().
    Bản 1.2 (25/12/2026)   — ĐƯỜNG DỰ PHÒNG GIỐNG ĐƯỜNG CHÍNH (Cao 24/12: "các thông số, các tin nhắn, các lưu ý phải giống
                             đường chính", "chỉ báo mã đơn, không ghi mã sản phẩm"; so sánh E1–E17 trong
                             canh-don/kiem-tin-huy/SO-SANH-DUONG-DU-PHONG.md). Hợp đồng chung: canh-don/sua-2512/HOP-DONG.md.
@@ -179,7 +182,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2',
+  PHIEN_BAN: '1.2.1',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -1515,8 +1518,7 @@ function nhanhApi(now, snap) {
   const ccMoi = {};                                                   // 1.2: đơn có carrier.carrierCode (= kho đã xử lý trên sàn)
   ds.forEach(function (o) {
     const info = o.info || {}, ch = o.channel || {}, car = o.carrier || {};
-    const tCre = timKhoa(info, /^createdAt$|^createdDateTime$|^created/i);
-    const tMs = tCre === undefined ? 0 : hetMs(tCre);               // số giây / mili giây hoặc chữ "yyyy-MM-dd HH:mm:ss" giờ VN
+    const tMs = gioTaoNhanh_(info);                                 // 1.2.1: đọc đúng info.createdAt (trước bị khoá createdById = 0 che)               // số giây / mili giây hoặc chữ "yyyy-MM-dd HH:mm:ss" giờ VN
     if (tMs && tMs < tuS * 1000) return;
     if (!laHoaToc(o)) return;
     ht++;
@@ -1719,6 +1721,19 @@ function nhanTuNhanh(code, vc) {
     } else { kq = 'Nhanh.vn không cấp mã: ' + esc(sach(JSON.stringify(j.messages || j.errorCode || j).slice(0, 200), 200)); nk('nhanh_api_loi', 'nơi tổng', 'cấp quyền', kq); }
   }
   return HtmlService.createHtmlOutput('<!DOCTYPE html><meta charset="utf-8"><base target="_top"><body style="font:16px system-ui;margin:24px"><h3>Nối Nhanh.vn API</h3><p>' + kq + '</p><p><a href="' + urlApp() + '">Về trang trạng thái</a></p></body>');
+}
+// 1.2.1: giờ tạo đơn Nhanh.vn API (ms). Đo thật 25/12: info có createdById (= 0) đứng TRƯỚC createdAt (giây unix),
+// bản cũ tìm theo /^created/ nên lấy nhầm createdById -> giờ đặt = 0 (tin dự phòng không có dòng giờ, đơn đêm tính từ lúc thấy).
+// Thứ tự: createdAt -> createdDateTime -> createdTime -> createdDate; chỉ nhận giờ hợp lệ (sau 2020, không quá 1 ngày tới).
+function gioTaoNhanh_(info) {
+  const ks = ['createdAt', 'createdDateTime', 'createdTime', 'createdDate'];
+  for (let i = 0; i < ks.length; i++) {
+    const v = info && info[ks[i]];
+    if (v === undefined || v === null || v === '' || typeof v === 'object') continue;
+    const t = hetMs(v);
+    if (t > 1577836800000 && t < Date.now() + 86400000) return t;
+  }
+  return 0;
 }
 function hetMs(h) { const n = Number(h); return n > 1e12 ? n : n > 1e9 ? n * 1000 : Date.parse(String(h).replace(' ', 'T') + '+07:00') || 0; }
 function ngayHet(h) { const t = hetMs(h); return t ? Utilities.formatDate(new Date(t), CFG.TZ, 'dd/MM/yyyy') : esc(String(h)); }
@@ -2479,7 +2494,7 @@ function doiSoat(now, tongKet, thu) {   // thu = true: chỉ đếm, không gử
   doc.ds.forEach(function (o) {
     if (!laHoaToc(o)) return;
     const info = o.info || {};
-    const tCre = timKhoa(info, /^createdAt$|^createdDateTime$|^created/i), tMs = tCre === undefined ? 0 : hetMs(tCre);
+    const tMs = gioTaoNhanh_(info);
     if (tMs && tMs < tuMs) return;
     const d = bcDon(o); if (!d || d.shop === '?') return;
     kq.tong++;
