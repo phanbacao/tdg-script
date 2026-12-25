@@ -1,5 +1,8 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.2.3 (25/12/2026) — THEO DÕI ĐƠN ĐÃ BÁO NHÓM 72 GIỜ (trước 48, anh Cao chọn B 25/12 12:02): đơn thật giao thất
+                            bại sau 43,2 và 47,7 giờ. donCanTheoDoi_ / donTim_ đọc bảng đơn 4 ngày, theoDoiRong đọc Nhanh.vn
+                            72 giờ (tối đa 8 trang, thiếu trang thì ghi nhật ký), NAPI_TT giữ 72 giờ (vẫn ≤ 8,5 KB).
    Bản 1.2.2 (25/12/2026) — BÁO 1 TIN KHI ĐƠN GIAO THẤT BẠI / HOÀN HÀNG (anh Cao chọn 25/12, câu 2B), giống máy 1.2.1:
                             "GIAO THẤT BẠI 1 đơn hoả tốc …" thẻ đỏ "↩️ Giao thất bại · <mã>" (dự phòng chỉ mã đơn). Đơn đã
                             báo nhóm, Nhanh.vn chuyển 61/71/72/74 (thất bại / hoàn) mà trước đó KHÔNG ở 60 (thành công:
@@ -64,7 +67,7 @@
                             - Nhanh.vn báo thay: trước khi báo xem lại trạng thái Nhanh.vn; đơn đã huỷ/xong thì bỏ khỏi
                               hàng chờ (3 lần báo thay trước đây đều là đơn khách đã huỷ: 261221FFSAMDHA, 261222HDMKXTP8,
                               261222J0UCD45T). Nhanh.vn không đọc được mà máy sàn đang canh shop đó thì chờ thêm (tới 30 phút).
-                            - Theo dõi mọi đơn đã báo nhóm qua Nhanh.vn (2 ngày): khách huỷ mà chưa có tin huỷ -> nơi tổng
+                            - Theo dõi mọi đơn đã báo nhóm qua Nhanh.vn (72 giờ từ 1.2.3): khách huỷ mà chưa có tin huỷ -> nơi tổng
                               tự gửi "ĐÃ HUỶ …"; huỷ sau khi đã xử lý -> "ĐÃ HUỶ SAU KHI XỬ LÝ …" (cùng mẫu tin huỷ).
                               Chờ 3 phút để máy sàn báo trước, không báo trùng.
                             - Nhanh.vn ghi đơn đã đóng gói/đang giao/thành công -> đánh dấu đã xử lý (hết nhãn "quá giờ hạn" sai).
@@ -188,7 +191,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2.2',
+  PHIEN_BAN: '1.2.3',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -1559,14 +1562,14 @@ function nhanhApi(now, snap) {
   while (maDa.length > 1 && soByte(JSON.stringify(da)) > 8500) delete da[maDa.shift()];
   ghiJ('NAPI_DA', da);
   try { theoDoiNhanh(now, ttMoi, snap, ccMoi); } catch (e) { nk('theo_doi_loi', 'nơi tổng', 'Nhanh.vn', String(e && e.message || e)); }
-  if (phutTrongNgay(now) % 5 === 0) { try { theoDoiRong(now); } catch (e) { nk('theo_doi_loi', 'nơi tổng', 'Nhanh.vn 2 ngày', String(e && e.message || e)); } }
+  if (phutTrongNgay(now) % 5 === 0) { try { theoDoiRong(now); } catch (e) { nk('theo_doi_loi', 'nơi tổng', 'Nhanh.vn 72 giờ', String(e && e.message || e)); } }
   dem('nhanh_api|nơi tổng');
   if (moi) nk('nhanh_api', 'nơi tổng', 'Nhanh.vn API', ds.length + ' đơn từ ' + gioPhut(tuS * 1000) + ' · ' + ht + ' hoả tốc · ' + moi + ' đơn mới vào hàng chờ');
 }
 /* ---------- 1.1.7: THEO DÕI ĐƠN ĐÃ BÁO NHÓM QUA NHANH.VN (huỷ / huỷ sau khi xử lý / đã xử lý) ----------
    Vì sao: máy sàn chỉ báo huỷ khi đơn đã báo còn nằm trong danh sách chờ của nó; đơn huỷ sau khi đã xử lý
    (vd 587899426440251329 TikTok THHX 19/12) hoặc đơn do Nhanh.vn báo thay thì không ai báo huỷ.
-   NAPI_TT = { mã: [trạng thái, lúc thấy trạng thái này] } cho đơn trong hàng chờ và đơn đã báo nhóm (2 ngày). */
+   NAPI_TT = { mã: [trạng thái, lúc thấy trạng thái này] } cho đơn trong hàng chờ và đơn đã báo nhóm (72 giờ từ 1.2.3). */
 const NH_DA_XU_LY = [42, 43, 59, 60];                   // đang/đã đóng gói, đang chuyển, thành công
 const NH_KET_THUC = [60, 63, 64, 68, 61, 71, 72, 74];   // không cần theo dõi nữa (1.2: bỏ 58 – tài xế huỷ, đơn còn giao / còn có thể huỷ)
 const PHUT_CHO_MAY_BAO_HUY = 3;                          // (1.1.x; từ 1.2 dùng choHuyMs_: Shopee 5, TikTok 12, máy mất tín hiệu 1)
@@ -1574,14 +1577,15 @@ function donDaBao_(r) { return !!(r && (r.b || (r.ng && r.ng[0] && r.ng[0][2] ==
 // 1.2: "đơn đã báo nhóm" = bảng đơn ghi đã báo (b / nạp từ lịch sử Lark) HOẶC dấu bền DB| (tin đơn mới, tin ĐÃ XỬ LÝ gửi nhóm,
 // tin gộp đầu ngày). KHÔNG dùng M| một mình: M| cũng bật khi máy báo im "ĐÃ HUỶ trước khi báo" (E2).
 function daBaoNhom_(tatCa, r, ma) { return donDaBao_(r) || !!(tatCa && tatCa['DB|' + ma]); }
+const GIU_THEO_DOI_MS = 72 * 3600000;   // 1.2.3: theo dõi đơn đã báo nhóm 72 giờ (trước 48)
 function donCanTheoDoi_(tatCa, now) {
   const o = {};
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const x = donDocNgay(tatCa, ngayVN(now - i * 86400000));
     Object.keys(x).forEach(function (m) {
       const r = x[m];
       if (!daBaoNhom_(tatCa, r, m) || r.huy || (r.nt && NH_KET_THUC.indexOf(r.nt) >= 0 && !canGtb_(r))) return;   // 1.2.2: đơn chờ tin giao thất bại vẫn theo dõi
-      if (now - (r.tc || r.b || 0) > 2 * 86400000) return;
+      if (now - (r.tc || r.b || 0) > GIU_THEO_DOI_MS) return;
       o[m] = r;
     });
   }
@@ -1682,8 +1686,8 @@ function theoDoiNhanh(now, ttMoi, snap, ccMoi) {
       if (canDg && !x.dg) x.dg = t;
     });
   });
-  // giữ NAPI_TT gọn: chỉ mã trong 2 ngày, dưới 8,5 KB
-  if (!doi) doi = Object.keys(tt).some(function (m) { return now - tt[m][1] > 2 * 86400000; });
+  // giữ NAPI_TT gọn: chỉ mã trong 72 giờ (1.2.3), dưới 8,5 KB
+  if (!doi) doi = Object.keys(tt).some(function (m) { return now - tt[m][1] > GIU_THEO_DOI_MS; });
   if (doi) ghiNapiTT_(tt, now);
 }
 // 5 phút/lần: đọc trạng thái đơn đã báo tạo trước 3 giờ (vòng 1 phút chỉ thấy đơn tạo trong 3 giờ).
@@ -1691,18 +1695,19 @@ function theoDoiRong(now) {
   const theo = donCanTheoDoi_(P().getProperties(), now);
   const cu = Object.keys(theo).map(function (m) { return theo[m].tc || theo[m].b || now; }).filter(function (t) { return now - t > 3 * 3600000 - 120000; });
   if (!cu.length) return;
-  const tu = Math.floor(Math.max(Math.min.apply(null, cu) - 60000, now - 2 * 86400000) / 1000), den = Math.floor((now - 3 * 3600000 + 120000) / 1000);
-  const ttMoi = {}, ccMoi = {}; let next = null;
-  for (let trang = 0; trang < 6; trang++) {
+  const tu = Math.floor(Math.max(Math.min.apply(null, cu) - 60000, now - GIU_THEO_DOI_MS) / 1000), den = Math.floor((now - 3 * 3600000 + 120000) / 1000);
+  const ttMoi = {}, ccMoi = {}; let next = null, trang = 0;
+  for (trang = 0; trang < 8; trang++) {   // 1.2.3: 8 trang (72 giờ ~ 400 đơn Nhanh.vn)
     const pg = { size: 100 }; if (next) pg.next = next;
     const j = nhanhGoi('/order/list', { filters: { createdAtFrom: tu, createdAtTo: den }, paginator: pg });
-    if (j.code !== 1) { nk('theo_doi_loi', 'nơi tổng', 'Nhanh.vn 2 ngày', String(j.errorCode || '') + ' ' + sach(JSON.stringify(j.messages || ''), 100)); return; }
+    if (j.code !== 1) { nk('theo_doi_loi', 'nơi tổng', 'Nhanh.vn 72 giờ', String(j.errorCode || '') + ' ' + sach(JSON.stringify(j.messages || ''), 100)); return; }
     const ds = Array.isArray(j.data) ? j.data : Object.keys(j.data || {}).map(function (k) { return j.data[k]; });
     ds.forEach(function (o) { const d = bcDon(o); if (d && d.tt && theo[d.ma]) { ttMoi[d.ma] = d.tt; if (d.cc) ccMoi[d.ma] = 1; } });
     next = j.paginator && j.paginator.next;
     if (!next) break;
     Utilities.sleep(300);
   }
+  if (next) lanMot('THEO_DOI_THIEU', function () { nk('theo_doi_loi', 'nơi tổng', 'Nhanh.vn 72 giờ', 'đọc hết 8 trang vẫn còn trang sau — đơn cũ nhất có thể chưa được xét (đối soát mỗi giờ vẫn xét đơn từ 20:40 hôm trước)'); });   // 1.2.3
   theoDoiNhanh(now, ttMoi, null, ccMoi);
 }
 function nhanhLoi(now, loi) {
@@ -2490,7 +2495,7 @@ function htmlNhip_(now, tatCa) {
 // --- Chỗ 3: ĐỐI SOÁT Nhanh.vn ↔ đơn đã báo nhóm ↔ tin huỷ (8:07…20:07 mỗi giờ + 21:05 tổng kết).
 // Đơn hoả tốc chưa xử lý mà chưa báo nhóm sau 15 phút -> gửi bù; đơn đã báo mà khách huỷ chưa có tin huỷ -> gửi bù tin huỷ.
 function donTim_(tatCa, ma, now) {
-  for (let i = 0; i < 3; i++) { const x = donDocNgay(tatCa, ngayVN(now - i * 86400000)); if (x[ma]) return x[ma]; }
+  for (let i = 0; i < 4; i++) { const x = donDocNgay(tatCa, ngayVN(now - i * 86400000)); if (x[ma]) return x[ma]; }   // 1.2.3: 4 ngày
   return null;
 }
 function nhanhDocKhoang_(tu, den, trangMax) {   // đọc đơn Nhanh.vn tạo trong [tu, den] (giây), có phân trang
@@ -2517,9 +2522,9 @@ function tinDonNhanh_(o, ma, san, shop, tMs, ghiChu) {
   const moc = tMs ? Utilities.formatDate(new Date(tMs), CFG.TZ, 'HH:mm - dd/MM/yyyy') + ' - ' : '';
   return '1 đơn hoả tốc ' + shop + ' ' + (san === 'tiktok' ? 'TikTok' : san === 'shopee' ? 'Shopee' : san || 'sàn') + ': ' + DP.HANG + '\n' + moc + ma + '\n(' + ghiChu + ')';
 }
-// 1.2: ghi NAPI_TT gọn (mã trong 2 ngày, dưới 8,5 KB).
+// 1.2: ghi NAPI_TT gọn (mã trong 72 giờ từ 1.2.3, dưới 8,5 KB).
 function ghiNapiTT_(tt, now) {
-  Object.keys(tt).forEach(function (m) { if (now - tt[m][1] > 2 * 86400000) delete tt[m]; });
+  Object.keys(tt).forEach(function (m) { if (now - tt[m][1] > GIU_THEO_DOI_MS) delete tt[m]; });   // 1.2.3: 72 giờ
   const ks = Object.keys(tt).sort(function (a, b) { return tt[a][1] - tt[b][1]; });
   while (ks.length > 1 && soByte(JSON.stringify(tt)) > 8500) delete tt[ks.shift()];
   ghiJ('NAPI_TT', tt);
