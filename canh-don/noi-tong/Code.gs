@@ -1,5 +1,13 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.2.4 (25/12/2026) — ĐỐI SOÁT GỬI BÙ "ĐÃ XỬ LÝ" (anh Cao 25/12 21:44: "Vậy thì cần báo “Đã xử lý trong … phút” chứ!"):
+                            đơn ban ngày kho đã xử lý / đang giao / đã giao (carrierCode, Nhanh.vn 42/43/58/59/60, hoặc máy ghi
+                            xl) mà NHÓM CHƯA CÓ TIN NÀO -> đối soát gửi bù đúng 1 tin "ĐÃ XỬ LÝ trong vòng N phút" (N = số phút máy
+                            đo; không có thì "trong vòng khoảng N phút" tính tới lúc nơi tổng đầu thấy carrierCode, hoặc tới lúc gửi).
+                            Trước đây các đơn này chỉ được đếm "xử lý xong không cần báo". Giữ nguyên: đơn đêm (anh chọn C 21:47:
+                            tin gộp đầu ngày, không tin lẻ), đơn huỷ / máy ghi huỷ trước khi báo (luật 1), đơn thất bại / hoàn trước
+                            khi nhóm biết. Tin đối soát tách rõ từng nhóm, bỏ chữ "xử lý xong không cần báo". Chỉ đơn đặt từ 26/12.
+                            Thêm ?xem=don&tai=1: bảng đơn 30 ngày dạng chữ để đối chiếu.
    Bản 1.2.3 (25/12/2026) — THEO DÕI ĐƠN ĐÃ BÁO NHÓM 72 GIỜ (trước 48, anh Cao chọn B 25/12 12:02): đơn thật giao thất
                             bại sau 43,2 và 47,7 giờ. donCanTheoDoi_ / donTim_ đọc bảng đơn 4 ngày, theoDoiRong đọc Nhanh.vn
                             72 giờ (tối đa 8 trang, thiếu trang thì ghi nhật ký), NAPI_TT giữ 72 giờ (vẫn ≤ 8,5 KB).
@@ -191,7 +199,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2.3',
+  PHIEN_BAN: '1.2.4',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -576,7 +584,7 @@ function trungTheoMa_(text, ma, c) {
   if (/^KHÁCH XIN HUỶ /.test(text)) return co('XH|', false);
   if (/^GIAO THẤT BẠI /.test(text)) return co('GTB|', false);   // 1.2.2
   if (/^\(GẤP\) /.test(text)) return co('GAP|', false);
-  if (/^ĐÃ XỬ LÝ trong vòng \d+ phút \(/.test(text)) return ma.every(function (m) { return P().getProperty('DB|' + m); });
+  if (/^ĐÃ XỬ LÝ trong vòng (?:khoảng )?\d+ phút \(/.test(text)) return ma.every(function (m) { return P().getProperty('DB|' + m); });
   if (/^✅ Trước \S+ đã xử lý/.test(text)) return co('M|', true);
   return false;
 }
@@ -587,7 +595,7 @@ function danhDauDaGui_(may, dich, text, body) {
   const ma = maDon(text), c = CacheService.getScriptCache(), now = Date.now();
   if (ma.length && dich !== 'he_thong') ma.forEach(function (m) { c.put('M|' + m, '1', 21600); });
   if (dich === 'don' && ma.length) {
-    if (/^\d+ đơn hoả tốc /.test(text) || /^ĐÃ XỬ LÝ trong vòng \d+ phút \(/.test(text) || /^✅ Trước \S+ đã xử lý/.test(text)) {
+    if (/^\d+ đơn hoả tốc /.test(text) || /^ĐÃ XỬ LÝ trong vòng (?:khoảng )?\d+ phút \(/.test(text) || /^✅ Trước \S+ đã xử lý/.test(text)) {
       const o = {}; ma.forEach(function (m) { o['DB|' + m] = String(now); });
       try { P().setProperties(o); } catch (e) { nk('kho_day', 'nơi tổng', 'DB|', ma.join(',') + ' · ' + String(e && e.message || e)); }
     }
@@ -621,7 +629,7 @@ function tinIm(may, text) {
   ma.forEach(function (m) { c.put('M|' + m, '1', 21600); });
   let m;
   if (/^ĐÃ HUỶ /.test(text)) ma.forEach(function (x) { donSua(x, true, function (r) { r.huy = 1; donTinHieu(r, may.ten, 'h', Date.now()); }); });
-  else if ((m = /^ĐÃ XỬ LÝ trong vòng (\d+) phút/.exec(text))) ma.forEach(function (x) { donSua(x, false, function (r) { r.xl = Number(m[1]) || -1; }); });
+  else if ((m = /^ĐÃ XỬ LÝ trong vòng (?:khoảng )?(\d+) phút/.exec(text))) ma.forEach(function (x) { donSua(x, false, function (r) { r.xl = Number(m[1]) || -1; }); });
   nk('tin_im', may.ten, ma.join(','), sach(text, 160));
   return { ok: true, im: true };
 }
@@ -686,7 +694,7 @@ function tinDuPhong_(loai, o) {
   const moc = tc ? dpHm_(tc) + ' - ' + dpDmy_(tc) + ' - ' : '';
   let text = '', the = null;
   if (loai === 'don') text = '1 đơn hoả tốc ' + TEN + ': ' + DP.HANG + '\n' + moc + ma + (ttTre ? ' (thanh toán ' + dpHm_(goc) + ')' : '');
-  else if (loai === 'xl') text = 'ĐÃ XỬ LÝ trong vòng ' + o.phut + ' phút (1 đơn hoả tốc ' + TEN + ': ' + DP.HANG + ' | ' + ma + ')';
+  else if (loai === 'xl') text = 'ĐÃ XỬ LÝ trong vòng ' + (o.khoang ? 'khoảng ' : '') + o.phut + ' phút (1 đơn hoả tốc ' + TEN + ': ' + DP.HANG + ' | ' + ma + ')';
   else if (loai === 'gap') text = '(GẤP) ' + ma + ' ' + TEN + ' chỉ còn ' + o.phut + ' phút để xử lý đơn hoả tốc <at user_id="all">Tất cả</at>';
   else if (loai === 'qh') text = '(GẤP) ' + ma + ' ' + TEN + ' ĐÃ QUÁ HẠN xử lý đơn hoả tốc';
   else if (loai === 'huy' || loai === 'huy_xl') text = 'ĐÃ HUỶ ' + (loai === 'huy_xl' ? 'SAU KHI XỬ LÝ ' : '') + '1 đơn hoả tốc ' + TEN + '\n(' + DP.HANG + '\n' + moc + ma + ')';
@@ -695,7 +703,7 @@ function tinDuPhong_(loai, o) {
   try {
     if (loai === 'don') the = theMay_('orange', '🔥 ' + TN + ' · 1 đơn', '',
       (ttTre ? 'đặt ' : '') + (tc ? dpHm_(tc) + ' ' + dpDm_(tc) + ' · ' : '') + (ttTre ? 'thanh toán ' + dpHm_(goc) + ' · ' : '') + ma + ' · hoả tốc · dự phòng', boMd_(ma));
-    else if (loai === 'xl') the = theMay_('green', '✅ Đã xử lý trong ' + o.phut + ' phút · ' + ma, '', ma + ' · hoả tốc · ' + TN + ' · dự phòng');
+    else if (loai === 'xl') the = theMay_('green', '✅ Đã xử lý trong ' + (o.khoang ? 'khoảng ' : '') + o.phut + ' phút · ' + ma, '', ma + ' · hoả tốc · ' + TN + ' · dự phòng');
     else if (loai === 'gap') the = theMay_('red', '🚨 GẤP ' + o.phut + ' phút · ' + TN, '<at id=all></at>', 'Đơn hoả tốc sắp hết hạn xử lý · dự phòng', boMd_(ma));
     else if (loai === 'qh') the = theMay_('red', '⛔ ' + TN + ' · quá hạn · ' + ma, '', 'Đơn hoả tốc đã quá hạn xử lý · dự phòng');
     else if (loai === 'huy' || loai === 'huy_xl') the = theMay_('grey', '❌ Đã huỷ ' + (loai === 'huy_xl' ? 'sau khi xử lý ' : '') + '· ' + ma, '', ma + ' · hoả tốc · ' + TN + ' · dự phòng');
@@ -1312,6 +1320,7 @@ function doGet(e) {
   e = e || { parameter: {} }; e.parameter = e.parameter || {};
   if (e.parameter.xem === 'nk') return trangNhatKy(e, P().getProperties());
   if (e.parameter.xem === 'bc') return trangBaoCao(P().getProperties());
+  if (e.parameter.xem === 'don' && e.parameter.tai === '1') return taiDon_(P().getProperties());   // 1.2.4: bảng đơn 30 ngày dạng chữ (để đối chiếu)
   if (e.parameter.xem === 'don') return trangDon(P().getProperties());
   if (e.parameter.accessCode) return nhanTuNhanh(e.parameter.accessCode, e.parameter.verifyCode);
   if (e.parameter.dong_ghep === '1') { P().deleteProperty('GHEP_MO'); try { CacheService.getScriptCache().remove('TRANG_VUNG'); } catch (x) {} nk('ghep', 'trang nơi tổng', '', 'đóng cửa ghép'); }
@@ -1577,6 +1586,7 @@ function donDaBao_(r) { return !!(r && (r.b || (r.ng && r.ng[0] && r.ng[0][2] ==
 // 1.2: "đơn đã báo nhóm" = bảng đơn ghi đã báo (b / nạp từ lịch sử Lark) HOẶC dấu bền DB| (tin đơn mới, tin ĐÃ XỬ LÝ gửi nhóm,
 // tin gộp đầu ngày). KHÔNG dùng M| một mình: M| cũng bật khi máy báo im "ĐÃ HUỶ trước khi báo" (E2).
 function daBaoNhom_(tatCa, r, ma) { return donDaBao_(r) || !!(tatCa && tatCa['DB|' + ma]); }
+const BU_XL_TU = Date.parse('2026-12-26T00:00:00+07:00');   // 1.2.4: gửi bù ĐÃ XỬ LÝ chỉ cho đơn đặt từ 26/12 (lên bản tối 25/12)
 const GIU_THEO_DOI_MS = 72 * 3600000;   // 1.2.3: theo dõi đơn đã báo nhóm 72 giờ (trước 48)
 function donCanTheoDoi_(tatCa, now) {
   const o = {};
@@ -2320,6 +2330,15 @@ function htmlDonHomNay(now, tatCa) {
   return '<h3>Đơn hoả tốc hôm nay (' + ds.length + ') · <a class="nut" href="' + urlApp() + '?xem=don">Lịch sử 30 ngày</a></h3>'
     + '<table class="don">' + DON_DAU + (ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm nay chưa có đơn hoả tốc nào.</td></tr>') + '</table>';
 }
+// 1.2.4: tải bảng đơn 30 ngày dạng chữ (mỗi dòng: ngày, mã, JSON bản ghi) – cùng dữ liệu trang "Lịch sử 30 ngày", để đối chiếu từng đơn.
+function taiDon_(tatCa) {
+  const now = Date.now(), out = ['ngay\tma\tban_ghi'];
+  for (let i = 0; i < 30; i++) {
+    const ng = ngayVN(now - i * 86400000), x = donDocNgay(tatCa, ng);
+    Object.keys(x).forEach(function (m) { out.push(ng + '\t' + m + '\t' + JSON.stringify(x[m])); });
+  }
+  return ContentService.createTextOutput(out.join('\n')).setMimeType(ContentService.MimeType.TEXT);
+}
 function trangDon(tatCa) {
   const now = Date.now(); let h = '', tong = 0;
   for (let i = 0; i < 30; i++) {
@@ -2540,7 +2559,7 @@ function doiSoat(now, tongKet, thu) {   // thu = true: chỉ đếm, không gử
   const doc = nhanhDocKhoang_(Math.floor(tuMs / 1000), Math.floor(now / 1000), 10);
   if (!doc.ok) { nk('doi_soat_loi', 'nơi tổng', 'Nhanh.vn', doc.loi); return doc; }
   const tatCa = P().getProperties(), c = CacheService.getScriptCache(), cho = docJ('CHO_NHANH', []), da = docJ('NAPI_DA', {}), tt = docJ('NAPI_TT', {});
-  const kq = { tong: 0, bao: 0, huyTruoc: 0, xlKhongBao: 0, dangCho: 0, moi: 0, choMay: 0, giaoHong: 0, buBao: [], buXl: [], buHuy: [], lech: [] };
+  const kq = { tong: 0, bao: 0, baoXl: 0, baoGop: 0, huyTruoc: 0, huyMay: 0, demGop: 0, hongTruoc: 0, cuXl: 0, dangCho: 0, moi: 0, choMay: 0, giaoHong: 0, buBao: [], buXl: [], buHuy: [], lech: [] };   // 1.2.4: bỏ xlKhongBao
   const gio = trongGio(now), dauCa = dauCaHomNay(now);
   let doiTT = false;
   doc.ds.forEach(function (o) {
@@ -2550,7 +2569,7 @@ function doiSoat(now, tongKet, thu) {   // thu = true: chỉ đếm, không gử
     if (tMs && tMs < tuMs) return;
     const d = bcDon(o); if (!d || d.shop === '?') return;
     kq.tong++;
-    const cu = tt[d.ma];                                              // ghi trạng thái + lần đầu thấy carrierCode (để chờ / tính phút)
+    const cu = tt[d.ma], ccTruoc = (cu && cu[2]) || 0;               // ghi trạng thái + lần đầu thấy carrierCode (để chờ / tính phút); 1.2.4: ccTruoc = thấy từ lượt trước
     if (d.tt && (!cu || cu[0] !== d.tt)) { tt[d.ma] = [d.tt, now, (cu && cu[2]) || 0]; doiTT = true; }
     if (d.cc && tt[d.ma] && !tt[d.ma][2]) { tt[d.ma][2] = now; doiTT = true; }
     const r = donTim_(tatCa, d.ma, now), daBao = daBaoNhom_(tatCa, r, d.ma);
@@ -2570,20 +2589,30 @@ function doiSoat(now, tongKet, thu) {   // thu = true: chỉ đếm, không gử
       return;
     }
     if (daBao && r && NH_THAT_BAI.indexOf(d.tt) >= 0 && !thu) xetGtb_(tatCa, now, d.ma, r, d.tt, tt[d.ma] && tt[d.ma][0] === d.tt ? tt[d.ma][1] : now, 'nơi tổng (đối soát)');   // 1.2.2: tự kiểm tin giao thất bại
-    if (daBao || c.get('M|' + d.ma)) { kq.bao++; return; }           // nhóm đã biết / máy đã nhắc mã (kể cả tin im)
-    if (r && (r.xl || r.huy)) { kq.xlKhongBao++; return; }          // máy sàn đã ghi xử lý/huỷ trước khi báo
-    if (NH_XONG.indexOf(d.tt) >= 0 || NH_DA_XU_LY.indexOf(d.tt) >= 0) { kq.xlKhongBao++; return; }
+    if (daBao || c.get('M|' + d.ma)) {                                // nhóm đã biết / máy đã nhắc mã (kể cả tin im)
+      kq.bao++;
+      if (r && r.xl > 0) kq.baoXl++; else if (r && r.xl === -1) kq.baoGop++;   // 1.2.4: tách tin ĐÃ XỬ LÝ / tin gộp đầu ngày
+      return;
+    }
+    if (r && r.huy) { kq.huyMay++; return; }                         // máy sàn ghi huỷ trước khi báo: luật 1, không báo
+    if (NH_THAT_BAI.indexOf(d.tt) >= 0) { kq.hongTruoc++; return; }  // thất bại / hoàn trước khi nhóm biết: luật hiện có, không báo
+    // 1.2.4: kho đã xử lý (carrierCode, Nhanh.vn đóng gói / đang giao / đã giao / tài xế huỷ chờ giao lại, máy ghi xl) mà nhóm
+    // chưa có tin nào -> gửi bù "ĐÃ XỬ LÝ" (trước: chỉ đếm "xử lý xong không cần báo"). Đơn đêm vẫn để tin gộp đầu ngày.
+    const daXl = !!d.cc || NH_DA_XU_LY.indexOf(d.tt) >= 0 || d.tt === 58 || !!(r && r.xl);
     if (cho.some(function (x) { return x.ma === d.ma; }) || c.get('GL|' + d.ma)) { kq.dangCho++; return; }
     if (!tMs) { kq.lech.push(d.ma + ' (không đọc được giờ tạo, chưa gửi bù)'); return; }
     if (now - tMs < 15 * 60000) { kq.moi++; return; }
-    if (d.cc && tMs < dauCa) { kq.xlKhongBao++; return; }           // đơn đêm đã xử lý: thuộc tin gộp đầu ngày
-    if (!d.cc && dpGiuTT_().indexOf(d.tt) >= 0) { kq.lech.push(d.ma + ' (' + d.shop + ' ' + tenSan(d.san) + ', Nhanh.vn ' + d.tt + ' chưa xác nhận, chưa gửi bù)'); return; }
+    if (daXl && tMs < dauCa) { kq.demGop++; return; }                // đơn đêm đã xử lý: tin gộp đầu ngày (anh chọn C 25/12 21:47)
+    if (daXl && tMs < BU_XL_TU) { kq.cuXl++; return; }               // 1.2.4: đơn đặt trước khi lên bản: không gửi bù loạt tin cũ
+    if (!daXl && dpGiuTT_().indexOf(d.tt) >= 0) { kq.lech.push(d.ma + ' (' + d.shop + ' ' + tenSan(d.san) + ', Nhanh.vn ' + d.tt + ' chưa xác nhận, chưa gửi bù)'); return; }
     if (!gio) { kq.lech.push(d.ma + ' (' + d.shop + ' ' + tenSan(d.san) + ', chưa báo, ngoài giờ canh)'); return; }
-    if (d.cc) {
+    if (daXl) {
       if (thu) { kq.buXl.push(d.ma + '?'); return; }
-      const ccT = (tt[d.ma] && tt[d.ma][2]) || now, phut = Math.max(1, Math.ceil((ccT - tMs) / 60000));
-      const g = guiDuPhong_('nơi tổng (đối soát)', tinDuPhong_('xl', { ma: d.ma, san: d.san, shop: d.shop, tc: tMs, goc: tMs, phut: phut }), d.ma);
-      nk('doi_soat_bu_xl', 'nơi tổng', d.ma, (g.ok ? (g.gui_lai ? 'xếp hàng gửi lại' : 'đã gửi bù') : 'lỗi ' + g.loi) + ' · ĐÃ XỬ LÝ trong ' + phut + ' phút (tới lần đầu nơi tổng thấy carrierCode) · Nhanh.vn ' + d.tt);
+      // số phút: máy đo (r.xl) -> tới lúc nơi tổng đầu thấy carrierCode -> không rõ thì "khoảng", tính tới lúc gửi
+      const ccT = ccTruoc, khoang = !(r && r.xl > 0);                  // chỉ máy đo mới biết giờ xử lý thật; còn lại là giới hạn trên -> "khoảng"
+      const phut = r && r.xl > 0 ? r.xl : Math.max(1, Math.ceil(((ccT || now) - tMs) / 60000));
+      const g = guiDuPhong_('nơi tổng (đối soát)', tinDuPhong_('xl', { ma: d.ma, san: d.san, shop: d.shop, tc: tMs, goc: tMs, phut: phut, khoang: khoang }), d.ma);
+      nk('doi_soat_bu_xl', 'nơi tổng', d.ma, (g.ok ? (g.gui_lai ? 'xếp hàng gửi lại' : g.trung ? 'trùng, nhóm đã có tin' : 'đã gửi bù') : 'lỗi ' + g.loi) + ' · ĐÃ XỬ LÝ trong ' + (khoang ? 'khoảng ' : '') + phut + ' phút (' + (r && r.xl > 0 ? 'máy đo' : ccT ? 'tới lần đầu nơi tổng thấy carrierCode' : 'không rõ giờ xử lý, tính tới lúc gửi') + ') · Nhanh.vn ' + d.tt);
       if (g.ok) { kq.buXl.push(d.ma); da[d.ma] = now; } else kq.lech.push(d.ma + ' (gửi bù ĐÃ XỬ LÝ lỗi)');
       return;
     }
@@ -2595,7 +2624,8 @@ function doiSoat(now, tongKet, thu) {   // thu = true: chỉ đếm, không gử
   if (thu) { kq.ok = true; kq.thu = true; return kq; }
   if (doiTT) ghiNapiTT_(tt, now);
   if (kq.buBao.length || kq.buXl.length) ghiJ('NAPI_DA', da);
-  const tom = kq.tong + ' đơn hoả tốc · đã báo ' + kq.bao + ' · huỷ trước khi báo ' + kq.huyTruoc + ' · xử lý xong không cần báo ' + kq.xlKhongBao
+  const tom = kq.tong + ' đơn hoả tốc · đã báo nhóm ' + kq.bao + (kq.baoXl || kq.baoGop ? ' (tin ĐÃ XỬ LÝ ' + kq.baoXl + ', tin gộp đầu ngày ' + kq.baoGop + ')' : '')
+    + ' · huỷ trước khi báo ' + (kq.huyTruoc + kq.huyMay) + (kq.demGop ? ' · đơn đêm đã xử lý, không tin lẻ ' + kq.demGop : '') + (kq.hongTruoc ? ' · thất bại/hoàn trước khi nhóm biết ' + kq.hongTruoc : '') + (kq.cuXl ? ' · đã xử lý mà nhóm chưa có tin (đơn trước 26/12, không gửi bù) ' + kq.cuXl : '')
     + ' · đang chờ ' + kq.dangCho + ' · mới đặt ' + kq.moi + (kq.choMay ? ' · huỷ đang chờ máy báo ' + kq.choMay : '') + (kq.giaoHong ? ' · huỷ sau khi giao đi (không báo) ' + kq.giaoHong : '')
     + ' · gửi bù ' + kq.buBao.length + ' tin đơn, ' + kq.buXl.length + ' tin đã xử lý, ' + kq.buHuy.length + ' tin huỷ' + (kq.lech.length ? ' · lệch ' + kq.lech.length : '') + (doc.thieu ? ' · Nhanh.vn còn trang chưa đọc' : '');
   nk('doi_soat', 'nơi tổng', tongKet ? 'tổng kết ngày' : 'mỗi giờ', tom);
