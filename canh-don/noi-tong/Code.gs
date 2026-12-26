@@ -1,5 +1,10 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.2.7 (26/12/2026) — anh Cao bấm "A. Hãy làm hết" (26/12 09:07), tiếp phần bớt tin nhóm Cao hệ thống:
+                            1) Tin đăng xuất / hộp xác minh chờ 5 phút: máy tự đăng nhập lại / canh lại trong 5 phút thì chỉ ghi
+                            nhật ký; quá 5 phút mới gửi nhóm (HT_GIU). 2) Tin "✅ đã tự cập nhật lên bản" từng shop chỉ ghi nhật ký
+                            (giữ "Báo cáo lên bản mới" sau 2 giờ). 3) Tin "💬 đã nhắn nhắc size" chỉ ghi nhật ký (máy vẫn nhắn khách;
+                            tin "chưa gửi được, cần nhắn tay" vẫn gửi). Đối soát 21:05 giữ mỗi ngày.
    Bản 1.2.6 (26/12/2026) — BỚT TIN NHÓM CAO HỆ THỐNG (anh Cao 26/12: "xem các báo cáo nào không cần thiết thì loại bỏ"):
                             1) Máy Cao mất mạng: trước gửi 1 tin "Máy của Cao ngừng canh" + 4 tin "SHOP · không máy nào canh được"
                             mỗi 5 phút (25/12 07:45: 10 tin cảnh báo + 5 tin hồi phục cho 12 phút mất mạng). Nay shop chỉ có máy
@@ -208,7 +213,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2.6',
+  PHIEN_BAN: '1.2.7',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -562,6 +567,19 @@ function guiTin(may, d) {
     let lb = null; try { lb = CacheService.getScriptCache().get('LENBAN|' + tenK(may.ten)); } catch (e) {}
     if (lb) { nk('tin_he_thong_bo', may.ten, 'lên bản ' + lb, sach(text, 120)); return { ok: true, im: true }; }
   }
+  // 1.2.7 (anh Cao 26/12 bấm "A. Hãy làm hết"): máy tự cập nhật bản ("✅ đã tự cập nhật lên bản X") và máy đã tự nhắn khách
+  // nhắc size ("💬 MÃ · …") chỉ ghi nhật ký; báo cáo tổng "Báo cáo lên bản mới" sau 2 giờ vẫn gửi, tin nhắc size CHƯA gửi
+  // được (cần nhắn tay) vẫn gửi. Tin đăng xuất / hộp xác minh chờ 5 phút: máy tự đăng nhập lại / canh lại trong 5 phút thì
+  // cả hai tin chỉ ghi nhật ký; quá 5 phút chưa hồi phục thì gửi tin cần người như cũ (giuTinHT_ / xuLyHtGiu_).
+  if (dich === 'he_thong' && !d.daGiu) {
+    if (/đã tự cập nhật lên bản [\d.]+/.test(text)) { nk('tin_he_thong_bo', may.ten, 'lên bản', sach(text, 120)); return { ok: true, im: true }; }
+    if (/(^|— )💬 [0-9A-Z]{10,22} · /.test(text)) { nk('tin_he_thong_bo', may.ten, 'nhắc size đã gửi', sach(text, 120)); return { ok: true, im: true }; }
+    if (laTinCanNguoi_(text)) { if (giuTinHT_(may, text, d.body)) return { ok: true, giu: true }; }
+    else if (laTinHoiPhuc_(text)) {
+      const n = boGiuTinHT_(may, text);
+      if (n) { nk('tin_he_thong_bo', may.ten, 'tự hồi phục trong ' + HT_CHO_PHUT + ' phút', n + ' tin cần người + tin hồi phục: ' + sach(text, 100)); return { ok: true, im: true }; }
+    }
+  }
   const ma = maDon(text);
   const khoa = khoaTrung(dich, text);
   const c = CacheService.getScriptCache();
@@ -594,6 +612,51 @@ function guiTin(may, d) {
   danhDauDaGui_(may, dich, text, d.body);
   nk(dich === 'don' ? 'bao_don' : dich === 'qua_han' ? 'bao_qua_han' : 'bao_he_thong', may.ten, ma.join(','), text);
   return { ok: true };
+}
+// 1.2.7: tin hệ thống "cần người" (đăng xuất / mất phiên / hộp xác minh) chờ HT_CHO_PHUT phút trong HT_GIU trước khi gửi nhóm.
+const HT_CHO_PHUT = 5;
+function laTinCanNguoi_(t) { return !/✅|đã canh lại|đã tự đăng nhập lại/.test(t) && /đăng xuất|mất phiên|hộp xác minh|cần xác minh|captcha/i.test(t); }
+function laTinHoiPhuc_(t) { return /đã canh lại|đã tự đăng nhập lại/.test(t); }
+function htKhoa_(ten, t) {
+  return { m: tenK(ten), s: /tiktok/i.test(t) ? 'tiktok' : /shopee/i.test(t) ? 'shopee' : /lazada/i.test(t) ? 'lazada' : '?', h: /\bTHHX\b/i.test(t) ? 'THHX' : /\bSMH\b/i.test(t) ? 'SMH' : '' };
+}
+function giuTinHT_(may, text, body) {
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return false;   // khoá bận -> gửi ngay như cũ
+  try {
+    const ds = docJ('HT_GIU', []);
+    if (ds.length >= 20) return false;
+    let b = body && typeof body === 'object' ? body : null;
+    if (b && JSON.stringify(b).length > 3000) b = null;
+    ds.push({ t: Date.now(), ten: String(may.ten || '?'), text: text, body: b });
+    ghiJ('HT_GIU', ds);
+  } catch (e) { return false; } finally { try { lock.releaseLock(); } catch (x) {} }
+  nk('tin_he_thong_cho', may.ten, '', 'chờ ' + HT_CHO_PHUT + ' phút xem máy tự hồi phục · ' + sach(text, 120));
+  return true;
+}
+function boGiuTinHT_(may, text) {
+  const k = htKhoa_(may.ten, text), lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return 0;
+  try {
+    const ds = docJ('HT_GIU', []);
+    const con = ds.filter(function (x) { const g = htKhoa_(x.ten, x.text); return !(g.m === k.m && (g.s === k.s || k.s === '?') && (!g.h || !k.h || g.h === k.h)); });
+    if (con.length === ds.length) return 0;
+    ghiJ('HT_GIU', con);
+    return ds.length - con.length;
+  } catch (e) { return 0; } finally { try { lock.releaseLock(); } catch (x) {} }
+}
+function xuLyHtGiu_(now) {
+  const ds = docJ('HT_GIU', []);
+  if (!ds.length || !ds.some(function (x) { return now - x.t >= HT_CHO_PHUT * 60000; })) return;
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return;
+  let den = [];
+  try {
+    const moi = docJ('HT_GIU', []);
+    den = moi.filter(function (x) { return now - x.t >= HT_CHO_PHUT * 60000; });
+    ghiJ('HT_GIU', moi.filter(function (x) { return now - x.t < HT_CHO_PHUT * 60000; }));
+  } finally { try { lock.releaseLock(); } catch (x) {} }
+  den.forEach(function (x) {
+    const kq = guiTin({ ten: x.ten }, { dich: 'he_thong', text: x.text, body: x.body || undefined, daGiu: 1 });
+    nk('tin_he_thong_gui', x.ten, '', 'quá ' + HT_CHO_PHUT + ' phút chưa tự hồi phục -> ' + (kq.ok ? 'đã gửi nhóm' : 'lỗi ' + kq.loi) + ' · ' + sach(x.text, 100));
+  });
 }
 // 1.2: tin nhóm Hoả tốc này có trùng theo mã với tin đã gửi không (mọi mã trong tin đều đã có dấu tương ứng).
 function trungTheoMa_(text, ma, c) {
@@ -978,6 +1041,7 @@ function kiemTra_() {
   try { donDem(now); } catch (e) { nk('dem_loi', 'nơi tổng', '', String(e && e.message || e)); }
   try { if (trongGio(now) && phutTrongNgay(now) % CFG.NHANH_PHUT === 0) nhanhApi(now, snap); } catch (e) { nk('nhanh_api_loi', 'nơi tổng', 'Nhanh.vn API', String(e && e.message || e)); }
   try { xuLyChoNhanh(now, snap); } catch (e) { nk('cho_nhanh_loi', 'nơi tổng', '', String(e && e.message || e)); }
+  try { xuLyHtGiu_(now); } catch (e) { nk('ht_giu_loi', 'nơi tổng', '', String(e && e.message || e)); }   // 1.2.7
   if (trongGio(now)) {                                               // 1.2: dự phòng tin gộp đầu ngày + GẤP/QUÁ HẠN khi máy mất tín hiệu
     try { gopDauNgay_(now, snap); } catch (e) { nk('gop_du_phong_loi', 'nơi tổng', '', String(e && e.message || e)); }
     try { gapDuPhong_(now, snap); } catch (e) { nk('gap_du_phong_loi', 'nơi tổng', '', String(e && e.message || e)); }
