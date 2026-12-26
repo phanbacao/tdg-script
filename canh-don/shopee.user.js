@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn Shopee 🟠
 // @namespace    sonmochuong
-// @version      1.2.2
+// @version      1.2.3
 // @description  1 bản cho cả 2 shop Shopee (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn + chưa in nhãn → nơi tổng → Lark. Tab Shopee đóng/treo thì chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -37,6 +37,13 @@
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH 🟠" và "Canh đơn THHX" (tắt 2 bản cũ sau khi cài).
 
    ---------------------------------------------------------------------------
+   BẢN 1.2.3 (26/12/2026) — ĐỠ TỐN RAM (anh Cao: "việc mở quá nhiều tab cũng tốn ram", 26/12 10:55)
+   - Đo 26/12 11:44: tab Shopee ở 2 Chrome canh đơn ăn 0,6–1,1 GB vì chỉ tự làm mới trong giờ làm, ngoài giờ
+     trang cứ phình. Nay ngoài giờ cũng tự làm mới khi trang đã mở đủ 3 giờ (LAM_MOI_NGOAI_GIO_PHUT) và không
+     có ô đang gõ dở. Vẫn qua taiLaiAnToan: mất mạng / sàn không trả lời thì không tải lại; đang chạy vòng
+     kiểm thì hoãn; hàng chờ tin đã lưu sẵn nên không mất tin. Chạy ké (trang mượn) không tự tải lại như cũ.
+   Cách quay lại: đặt LAM_MOI_NGOAI_GIO_PHUT: 0 trong CAU_HINH (= như 1.2.2), hoặc cài lại bản 1.2.2.
+
    BẢN 1.2.2 (25/12/2026) — THEO DÕI 72 GIỜ (anh Cao chọn B, 25/12 12:02)
    - Sổ theo dõi đơn đã báo nhóm giữ 72 giờ (trước 48): kiểm 25/12 thấy đơn thật giao thất bại sau 43,2 giờ
      (584211089778640735) và 47,7 giờ (583503691949900909). Sổ đơn đã thấy (daThay, cờ 1 tin/đơn) giữ 4 ngày.
@@ -283,7 +290,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.2'; // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48). // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2.3'; // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48). // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -743,6 +750,7 @@
     // nhớ trang sau nhiều giờ chạy liền, giữ phiên đăng nhập tươi.
     LAM_MOI_TRANG_PHUT_MIN: 120,
     LAM_MOI_TRANG_PHUT_MAX: 180,
+    LAM_MOI_NGOAI_GIO_PHUT: 180,            // 1.2.3: ngoài giờ làm mới khi trang đã mở ≥ 180 phút (0 = không làm mới ngoài giờ)
     TIEN_TO_HE_THONG: '[Hệ thống] ',
     // Tên hệ thống này, in ngay sau [Hệ thống]. Sau này nhiều hệ thống cùng báo
     // về một nhóm thì nhân sự nhìn dòng đầu là biết phải đi xử lý ở đâu.
@@ -3401,6 +3409,7 @@
   // vòng kiểm tra thì hoãn từng phút, nhưng KHÔNG hoãn mãi (tối đa 10 lần) —
   // trước đây một lần kẹt là không bao giờ làm mới nữa. Hàng chờ tin Lark đã
   // lưu sẵn nên tải lại không làm mất tin nào.
+  const TAI_TRANG_LUC = Date.now();   // 1.2.3: dự phòng khi trình duyệt không có performance.timeOrigin
   function henLamMoi() {
     if (KE) return;
     const min = CAU_HINH.LAM_MOI_TRANG_PHUT_MIN || 60;
@@ -3408,7 +3417,14 @@
     const phut = min + Math.random() * (max - min);
     let hoan = 0;
     setTimeout(function thu() {
-      if (!trongGioLamViec() || coTabChinhKhac()) { setTimeout(thu, 10 * 60000); return; }
+      if (coTabChinhKhac()) { setTimeout(thu, 10 * 60000); return; }
+      // 1.2.3: ngoài giờ chỉ làm mới khi trang đã mở đủ LAM_MOI_NGOAI_GIO_PHUT và không có ô đang gõ dở
+      if (!trongGioLamViec()) {
+        const ngoai = CAU_HINH.LAM_MOI_NGOAI_GIO_PHUT || 0;
+        const tuoi = Date.now() - (performance.timeOrigin || TAI_TRANG_LUC);
+        const ae = document.activeElement, go = ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable);
+        if (!ngoai || tuoi < ngoai * 60000 || go) { setTimeout(thu, 10 * 60000); return; }
+      }
       // Bộ nhớ trình duyệt đầy: tự ý tải lại sẽ mất bản nhớ trong trang -> thôi
       if (khoDay) { setTimeout(thu, 30 * 60000); return; }
       if (dangChay && hoan < 10) { hoan++; setTimeout(thu, 60000); return; }
