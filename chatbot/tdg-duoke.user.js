@@ -332,7 +332,7 @@
     KB.rules = (tabs['QUY TẮC'] || []).map((o) => ({ id: col(o, 'mã'), loai: col(o, 'loại'), tu: col(o, 'từ nên tránh'), thay: col(o, 'từ thay thế'), qt: col(o, 'quy tắc'), ad: col(o, 'áp dụng cho') })).filter((r) => (r.loai || '').startsWith('thay') ? r.tu : r.qt);
     // (1.1.6) CÂU MẪU HỌC: câu nhân viên thật trả lời + bối cảnh (Claude chọn mỗi đêm, không cần Cao duyệt)
     KB.learn = (tabs['CÂU MẪU HỌC'] || []).map((o) => ({ id: col(o, 'mã'), th: col(o, 'thương hiệu'), nhom: col(o, 'nhóm sp'), gd: col(o, 'giai đoạn'), tinhHuong: col(o, 'tình huống đơn'), sauDat: col(o, 'ngày sau đặt'), sauGiao: col(o, 'ngày sau giao'), buoi: col(o, 'buổi'), san: col(o, 'sàn'), loaiHoi: col(o, 'loại câu hỏi'), hoi: col(o, 'khách hỏi'), tl: col(o, 'nhân viên trả lời'), bot: col(o, 'bot đã soạn'), baiHoc: col(o, 'bài học') })).filter((x) => x.tl && x.hoi);
-    try { localStorage.setItem(KB_KEY, JSON.stringify({ ...KB, tabs: {}, products: KB.products.map(({ ntoks, vtoks, ...p }) => p) })); } catch (e) { /* quá lớn thì bỏ cache */ }
+    { const kv = JSON.stringify({ ...KB, tabs: {}, products: KB.products.map(({ ntoks, vtoks, ...p }) => p) }); try { localStorage.setItem(KB_KEY, kv); } catch (e) { try { boNhoGon('kho tri thức'); localStorage.setItem(KB_KEY, kv); } catch (e2) { stepLog('kho', 'loi', 'C', { loi: e2, g: 'bộ nhớ trình duyệt đầy – không cất được bản lưu kho' }); } } } // (1.3.15) đầy bộ nhớ → dọn nhật ký cũ rồi cất lại
     finishKB();
     return KB;
   }
@@ -1341,11 +1341,18 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   // Không ghi tên khách, nội dung tin, mật khẩu hay mã truy cập. Tự bỏ dòng quá 7 ngày, giữ tối đa 2000 dòng. Xem: TDG.nk() / TDG.nkTom()
   const NK_KEY = 'tdg_nk_v1'; let NK_BUF = null, NK_T = 0;
   function nkAll() { if (!NK_BUF) { try { NK_BUF = JSON.parse(localStorage.getItem(NK_KEY) || '[]'); if (!Array.isArray(NK_BUF)) NK_BUF = []; } catch (e) { NK_BUF = []; } } return NK_BUF; }
-  function nkSave() { NK_T = 0; try { const now = Date.now(); NK_BUF = nkAll().filter((x) => now - x.t < 7 * 86400000).slice(-2000); localStorage.setItem(NK_KEY, JSON.stringify(NK_BUF)); } catch (e) { try { NK_BUF = nkAll().slice(-500); localStorage.setItem(NK_KEY, JSON.stringify(NK_BUF)); } catch (x) { } } }
+  function nkSave() { NK_T = 0; try { const now = Date.now(); NK_BUF = nkAll().filter((x) => now - x.t < 7 * 86400000).slice(-1200); localStorage.setItem(NK_KEY, JSON.stringify(NK_BUF)); } catch (e) { try { NK_BUF = nkAll().slice(-500); localStorage.setItem(NK_KEY, JSON.stringify(NK_BUF)); } catch (x) { } } }
   function stepLog(buoc, kq, pa, o) {
     try { o = o || {}; nkAll().push({ t: Date.now(), may: (() => { try { return localStorage.getItem('tdg_mid_' + EDITION) || ''; } catch (e) { return ''; } })(), v: VERSION, ed: EDITION, b: buoc, k: kq, pa: pa || 'A', ms: o.ms != null ? Math.round(o.ms) : null, loi: o.loi ? String(o.loi.message || o.loi).replace(/https?:\/\/\S+/g, '[link]').slice(0, 140) : '', g: o.g ? String(o.g).slice(0, 80) : '' }); if (!NK_T) NK_T = setTimeout(nkSave, 3000); } catch (e) { }
   }
   try { window.addEventListener('pagehide', () => { if (NK_T) { clearTimeout(NK_T); nkSave(); } }); } catch (e) { } // tải lại trang → ghi ngay, không mất dòng
+  // (1.3.15) BỘ NHỚ TRÌNH DUYỆT ĐẦY (khoảng 5 triệu ký tự / trang): bỏ bớt phần cũ của các nhật ký trên máy, giữ phần mới
+  function boNhoGon(vi) {
+    const cut = (k, n) => { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); if (Array.isArray(a) && a.length > n) localStorage.setItem(k, JSON.stringify(a.slice(-n))); } catch (e) { try { localStorage.removeItem(k); } catch (x) { } } };
+    cut('tdg_log_v1', 1000); cut(NK_KEY, 300); NK_BUF = null;
+    try { const o = JSON.parse(localStorage.getItem('tdg_xshop_v1') || '{}'); const ks = Object.keys(o).sort((a, b) => o[b].t - o[a].t); if (ks.length > 300) { const n = {}; ks.slice(0, 300).forEach((k) => { n[k] = o[k]; }); localStorage.setItem('tdg_xshop_v1', JSON.stringify(n)); } } catch (e) { }
+    stepLog('bonho', 'ok', 'B', { g: 'đầy bộ nhớ khi cất ' + vi + ' → dọn nhật ký cũ' });
+  }
   function nkTom(h) { const since = Date.now() - (h || 24) * 3600000; const r = { A: 0, B: 0, C: 0, loi: 0, buoc: {} }; nkAll().forEach((x) => { if (x.t < since) return; r[x.pa] = (r[x.pa] || 0) + 1; if (x.k === 'loi') r.loi++; const k = x.b + ':' + x.pa + ':' + x.k; r.buoc[k] = (r.buoc[k] || 0) + 1; }); return r; }
   // (1.3.15) KHÁCH ĐÃ MUA Ở SHOP CÒN LẠI: đang chat shop Sơn Mộc Hương mà khách từng mua ở Trầm Hương Hà Xá (hoặc ngược lại), cùng sàn
   // A: tra đơn bằng mã khách (buyerId 2 shop dùng chung trên cùng sàn) ở shop còn lại · B: lỗi thì dùng kết quả lưu trên máy (ghi rõ giờ) · C: không có gì thì không hiện, ghi nhật ký
@@ -3742,6 +3749,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   function saveCode(ver, code) {
     const v = JSON.stringify({ ver, code, at: Date.now() });
     try { localStorage.setItem(CODE_KEY, v); return true; } catch (e) { }
+    try { boNhoGon('mã bản ' + ver); localStorage.setItem(CODE_KEY, v); return true; } catch (e) { } // (1.3.15) B: dọn bớt nhật ký cũ trên máy trước, giữ kho tri thức
     try { localStorage.removeItem(KB_KEY); localStorage.setItem(CODE_KEY, v); return true; } catch (e) { logLine('Không cất được mã bản ' + ver + ' (bộ nhớ trình duyệt đầy): ' + e.message, 'err'); return false; }
   }
   async function prefetchCode() {
