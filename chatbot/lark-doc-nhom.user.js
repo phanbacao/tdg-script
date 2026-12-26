@@ -1,18 +1,21 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.0.9
-// @description  Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
+// @version      1.1
+// @description  1.1: tab tin nhắn Lark chỉ mở theo giờ (3:00, 7:00, 13:15, 19:00), đọc xong tự đóng. Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
 // @match        https://*.larksuite.com/*
 // @match        https://docs.google.com/*
 // @match        https://script.google.com/*
+// @match        https://pancake.vn/*
+// @match        https://ai.duoke.com/*
 // @run-at       document-idle
 // @noframes
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM_openInTab
+// @grant        window.close
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/lark-doc-nhom.user.js
@@ -20,26 +23,49 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.0.9';
+  var VER = '1.1';
+  // 1.1 (26/12, anh Cao: không giữ tab tin nhắn Lark mở suốt): tới giờ (GIO_DOC) một trang thường mở sẵn (Pancake > Duoke > Lark khác > Google) mở tab tin nhắn ở nền,
+  // tab đó đọc nhóm Tạo đơn TDG, gửi Apps Script, trả dấu chưa đọc rồi tự đóng. Lỡ giờ (máy tắt, mất mạng, văng Lark) thì đọc bù ngay khi có trang chạy lại, đọc đủ từ lần thành công trước.
+  // Kiểm: chỉ tính xong khi Apps Script nhận; lỗi thì thử lại (tối đa 3 lần/mốc, cách 15 phút), quá 3 lần báo Apps Script để báo nhóm. Tab treo quá 12 phút tự đóng. Chỉ đóng tab do script mở.
   // 1.0.9 (tổng kiểm tra 24/12): nhật ký tại máy (GM 'tdg_nk', 500 dòng / 7 ngày, xem: tdgNhatKy_larkDoc() trong Console); lời gọi Apps Script bị huỷ không còn treo mãi.
   function nk(buoc, kq, loi, pa, ms, ghi) { try { var a = GM_getValue('tdg_nk'); if (!Array.isArray(a)) a = []; var now = Date.now(); a.push({ t: now, may: (GM_getValue('may') || ''), ban: VER, buoc: buoc, kq: kq, loi: String(loi || '').slice(0, 200), pa: pa || 'A', ms: ms || 0, ghi: ghi || '' }); a = a.filter(function (x) { return now - x.t < 7 * 864e5; }); if (a.length > 500) a = a.slice(a.length - 500); GM_setValue('tdg_nk', a); } catch (e) { } }
   try { (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).tdgNhatKy_larkDoc = function () { try { var a = GM_getValue('tdg_nk') || []; console.table(a.map(function (x) { return { gio: new Date(x.t).toLocaleString('vi-VN'), ban: x.ban, buoc: x.buoc, kq: x.kq, pa: x.pa, ms: x.ms, loi: x.loi, ghi: x.ghi }; })); return a.length + ' dòng'; } catch (e) { return e.message; } }; } catch (e) { }
-  // 1.0.8: giữ thẻ Lark. Trang nhắn tin ghi nhịp 'song' 30 giây/lần và giữ khoá Web Lock để Chrome không tự tắt thẻ.
-  // Các thẻ Lark/Google khác trên Chrome này canh nhịp: mất quá 3 phút thì tự mở lại trang nhắn tin (chờ 5, 10, 20, 40, 60 phút giữa các lần).
   var LARK_MSG = 'https://zgml41unmm8.sg.larksuite.com/next/messenger/';
-  if (!/^\/next\/messenger/.test(location.pathname)) { canhThe(); return; }
-  function canhThe() {
-    function gg(k, d) { try { var v = GM_getValue(k); return v == null ? d : v; } catch (e) { return d; } }
-    function ss(k, v) { try { GM_setValue(k, v); } catch (e) { } }
-    setInterval(function () {
-      if (gg('dung107', false)) return;
-      var now = Date.now(), song = gg('song', 0), mo = gg('moLai', 0), lan = gg('moLaiLan', 0);
-      if (!song) { ss('song', now); return; }               // lần đầu lên 1.0.8: chưa biết nhịp, chờ trang nhắn tin ghi
-      if (now - song < 3 * 60e3) { if (lan) ss('moLaiLan', 0); return; }
-      if (now - mo < Math.min(60, 5 * Math.pow(2, lan)) * 60e3) return;
-      ss('moLai', now); ss('moLaiLan', lan + 1);
-      try { GM_openInTab(LARK_MSG, { active: false, insert: true }); nk('mo_lai_the', 'ok', 'mất nhịp ' + Math.round((now - song) / 60e3) + ' phút', 'B', 0, 'lần ' + (lan + 1)); } catch (e) { nk('mo_lai_the', 'loi', e.message, 'B'); }
-    }, 60e3 + Math.floor(Math.random() * 15e3));
+  function gg(k, d) { try { var v = GM_getValue(k); return v == null ? d : v; } catch (e) { return d; } }
+  function ss(k, v) { try { GM_setValue(k, v); } catch (e) { } }
+  var GIO_DOC = (function () { var a = gg('gioDoc', null); return Array.isArray(a) && a.length ? a : ['03:00', '07:00', '13:15', '19:00']; })(); // giờ máy (giờ Việt Nam)
+  var HAN_TAB = 12 * 60e3, CACH_THU = 15 * 60e3, THU_TOI_DA = 3;
+  function mocGanNhat(now) { // mốc đọc gần nhất đã qua (tính cả hôm qua)
+    var d = new Date(now), best = 0;
+    for (var lui = 0; lui < 2; lui++) GIO_DOC.forEach(function (h) { var p = String(h).split(':'); var t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - lui, +p[0], +(p[1] || 0)).getTime(); if (t <= now && t > best) best = t; });
+    return best;
+  }
+  function denHan(now) { return gg('lanXongDon', 0) < mocGanNhat(now); }
+  function guiAS(obj) { // gửi Apps Script từ trang bất kỳ (link lưu trong Tampermonkey, không lên GitHub)
+    var h = gg('hook', ''); if (!h) return Promise.reject(new Error('chưa có link Apps Script'));
+    obj.ver = VER;
+    return new Promise(function (ok, no) { GM_xmlhttpRequest({ method: 'POST', url: h, data: JSON.stringify(obj), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, timeout: 90000, onload: function (r) { try { var j = JSON.parse(r.responseText); if (j && j.ok) ok(j); else no(new Error((j && j.error) || 'Apps Script trả lỗi')); } catch (e) { no(new Error('Apps Script trả ' + r.status)); } }, onerror: function () { no(new Error('mạng lỗi')); }, ontimeout: function () { no(new Error('quá 90 giây')); }, onabort: function () { no(new Error('lời gọi bị huỷ')); } }); });
+  }
+  if (!/^\/next\/messenger/.test(location.pathname)) { moTheoGio(); return; }
+  function moTheoGio() { // các trang thường mở sẵn: chọn 1 trang làm người mở tab, tới giờ thì mở tab tin nhắn ở nền rồi đóng khi xong
+    var host = location.hostname, hang = /pancake\.vn$/.test(host) ? 0 : /duoke\.com$/.test(host) ? 1 : /larksuite\.com$/.test(host) ? 2 : /script\.google\.com$/.test(host) ? 3 : 4;
+    var toi = 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), cua = null;
+    function laNguoiMo(now) { var nm = gg('nguoiMo', null); if (!nm || now - nm.at > 3 * 60e3 || nm.tab === toi || hang < nm.hang) { ss('nguoiMo', { tab: toi, hang: hang, at: now, host: host }); return true; } return false; }
+    function dongCua(lydo) { if (cua) { try { cua.close(); } catch (e) { } nk('dong_tab', 'ok', lydo, 'B'); cua = null; } }
+    function buoc() {
+      var now = Date.now(), mo = gg('moTheo', null);
+      if (mo && mo.nguoi === toi && cua && (mo.xong || now - mo.at > HAN_TAB + 60e3)) dongCua(mo.xong ? 'tab tự báo xong' : 'quá hạn'); // dự phòng nếu tab không tự đóng được
+      if (!laNguoiMo(now) || gg('dung107', false) || !denHan(now)) return;
+      if (now - gg('song', 0) < 2 * 60e3) return;                    // đang có tab tin nhắn sống (anh tự mở hoặc tab vừa mở): tab đó tự đọc
+      if (mo && !mo.xong && now - mo.at < CACH_THU) return;          // lần mở trước chưa hết hạn
+      var moc = mocGanNhat(now), lan = (mo && mo.moc === moc) ? (mo.lan || 0) : 0;
+      if (mo && mo.moc === moc && !mo.xong && lan >= THU_TOI_DA && !mo.daBao) { mo.daBao = 1; ss('moTheo', mo); guiAS({ action: 'larktinlo', nhom: 'Tạo đơn TDG', items: [], loi: 'TDG Lark doc nhom ' + VER + ': mở tab tin nhắn đọc mốc ' + new Date(moc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' thử ' + lan + ' lần không xong' }).catch(function () { }); nk('mo_tab', 'loi', 'quá ' + THU_TOI_DA + ' lần', 'C'); }
+      if (lan >= THU_TOI_DA && now - (mo.at || 0) < 2 * CACH_THU) return; // quá số lần: thưa ra 30 phút/lần
+      var tk = 't' + now.toString(36);
+      ss('moTheo', { token: tk, at: now, nguoi: toi, moc: moc, lan: lan + 1, daBao: mo && mo.moc === moc ? mo.daBao : 0 });
+      try { cua = GM_openInTab(LARK_MSG, { active: false, insert: true, setParent: true }); nk('mo_tab', 'ok', '', 'A', 0, host + ' · mốc ' + new Date(moc).toLocaleTimeString('vi-VN') + ' · lần ' + (lan + 1)); } catch (e) { nk('mo_tab', 'loi', e.message, 'B'); }
+    }
+    setTimeout(buoc, 20e3 + Math.floor(Math.random() * 10e3)); setInterval(buoc, 60e3 + Math.floor(Math.random() * 15e3));
   }
   var NHOM_DON = 'Tạo đơn TDG', NHOM_TIEN = 'Tiền vào';
   var KY_DON = 10 * 60e3;      // đọc nhóm Tạo đơn TDG 10 phút/lần
@@ -173,7 +199,7 @@
 
   async function docDon() {
     await moNhom(NHOM_DON); await doi(function () { return tinTrang().length; }, 8000); await cho(1000);
-    var tu = Date.now() - NGAY_DON * 864e5; await cuonLen(tu, 40);
+    var bu = Math.ceil((Date.now() - gg('lanXongDon', Date.now())) / 864e5) + 1; var tu = Date.now() - Math.min(10, Math.max(NGAY_DON, bu)) * 864e5; await cuonLen(tu, 60); // 1.1: lỡ nhiều ngày thì đọc bù tới lần thành công trước (tối đa 10 ngày)
     var items = [], soGoc = 0, soTl = 0;
     var ms = tinTrang(); if (!ms.length) throw new Error('nhóm Tạo đơn TDG không hiện tin nào');
     for (var i = 0; i < ms.length; i++) {
@@ -228,15 +254,25 @@
 
   // ---------- vòng chạy ----------
   var lanDon = 0, lanTien = 0, dangChay = false, batDau = Date.now();
+  // 1.1: tab do script mở thì đọc ngay 1 lần rồi tự đóng; tab anh tự mở thì chỉ đọc khi tới giờ, không đóng
+  var laMo = false, tkMo = '', xongMo = false;
+  (function () { var mo = gg('moTheo', null); if (mo && !mo.nhan && !mo.xong && Date.now() - mo.at < 3 * 60e3) { mo.nhan = tab; ss('moTheo', mo); laMo = true; tkMo = mo.token; } })();
+  function dongTab(lydo) { nk('tu_dong', 'ok', lydo, 'A'); var mo = gg('moTheo', null); if (mo && mo.token === tkMo) { mo.xong = mo.xong || lydo === 'xong'; ss('moTheo', mo); } setTimeout(function () { try { window.close(); } catch (e) { } }, 3000); }
+  if (laMo) setTimeout(function () { if (!xongMo) { st.loi = 'quá ' + (HAN_TAB / 60e3) + ' phút chưa xong'; gui({ action: 'larktinlo', nhom: NHOM_DON, items: [], loi: 'tab tin nhắn mở theo giờ treo quá 12 phút' }).catch(function () { }); dongTab('quá hạn'); } }, HAN_TAB);
   async function vong() {
-    if (g('dung107', false) || !giuKhoa() || dangChay) { ve(); return; } // 1.0.2: giữ khoá cả khi đang đọc lâu
-    if (Date.now() - tay < NGHI_TAY) { st.dang = '⏸ đang có người dùng tab – chờ'; ve(); return; }
+    if (xongMo || g('dung107', false) || !giuKhoa() || dangChay) { ve(); return; } // 1.0.2: giữ khoá cả khi đang đọc lâu
+    if (!laMo && !denHan(Date.now())) { st.dang = ''; ve(); return; }        // tab anh tự mở: chưa tới giờ thì không đọc
+    if (!laMo && Date.now() - tay < NGHI_TAY) { st.dang = '⏸ đang có người dùng tab – chờ'; ve(); return; }
     dangChay = true;
     try {
-      if (Date.now() - lanDon >= KY_DON) { try { lanDon = await chayNhom(NHOM_DON, lanDon, 60 * 60e3, docDon); if (/^Tạo đơn/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tạo đơn: ' + e.message; nk('doc_don', 'loi', e.message, 'B'); lanDon = Date.now() - KY_DON + 2 * 60e3; gui({ action: 'larktinlo', nhom: NHOM_DON, items: [], loi: e.message }).catch(function () { }); } }
-      if (DOC_TIEN && Date.now() - lanTien >= KY_TIEN) { try { lanTien = await chayNhom(NHOM_TIEN, lanTien, 10 * 60e3, docTien); if (/^Tiền/.test(st.loi)) st.loi = ''; } catch (e) { st.loi = 'Tiền vào: ' + e.message; lanTien = Date.now(); gui({ action: 'larktv', nhom: NHOM_TIEN, items: [], loi: e.message }).catch(function () { }); } }
+      lanDon = await chayNhom(NHOM_DON, 0, 0, docDon);                  // lan 0 = đọc đủ, không bỏ qua
+      ss('lanXongDon', Date.now()); if (/^Tạo đơn/.test(st.loi)) st.loi = '';
+      if (laMo) { xongMo = true; dongTab('xong'); }
+    } catch (e) {
+      st.loi = 'Tạo đơn: ' + e.message; nk('doc_don', 'loi', e.message, 'B'); gui({ action: 'larktinlo', nhom: NHOM_DON, items: [], loi: e.message }).catch(function () { });
+      if (laMo) { xongMo = true; dongTab('loi'); }                       // đóng tab lỗi; trang mở tab thử lại sau 15 phút
     } finally { dangChay = false; st.dang = ''; ve(); }
-    if (Date.now() - batDau > 6 * 3600e3 && Date.now() - tay > NGHI_TAY) { nk('tai_lai_trang', 'ok', '', 'A', 0, '6 giờ'); location.reload(); } // 6 tiếng tải lại trang cho nhẹ
+    if (!laMo && DOC_TIEN && Date.now() - lanTien >= KY_TIEN) { try { lanTien = await chayNhom(NHOM_TIEN, lanTien, 10 * 60e3, docTien); } catch (e) { st.loi = 'Tiền vào: ' + e.message; lanTien = Date.now(); } }
   }
 
   // ---------- ô trạng thái ----------
@@ -253,9 +289,8 @@
       + (st.dang ? '<br>⏳ ' + st.dang : '') + '<br>Tạo đơn: ' + (st.guiDon || '–') + (DOC_TIEN ? '<br>Tiền vào: ' + (st.guiTien || '–') : '<br>Tiền vào: tạm tắt') + (st.chuaDoc ? '<br>Trả dấu chưa đọc: ' + st.chuaDoc : '') + (st.loi ? '<br><span style="color:#c62828">⚠ ' + st.loi.replace(/</g, '&lt;') + '</span>' : '');
   }
   document.body.appendChild(o); ve();
-  function nhipSong() { s('song', Date.now()); if (g('moLaiLan', 0)) s('moLaiLan', 0); }
+  function nhipSong() { if (!xongMo) s('song', Date.now()); }
   nhipSong(); setInterval(nhipSong, 30e3); nk('khoi_dong', 'ok', '', 'A', 0, location.pathname);
-  try { if (navigator.locks) navigator.locks.request('tdg-lark-giu-the', function () { return new Promise(function () { }); }); } catch (e) { } // Chrome không tự tắt thẻ đang giữ Web Lock
   if (hook()) baoMay();
-  setTimeout(vong, 8000); setInterval(vong, 30000);
+  setTimeout(vong, laMo ? 6000 : 8000); setInterval(vong, 30000);
 })();
