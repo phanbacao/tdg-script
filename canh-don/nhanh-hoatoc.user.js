@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.0.9
+// @version      1.1
 // @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 7:40–21:00 như máy chính, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc 14 giờ qua (chưa huỷ, kèm cờ đã xử lý) và gửi về nơi tổng (chỉ mã đơn, không tên hàng). Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @match        https://ai.duoke.com/*
@@ -27,13 +27,18 @@
 // ==/UserScript==
 
 /* ============================================================================
-   DỰ PHÒNG NHANH.VN — Bản 1.0.9 (26/12/2026)
+   DỰ PHÒNG NHANH.VN — Bản 1.1 (26/12/2026)
+   1.1: BỚT TIN NHẦM VÀO NHÓM (anh Cao 26/12 15:11: thẻ "nạp nhanh: trang www.facebook.com chặn chạy mã tải về" nhìn giống
+        đăng xuất). Trang chạy ké chặn chạy mã tải từ GitHub thì chỉ ghi nhật ký máy; vừa cất bản mới là đặt sẵn cờ để bản cài
+        cũ trên trang chạy ké không xếp tin; chỗ lấy tin cũng bỏ tin kiểu này. Máy thật chưa lên bản: bảng bản script nơi tổng.
+   ---------------------------------------------------------------------------
+   Bản 1.0.9 (26/12/2026)
    1.0.9: BÁO MÃ TRUY CẬP SÀN HẾT HẠN (anh Cao bấm A 26/12 ~12:00). Lần này trang Kết nối sàn vẫn ghi hạn 10/06/2027 mà
           tải đơn Lazada báo "access token expired" -> không ai biết. Nay khi tải đơn (Lazada, Shopee, TikTok) gặp câu lỗi
           kiểu mã truy cập hết hạn / không hợp lệ thì báo nhóm Cao hệ thống qua nơi tổng: gian nào, sàn nào, cách nối lại
           (Kết nối sàn → Thêm kết nối → sàn đó). Mỗi gian mỗi ngày tối đa 1 lần. Phương án B: nơi tổng không nhận thì giữ
           tin ở máy, lượt sau gửi lại (tới khi gửi được trong ngày), bảng Nhanh.vn hiện dòng đỏ. Thử: trên trang nhanh.vn
-          gửi window.postMessage({nh_thu_ma_het: 1}, '*') -> 1 tin ghi rõ [THỬ] (không tính vào giới hạn ngày).
+          gửi window.postMessage({nh_thu_ma_het: 1}, location.origin) -> 1 tin ghi rõ [THỬ] (không tính vào giới hạn ngày).
    ---------------------------------------------------------------------------
    Bản 1.0.8 (25/12/2026)
    1.0.8: ĐƯỜNG DỰ PHÒNG GIỐNG ĐƯỜNG CHÍNH (anh Cao 24/12: "các cái thông số và các tin nhắn và các lưu ý phải
@@ -111,7 +116,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.9'; // 1.0.9 (26/12): gian sàn mất mã truy cập (access token hết hạn/không hợp lệ) -> báo nhóm Cao hệ thống qua nơi tổng, mỗi gian mỗi ngày 1 lần, kèm cách nối lại. // 1.0.8 (25/12): giống đường chính — chỉ mã đơn + trường dựng thẻ, giờ 7:40, nhớ theo ca, hoả tốc theo kênh, không đẩy huỷ, hàng chờ gửi tại máy (xem đầu file). 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
+  const PHIEN_BAN = '1.1'; // 1.1 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm. // 1.0.9 (26/12): gian sàn mất mã truy cập (access token hết hạn/không hợp lệ) -> báo nhóm Cao hệ thống qua nơi tổng, mỗi gian mỗi ngày 1 lần, kèm cách nối lại. // 1.0.8 (25/12): giống đường chính — chỉ mã đơn + trường dựng thẻ, giờ 7:40, nhớ theo ca, hoả tốc theo kênh, không đẩy huỷ, hàng chờ gửi tại máy (xem đầu file). 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
 
   /* ==========================================================================
      BẢN 1.0.4 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -229,6 +234,7 @@
         return 'khong_hop_le';
       }
       dat('nap_cat', { ban: ban, t: Date.now(), ma: src });
+      dat('nap_bao_csp', ban);   // 1.1: bản cài cũ trên trang chạy ké (Facebook, Gmail…) thấy cờ này thì không xếp tin "chặn chạy mã tải về"
       luuEtag(hd, ban, 'da_cat');
       ghi('đã cất bản ' + ban + ' (' + Math.round(src.length / 1024) + ' KB) — mở/tải lại trang là chạy bản này');
       return 'da_cat';
@@ -269,7 +275,7 @@
       if (ly) { ghi('bản cất ' + c.ban + ' không chạy: ' + ly.replace(/^\*/, '')); return false; }
       if (!EVAL_DUOC) {
         ghi('trang ' + location.host + ' chặn chạy mã tải về -> chạy bản cài ' + PHIEN_BAN);
-        if (lay('nap_bao_csp', '') !== c.ban) { dat('nap_bao_csp', c.ban); baoCao('trang ' + location.host + ' chặn chạy mã tải về, chưa lên được bản ' + c.ban + ' (đang chạy ' + PHIEN_BAN + ', chờ Tampermonkey tự cập nhật)'); }
+        dat('nap_bao_csp', c.ban);   // 1.1: chỉ ghi nhật ký, KHÔNG báo nhóm (anh Cao 26/12). Máy thật chưa lên bản thì bảng bản script ở nơi tổng vẫn hiện.
         return false;
       }
       G[CO] = c.ban;
@@ -926,7 +932,7 @@
   const dangGoDo = () => [...document.querySelectorAll('input,textarea')].some((e) => e.type !== 'hidden' && e.type !== 'checkbox' && e.type !== 'radio' && e.value !== e.defaultValue);
   setInterval(() => {
     try {
-      const b = NAP.layBao(); if (b) { log('nạp nhanh: ' + b); baoHeThong('nap_nhanh', 'Nạp nhanh: ' + b); }
+      const b = NAP.layBao(); if (b) { log('nạp nhanh: ' + b); if (!/chặn chạy mã tải về/.test(b)) baoHeThong('nap_nhanh', 'Nạp nhanh: ' + b); }   // 1.1: tin "chặn chạy mã tải về" chỉ ghi nhật ký
       const moi = NAP.banChoTaiLai(PHIEN_BAN);
       if (!moi || dangChay || document.visibilityState !== 'hidden' || dangGoDo()) return;
       NAP.ghiTaiLai(moi); log('nạp nhanh bản ' + moi + ' từ GitHub → tải lại trang'); location.reload();

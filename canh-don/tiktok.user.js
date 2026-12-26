@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.2.3
+// @version      1.2.4
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -36,6 +36,14 @@
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH ⚫" và "Canh đơn THHX ⚫" (tắt 2 bản cũ sau khi cài).
 
    ---------------------------------------------------------------------------
+   BẢN 1.2.4 (26/12/2026) — BỚT THẺ ĐỎ NHẦM (anh Cao 26/12 15:11: "vì sao nó nhìn rất giống khi chrome smh hoả tốc bị đăng xuất")
+   - 13:57 và 14:05 nhóm Cao hệ thống nhận thẻ đỏ "❌ SMH · cần kiểm tra — nạp nhanh: trang www.facebook.com chặn chạy mã
+     tải về": canh đơn TikTok chạy ké trên Facebook (bản cài cũ) không chạy được mã tải từ GitHub, trong khi tab canh thật đã lên bản mới.
+     Nay trang chặn chạy mã tải về CHỈ ghi nhật ký máy; vừa cất bản mới là đặt sẵn cờ để bản cài cũ trên trang chạy ké không xếp
+     tin; chỗ lấy tin cũng bỏ tin kiểu này (chặn cả tin do bản cài cũ xếp). Máy thật chưa lên bản vẫn được báo: tin "GitHub đã
+     có bản … hơn 8 tiếng" (thẻ cam) và bảng "Bản script" trên trang nơi tổng.
+   - Tin ⚠ (thông tin, máy đã tự chạy tiếp) dùng thẻ VÀNG "⚠ … · lưu ý"; thẻ đỏ ❌ chỉ cho lỗi cần người.
+   Cách quay lại: cài lại bản trước, hoặc lùi số bản trên GitHub (máy tự bỏ bản cất).
    BẢN 1.2.3 (26/12/2026) — ĐỠ TỐN RAM (anh Cao: "việc mở quá nhiều tab cũng tốn ram", 26/12 10:55)
    - Đo 26/12 11:44: tab TikTok ở 2 Chrome canh đơn ăn 0,6–1,1 GB vì chỉ tự làm mới trong giờ làm, ngoài giờ
      trang cứ phình. Nay ngoài giờ cũng tự làm mới khi trang đã mở đủ 3 giờ (LAM_MOI_NGOAI_GIO_PHUT) và không
@@ -330,7 +338,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.3'; // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2.4'; // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -448,6 +456,7 @@
         return 'khong_hop_le';
       }
       dat('nap_cat', { ban: ban, t: Date.now(), ma: src });
+      dat('nap_bao_csp', ban);   // 1.2.4: bản cài cũ trên trang chạy ké (Facebook, Gmail…) thấy cờ này thì không xếp tin "chặn chạy mã tải về"
       luuEtag(hd, ban, 'da_cat');
       ghi('đã cất bản ' + ban + ' (' + Math.round(src.length / 1024) + ' KB) — mở/tải lại trang là chạy bản này');
       return 'da_cat';
@@ -488,7 +497,7 @@
       if (ly) { ghi('bản cất ' + c.ban + ' không chạy: ' + ly.replace(/^\*/, '')); return false; }
       if (!EVAL_DUOC) {
         ghi('trang ' + location.host + ' chặn chạy mã tải về -> chạy bản cài ' + PHIEN_BAN);
-        if (lay('nap_bao_csp', '') !== c.ban) { dat('nap_bao_csp', c.ban); baoCao('trang ' + location.host + ' chặn chạy mã tải về, chưa lên được bản ' + c.ban + ' (đang chạy ' + PHIEN_BAN + ', chờ Tampermonkey tự cập nhật)'); }
+        dat('nap_bao_csp', c.ban);   // 1.2.4: chỉ ghi nhật ký, KHÔNG báo nhóm (anh Cao 26/12: thẻ đỏ 13:57/14:05 giống đăng xuất). Máy thật chưa lên bản thì tin "GitHub đã có bản … hơn 8 tiếng" + bảng bản script ở nơi tổng vẫn báo.
         return false;
       }
       G[CO] = c.ban;
@@ -1302,6 +1311,9 @@
         return the('yellow', '💬 Nhắc size 8li chưa được gửi · ' + shopNs, boMd('Lý do: ' + r[2] + '\nCần nhắn tay cho khách: ' + r[3]), chan, boMd(r[1]));
       if ((r = /^✅ đã tự cập nhật lên bản ([\d.]+)\s*(.*)$/.exec(nd))) return the('green', '✅ ' + TEN_NGAN + ' · đã lên ' + r[1], boMd(r[2]), chan);
       if (/^⚠ GitHub đã có bản/.test(nd)) return the('orange', '⚠ ' + TEN_NGAN + ' · chưa tự cập nhật', boMd(nd.replace(/^⚠ /, '')), chan);
+      // 1.2.4 (anh Cao 26/12): tin ⚠ là tin THÔNG TIN (máy đã tự chạy tiếp, vd nạp nhanh lỗi -> chạy lại bản cài) -> thẻ vàng,
+      // không dùng thẻ đỏ ❌ "cần kiểm tra" (đỏ chỉ cho lỗi cần người: đăng xuất, xác minh, không đọc được dữ liệu…).
+      if (/^⚠ /.test(nd)) return the('yellow', '⚠ ' + TEN_NGAN + ' · lưu ý', boMd(vietHoaDau(nd.replace(/^⚠ /, ''))), chan);
       const ds = [
         [/đăng xuất|mất phiên/, function () { return 'đăng xuất'; }],
         [/chặn tải danh sách đơn/, function () { return 'TikTok chặn tải đơn'; }],   // bản 6.3
@@ -4496,7 +4508,7 @@
   function cnBatDau() {
     try { cnThieuLink(); } catch (e) {}
     try { cnBaoLenBan(); } catch (e) { log('báo lên bản lỗi: ' + e.message); }
-    try { const b = NAP.layBao(); if (b) { log('nạp nhanh: ' + b); tinHeThong('⚠ nạp nhanh: ' + b); } } catch (e) {}
+    try { const b = NAP.layBao(); if (b) { log('nạp nhanh: ' + b); if (!/chặn chạy mã tải về/.test(b)) tinHeThong('⚠ nạp nhanh: ' + b); } } catch (e) {}   // 1.2.4: tin "chặn chạy mã tải về" (kể cả do bản cài cũ xếp) chỉ ghi nhật ký
     setTimeout(cnKiem, (1 + Math.random()) * 60000);
   }
 
