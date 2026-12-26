@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.1.2
+// @version      1.1.3
 // @description  1.1: tab tin nhắn Lark chỉ mở theo giờ (3:00, 7:00, 13:15, 19:00), đọc xong tự đóng. Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
 // @match        https://*.larksuite.com/*
@@ -78,7 +78,8 @@ function tdgLarkMain() {
       if (cung && !mo.xong && lan >= THU_TOI_DA && !mo.daBao) { mo.daBao = 1; ss('moTheo', mo); guiAS({ action: 'larktinlo', nhom: 'Tạo đơn TDG', items: [], loi: 'TDG Lark doc nhom ' + VER + ': mở tab tin nhắn đọc mốc ' + new Date(moc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' thử ' + lan + ' lần không xong', ketQua: { kq: 'lỗi', kieu: 'mở tab', moc: moc, ghi: 'thử ' + lan + ' lần không xong' } }).catch(function () { }); nk('mo_tab', 'loi', 'quá ' + THU_TOI_DA + ' lần', 'C'); }
       if (lan >= THU_TOI_DA && now - (mo.at || 0) < 2 * CACH_THU) return; // quá số lần: thưa ra 30 phút/lần
       var nenHong = gg('nenHongLien', 0), thuNen = gg('thuNenLuc', 0);
-      var kieu = (hien || (cung && lan >= 1 && mo.kieu === 'hien') || (nenHong >= 2 && now - thuNen < 864e5)) ? 'hien' : 'nen';
+      if (cung && lan >= 1 && !mo.xong) return;                       // 1.1.3: mỗi mốc chỉ mở 1 lần, không thử lại
+      var kieu = 'nen'; // 1.1.3: KHÔNG BAO GIỜ mở tab hiện ra trước màn hình (anh Cao 26/12 17:12)
       if (kieu === 'hien') {                                          // A: chỉ hiện khi máy rảnh tay; ưu tiên trang anh đang xem mở
         var dauCho = (cung && mo.choHien) || now; if (cung && !mo.choHien) { mo.choHien = now; ss('moTheo', mo); }
         var ranh = now - gg('tayLuc', 0) > RANH, quaLau = now - dauCho > CHO_RANH;
@@ -89,7 +90,7 @@ function tdgLarkMain() {
       var tk = 't' + now.toString(36);
       ss('moTheo', { token: tk, at: now, nguoi: toi, moc: moc, lan: lan + 1, kieu: kieu, daBao: cung ? mo.daBao : 0 });
       if (kieu === 'nen') ss('thuNenLuc', now);
-      try { cua = GM_openInTab(LARK_MSG, { active: kieu === 'hien', insert: true, setParent: true }); nk('mo_tab', 'ok', '', 'A', 0, host + ' · ' + kieu + ' · mốc ' + new Date(moc).toLocaleTimeString('vi-VN') + ' · lần ' + (lan + 1)); } catch (e) { nk('mo_tab', 'loi', e.message, 'B'); }
+      try { cua = GM_openInTab(LARK_MSG, { active: false, insert: true, setParent: true }); nk('mo_tab', 'ok', '', 'A', 0, host + ' · ' + kieu + ' · mốc ' + new Date(moc).toLocaleTimeString('vi-VN') + ' · lần ' + (lan + 1)); } catch (e) { nk('mo_tab', 'loi', e.message, 'B'); }
     }
     setTimeout(buoc, 20e3 + Math.floor(Math.random() * 10e3)); setInterval(buoc, 60e3 + Math.floor(Math.random() * 15e3));
   }
@@ -166,33 +167,8 @@ function tdgLarkMain() {
       var bm = bamFeed(f); await cho(400); nhanChuot(bm);
       if (await doi(function () { return tieuDe() === ten; }, 6000)) return true;
     }
-    if (laMo && kieuMo === 'nen') throw new Error('tab nền không thấy nhóm trong danh sách'); // 1.1.2: tab nền không dùng ô tìm kiếm → chuyển sang mở hiện
-    // dự phòng: ô tìm kiếm của Lark. 1.1.2: CHỈ bấm/gõ TRONG khung tìm kiếm đang mở; khung đóng thì dừng, không bao giờ gõ vào ô nhập tin nhắn, không phím Enter
-    var o = document.querySelector('.appNavbar-search-input'); if (!o) throw new Error('không thấy ô tìm kiếm Lark');
-    nhanChuot(o); await doi(function () { return document.querySelector('.larklet-modal-container'); }, 4000);
-    var khungTim = function () { return document.querySelector('.larklet-modal-container'); }; /* 1.0.7: Lark vẽ lại khung → luôn lấy khung mới nhất */
-    var trongKhung = function (q) { var md = khungTim(); return md ? [].slice.call(md.querySelectorAll(q)) : []; };
-    if (!khungTim()) throw new Error('không mở được ô tìm kiếm Lark');
-    var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
-    var ketQua = function () { var t = function (q) { return trongKhung(q).filter(function (e) { return rx.test(e.textContent); })[0]; }; return t('.group-chat-card-info') || t('.common-items-wrapper'); };
-    await cho(1500); // 1.0.7: chờ khung tìm kiếm sẵn sàng rồi mới bấm (bấm sớm thì Lark bỏ qua)
-    var hang = null;
-    var chip = trongKhung('*').filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
-    if (chip && khungTim() && khungTim().contains(chip)) { nhanChuot(chip); await doi(function () { return (hang = ketQua()); }, 6000); }
-    if (!hang) { // dự phòng: gõ tên vào ô tìm kiếm – chỉ khi ô nằm trong khung còn mở và đang giữ con trỏ
-      var md2 = khungTim(), ed = md2 && md2.querySelector('input, [contenteditable=true]');
-      if (!md2 || !ed || !md2.contains(ed)) throw new Error('khung tìm kiếm đã đóng – không gõ');
-      ed.focus(); await cho(150);
-      var vanTrong = function () { var m = khungTim(); return !!m && m.contains(ed) && document.activeElement === ed; };
-      if (!vanTrong()) throw new Error('ô tìm kiếm không giữ con trỏ – không gõ');
-      if (ed.tagName === 'INPUT') { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(ed, ten); ed.dispatchEvent(new Event('input', { bubbles: true })); }
-      else { var r = document.createRange(); r.selectNodeContents(ed); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); if (!vanTrong()) throw new Error('khung tìm kiếm vừa đóng – không gõ'); document.execCommand('insertText', false, ten); }
-      await doi(function () { return (hang = ketQua()); }, 10000);
-    }
-    if (!hang) { if (khungTim()) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); throw new Error('tìm không thấy nhóm "' + ten + '"'); }
-    if (!khungTim() || !khungTim().contains(hang)) throw new Error('khung tìm kiếm đã đóng – không bấm');
-    nhanChuot(hang);
-    if (!(await doi(function () { return tieuDe() === ten; }, 8000))) throw new Error('không mở được nhóm "' + ten + '"');
+    // 1.1.3: BỎ HẲN ô tìm kiếm Lark (không bấm lịch sử tìm kiếm, không gõ chữ ở bất kỳ đâu) – không thấy nhóm trong danh sách thì dừng
+    throw new Error('không thấy nhóm trong danh sách – không dùng ô tìm kiếm');
     return true;
   }
   function tinTrang() { return [].slice.call(document.querySelectorAll('.messageItem-wrapper[data-id]')); }
