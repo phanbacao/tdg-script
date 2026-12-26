@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SPX canh
 // @namespace    tdg
-// @version      1.1.3
-// @description  Chạy trên tab Pancake / Duoke (luôn mở). 1.1: tự đọc danh sách đơn SPX bằng tài khoản đang đăng nhập trên Chrome rồi gửi về Apps Script (không cần tab SPX thức). Đọc SPX bị lỗi / bị văng tài khoản → tự mở tab SPX để tự đăng nhập lại, báo nhóm Cao hệ thống. 1.1.3: nhật ký tại máy (TDG_SPX_CANH.nk()), giờ VN cố định, không gửi trùng với tab SPX, kiểm đủ số đơn, gửi lỗi thì kiểm rồi gửi lại 1 lần.
+// @version      1.1.4
+// @description  Chạy trên tab Pancake / Duoke (luôn mở). 1.1: tự đọc danh sách đơn SPX bằng tài khoản đang đăng nhập trên Chrome rồi gửi về Apps Script (không cần tab SPX thức). Đọc SPX bị lỗi / bị văng tài khoản → tự mở tab SPX để tự đăng nhập lại, báo nhóm Cao hệ thống. 1.1.4: tab SPX do script tự mở thì tự đóng khi đã đọc lại được SPX (đỡ RAM). 1.1.3: nhật ký tại máy (TDG_SPX_CANH.nk()), giờ VN cố định, không gửi trùng với tab SPX, kiểm đủ số đơn, gửi lỗi thì kiểm rồi gửi lại 1 lần.
 // @match        https://pancake.vn/*
 // @match        https://ai.duoke.com/*
 // @run-at       document-idle
@@ -20,7 +20,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  var VER = '1.1.3';
+  var VER = '1.1.4';
   var SPX = 'https://spx.vn';
   var SPX_URL = SPX + '/spx-admin/order/trackings';
   var TU = 1796058000; // 01/12/2026 00:00 giờ VN (giây)
@@ -202,13 +202,25 @@
   var loiHoi = 0;
   function nhuong(lyDo) { s('nhuong', { id: TAB, at: Date.now() }); s('chinh', null); nhat('Nhường việc canh cho tab khác (' + lyDo + ')'); nk('nhuong_tab', 'loi', lyDo, 'B'); }
 
-  var tabMo = null;
+  var tabMo = null, tabMoLuc = 0;
   function moTabSpx(lyDo) {
     try { if (tabMo && !tabMo.closed) tabMo.close(); } catch (e) { }
     try { tabMo = GM_openInTab(SPX_URL, { active: false, insert: true, setParent: true }); } catch (e) { nhat('Không mở được tab SPX: ' + e.message); nk('mo_tab_spx', 'loi', e.message, 'B'); return false; }
+    tabMoLuc = Date.now();
     var st = g('st', {}); st.moLuc = Date.now(); st.lan = (st.lan || 0) + 1; st.lyDo = lyDo; s('st', st);
     nhat('Đã tự mở tab SPX mới (lần ' + st.lan + ') – ' + lyDo); nk('mo_tab_spx', 'ok', lyDo, 'B', 0, 'lần ' + st.lan);
     return true;
+  }
+  // 1.1.4 (26/12, anh Cao: tab tốn RAM; đo 11:44 tab SPX 447 MB): tab SPX do CHÍNH script này mở (tabMo) thì tự đóng
+  // khi dữ liệu SPX đã chảy lại (tự đọc được hoặc tab SPX vừa gửi) và tab đã mở đủ 3 phút (cho kịp tự đăng nhập).
+  // Không đụng tab SPX anh tự mở (script không có quyền đóng tab mình không mở). Đóng lỗi thì thôi, chỉ ghi nhật ký.
+  function dongTabTuMo(lyDo) {
+    try {
+      if (!tabMo || tabMo.closed) return;
+      if (Date.now() - tabMoLuc < 3 * 60e3) return;
+      tabMo.close(); tabMo = null;
+      nhat('Đã tự đóng tab SPX do script mở (' + lyDo + ')'); nk('dong_tab_spx', 'ok', lyDo, 'A');
+    } catch (e) { nk('dong_tab_spx', 'loi', e.message, 'A'); }
   }
   var dangLam = false, dangLamLuc = 0, luot = 0;
   function kiemTra(ep) {
@@ -227,10 +239,11 @@
       var st = g('st', {});
       if (!ep && last && now - last < nhip) { // vừa có dữ liệu (tab SPX hoặc lần trước) → chưa cần đọc
         if (st.tu && now - last < 2 * 60e3 + nhip) { ketThucSuCo(st, last); }
+        dongTabTuMo('dữ liệu SPX đã mới');
         return;
       }
       var docOk0 = g('docOk', 0);
-      return docSpx(ep, last).then(function () { ketThucSuCo(g('st', {}), Date.now()); }, function (e) {
+      return docSpx(ep, last).then(function () { ketThucSuCo(g('st', {}), Date.now()); dongTabTuMo('đã tự đọc SPX được'); }, function (e) {
         nhat('Tự đọc SPX lỗi: ' + e.message);
         if (e.as) { nk('gui_as', 'loi', e.message + ' – giữ nguyên, lần sau đọc gửi lại', 'C'); return; } // 1.1.3: lỗi phía Apps Script → mở tab SPX không giúp được
         nk('doc_spx', 'loi', e.message, 'A');
