@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.2.6
+// @version      1.2.7
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -36,6 +36,13 @@
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH ⚫" và "Canh đơn THHX ⚫" (tắt 2 bản cũ sau khi cài).
 
    ---------------------------------------------------------------------------
+   BẢN 1.2.7 (26/12/2026) — DẤU ✖ BÁO NHẦM (anh Cao 26/12 19:10 "Dấu này tôi thấy từ lâu rồi ấy, check xem"):
+     - Tab phụ không gửi tin nên trước đây chỉ đếm "tin chưa gửi" 1 lần lúc mở -> mở đúng lúc còn tin chờ thì ✖ mãi.
+       Nay tab phụ đếm lại mỗi nhịp, và chỉ ghi "tab chính còn N tin chờ gửi" (dấu ⏸), không hiện ✖ thay tab chính.
+     - Tên tab: gỡ hết dấu cũ ở đầu (trang nhẹ robots.txt không có tên, Chrome cắt dấu cách cuối nên dấu cũ dồn lại).
+     - Gặp khoá gửi của trang khác (thường là trang cũ bị tải lại giữa lúc gửi) thì 20 giây sau thử lại, không chờ cả vòng.
+     - Ghi nhật ký mỗi lần tab hiện dấu ✖ và khi hết, kèm lý do (tin chưa gửi / quá N phút chưa kiểm / lỗi / quá hạn lỗi).
+
    BẢN 1.2.6 (26/12/2026) — TRANG NHẸ NỀN TRẮNG (anh Cao 26/12 18:25 "kiểm tra 2 chrome canh đơn xem bị gì mà màn hình đen thui",
    18:39 "Hãy làm nền trắng"). Chrome bật giao diện tối nên trang robots.txt đen. Nay trang nhẹ: nền trắng, chữ to
    "Đang canh đơn <shop>" (chỉ khi ô trạng thái là đang canh), trạng thái thật, giờ kiểm gần nhất, câu "trang nhẹ,
@@ -350,7 +357,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.6'; // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2.7'; // 1.2.7 (26/12): sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -1739,7 +1746,11 @@
   }
   function dayHangCho() {
     if (dangGui) return;
-    if (khoaGuiCuaTabKhac()) return;   // trang khác đang gửi; vòng sau thử lại
+    if (khoaGuiCuaTabKhac()) {   // trang khác đang gửi (hoặc trang cũ bị tải lại giữa lúc gửi)
+      // 1.2.7: hẹn thử lại sau 20 giây (trước chờ tới vòng sau: TikTok 5 phút, tab hiện ✖ suốt lúc đó)
+      if (!henDayHangCho) henDayHangCho = setTimeout(function () { henDayHangCho = 0; dayHangCho(); }, 20000);
+      return;
+    }
     const a = docHangCho();
     if (!a.length) { soTinTonDong = 0; return; }
     // Bản 6.4.4: tin lỗi hệ thống đã từng gửi hỏng (thường do mất mạng) thì HOÃN thêm 1 nhịp kiểm đơn —
@@ -2014,9 +2025,17 @@
   function datTenTab(dau) {
     if (KE) return;
     try {
-      let t = document.title || '';
-      for (const d of DAU_TAB) { if (t.indexOf(d + ' ') === 0) { t = t.slice(d.length + 1); break; } }
-      const moi = dau + ' ' + t;
+      let t = String(document.title || '').trim();
+      // 1.2.7: gỡ HẾT dấu cũ ở đầu (trang nhẹ không có tên; Chrome cắt dấu cách cuối nên "✔ " thành "✔" và dấu cũ dồn lại)
+      for (let lap = 0; lap < 20; lap++) {
+        let go = false;
+        for (const d of DAU_TAB) {
+          if (t === d) { t = ''; go = true; break; }
+          if (t.indexOf(d + ' ') === 0) { t = t.slice(d.length + 1).trim(); go = true; break; }
+        }
+        if (!go) break;
+      }
+      const moi = t ? dau + ' ' + t : dau;
       if (document.title !== moi) document.title = moi;
     } catch (e) {}
   }
@@ -2092,6 +2111,24 @@
     } catch (e) {}
   }
 
+  // 1.2.7: dấu ✖ do ô tự tính (tin chưa gửi / quá lâu chưa kiểm / quá hạn lỗi) trước đây không ghi nhật ký -> ghi khi hiện và khi hết
+  let dauXTu = 0;
+  function ghiDauX(dau, tonDong, treo, trangThai, qh, now) {
+    try {
+      if (dau === '✖' && !dauXTu) {
+        dauXTu = now;
+        const lyDo = tonDong ? soTinTonDong + ' tin chưa gửi'
+          : treo ? 'quá ' + Math.round((now - lanXongVong) / 60000) + ' phút chưa kiểm xong vòng nào'
+          : trangThai === 'loi' ? 'lỗi: ' + String(O.dong2 || '').slice(0, 80)
+          : (qh && qh.muc === 'loi') ? 'quá hạn lỗi: ' + String(qh.chu || '') : 'không rõ';
+        log('tab hiện dấu ✖ — ' + lyDo);
+      } else if (dau !== '✖' && dauXTu) {
+        log('hết dấu ✖ sau ' + Math.max(1, Math.round((now - dauXTu) / 1000)) + ' giây (nay ' + dau + ')');
+        dauXTu = 0;
+      }
+    } catch (e) {}
+  }
+
   function veO() {
     if (KE) return;   // bản 1.1: trang mượn không hiện gì
     if (!CAU_HINH.HIEN_THI_TREN_TRANG) return;
@@ -2101,7 +2138,8 @@
       const co = Math.round(coChuO() * 0.75);  // bản 9.1/6.1: to 1,5 lần so với 9.0
       const now = Date.now();
       let trangThai = O.trangThai;
-      const tonDong = soTinTonDong > 0;
+      const laTabPhu = trangThai === 'ngoai_gio' && /^Tab phụ/.test(O.dong2 || '');   // 1.2.7
+      const tonDong = soTinTonDong > 0 && !laTabPhu;
       const treo = (trangThai === 'ok' || trangThai === 'canh_bao')
         && (now - lanXongVong) > CAU_HINH.CHU_KY_GIAY * 2.5 * 1000;
       if (treo) trangThai = 'loi';
@@ -2125,6 +2163,7 @@
         chiTiet = trangThai === 'cho' ? O.dong2 : '';
       } else if (trangThai === 'ngoai_gio') {
         nen = '#5b5f68'; dau = '⏸'; nhan = TEN_NGAN + ' · ' + nhanNgan(O.dong2);
+        if (laTabPhu && soTinTonDong > 0) chiTiet = 'tab chính còn ' + soTinTonDong + ' tin chờ gửi';   // 1.2.7
       } else {
         nen = '#14853b'; dau = '✔'; nhan = TEN_NGAN + ' · đang canh';
       }
@@ -2136,6 +2175,7 @@
       if (dau === '✖' || dau === '⚠') chiTiet += ghiChuTuSua() + (tonDong ? ' · ⚠ ' + soTinTonDong + ' tin chưa gửi' : '');
 
       el.style.background = nen;
+      ghiDauX(dau, tonDong, treo, trangThai, qh, now);   // 1.2.7
       veTrangNhe(dau, nhan, chiTiet, nen);   // 1.2.6: trang nhẹ nền trắng
       el.style.display = (MAY.cao || HUB.moTam) ? '' : 'none';   // bản 1.0.x: máy khác chỉ hiện chấm nhỏ
       veCham(nen);
@@ -3187,6 +3227,8 @@
     if (!laTabChinh()) {
       lanXongVong = Date.now();
       lanDiemDanhOk = Date.now();
+      // 1.2.7: tab phụ không gửi tin -> đọc lại hàng chờ chung mỗi nhịp (trước chỉ đếm 1 lần lúc mở nên ✖ mãi)
+      try { hangChoBoNho = null; soTinTonDong = docHangCho().length; } catch (e) {}
       capNhatO('ngoai_gio', 'Tab phụ — đang có tab khác canh đơn ' + TEN + ', tab này để nghỉ');
       return;
     }
