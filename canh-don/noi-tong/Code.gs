@@ -1,5 +1,10 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.2.9 (26/12/2026) — BẢNG "HÔM QUA" (anh Cao 26/12 12:02: "Càn báo thêm "hôm qua" nữa nhé", vì đơn 18h–24h tối
+                            qua sáng 8h vào làm không thấy): trang trạng thái thêm bảng "Đơn hoả tốc hôm qua" ngay dưới bảng hôm nay,
+                            cùng cột như bảng hôm nay (trạng thái đã xử lý / chưa / huỷ), dòng tóm tắt: tổng, số đơn từ 18:00, số đơn
+                            chưa xử lý (không huỷ, chưa có dấu xử lý). Chỉ thêm phần hiển thị, không đổi dữ liệu hay tin nhóm.
+                            Quay lại: phiên bản 29 (= 1.2.8).
    Bản 1.2.8 (26/12/2026) — TỐI ƯU 3 CHỖ (anh Cao chọn "A. Cả 3 chỗ" 24/12, kênh chốt 26/12):
                             - Bộ nhớ: nhật ký các ngày đã qua được NÉN (gzip) thay vì để chữ thô. Một ông làm một ông kiểm:
                               nén xong giải nén so từng ký tự, ghi xong đọc lại so lần nữa, khớp hết mới bỏ khúc thô; không khớp
@@ -226,7 +231,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2.8',
+  PHIEN_BAN: '1.2.9',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -2519,7 +2524,23 @@ function donSapXep(o) { return Object.keys(o).map(function (k) { return o[k]; })
 function htmlDonHomNay(now, tatCa) {
   const ds = donSapXep(donDocNgay(tatCa, ngayVN(now)));
   return '<h3>Đơn hoả tốc hôm nay (' + ds.length + ') · <a class="nut" href="' + urlApp() + '?xem=don">Lịch sử 30 ngày</a></h3>'
-    + '<table class="don">' + DON_DAU + (ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm nay chưa có đơn hoả tốc nào.</td></tr>') + '</table>';
+    + '<table class="don">' + DON_DAU + (ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm nay chưa có đơn hoả tốc nào.</td></tr>') + '</table>'
+    + htmlDonHomQua_(now, tatCa);
+}
+// 1.2.9: bảng "hôm qua" (anh Cao 26/12: đơn 18h–24h tối qua sáng vào làm không thấy). Giờ đặt = tc, không có thì giờ báo / tín hiệu đầu.
+function donHomQuaTom_(now, tatCa) {
+  const ngQua = ngayVN(now - 86400000), ds = donSapXep(donDocNgay(tatCa, ngQua));
+  const moc18 = new Date(ngQua + 'T18:00:00+07:00').getTime();
+  const gioDat = function (r) { return r.tc || r.b || (r.ng && r.ng[0] && r.ng[0][1]) || 0; };
+  const huy = function (r) { return !!(r.huy || donHuyNhanh(tatCa, r)); };
+  return { ng: ngQua, ds: ds, tu18: ds.filter(function (r) { return gioDat(r) >= moc18; }).length,
+    chuaXl: ds.filter(function (r) { return !huy(r) && !r.xl; }).length, huy: ds.filter(huy).length };
+}
+function htmlDonHomQua_(now, tatCa) {
+  const q = donHomQuaTom_(now, tatCa), ngay = q.ng.slice(8) + '/' + q.ng.slice(5, 7);
+  const tom = q.ds.length ? q.ds.length + ' đơn · từ 18:00: ' + q.tu18 + ' · chưa thấy xử lý: ' + q.chuaXl + (q.huy ? ' · huỷ: ' + q.huy : '') : '';
+  return '<h3>Đơn hoả tốc hôm qua ' + ngay + ' (' + q.ds.length + ')</h3>' + (tom ? '<p>' + tom + '</p>' : '')
+    + '<table class="don">' + DON_DAU + (q.ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm qua không có đơn hoả tốc nào.</td></tr>') + '</table>';
 }
 // 1.2.4: tải bảng đơn 30 ngày dạng chữ (mỗi dòng: ngày, mã, JSON bản ghi) – cùng dữ liệu trang "Lịch sử 30 ngày", để đối chiếu từng đơn.
 function taiDon_(tatCa) {
