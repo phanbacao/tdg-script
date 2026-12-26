@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG Lark doc nhom
 // @namespace    tdg
-// @version      1.1.1
+// @version      1.1.2
 // @description  1.1: tab tin nhắn Lark chỉ mở theo giờ (3:00, 7:00, 13:15, 19:00), đọc xong tự đóng. Đọc nhóm Lark "Tạo đơn TDG" (kèm mã SPX trong chuỗi trả lời) và "Tiền vào" ngay trên trang Lark đã đăng nhập, gửi về Apps Script của bot TDG-pancake – không tốn lượt API Lark. Chạy trên Chrome Quatang máy CAOPC.
 // @match        https://*.larksuite.com/next/messenger*
 // @match        https://*.larksuite.com/*
@@ -31,7 +31,8 @@
 })();
 function tdgLarkMain() {
   'use strict';
-  var VER = '1.1.1';
+  var VER = '1.1.2';
+  // 1.1.2 (26/12): sửa lỗi nặng – đường dự phòng ô tìm kiếm từng lùi về cả trang khi khung tìm kiếm đóng, gõ "Tạo đơn TDG" đè vào ô nhập tin nhắn. Giờ chỉ bấm/gõ trong khung còn mở, kiểm con trỏ ngay trước khi gõ; tab nền không dùng ô tìm kiếm.
   // 1.1.1 (26/12, tab mở nền 15:38 không thấy nhóm; anh Cao chọn thử cả A và B): B = mở nền có giả lập "đang hiện"; nền vẫn không thấy nhóm trong 45 giây
   // thì A = mở lại tab HIỆN LÊN (~30 giây) khi máy rảnh tay 2 phút (chờ tối đa 30 phút), ưu tiên mở từ trang anh đang xem để đóng xong trả về trang đó.
   // Nền hỏng 2 mốc liền thì mở hiện luôn (mỗi ngày vẫn thử nền 1 lần). Mỗi lần đọc gửi kèm ketQua để Apps Script 1.6.2 ghi dòng 'lark-doc' vào PANCAKE – NHẬT KÝ.
@@ -165,23 +166,31 @@ function tdgLarkMain() {
       var bm = bamFeed(f); await cho(400); nhanChuot(bm);
       if (await doi(function () { return tieuDe() === ten; }, 6000)) return true;
     }
-    // dự phòng: ô tìm kiếm của Lark (1.0.4: bấm ô "Lịch sử tìm kiếm" trước, rồi mới gõ tên)
+    if (laMo && kieuMo === 'nen') throw new Error('tab nền không thấy nhóm trong danh sách'); // 1.1.2: tab nền không dùng ô tìm kiếm → chuyển sang mở hiện
+    // dự phòng: ô tìm kiếm của Lark. 1.1.2: CHỈ bấm/gõ TRONG khung tìm kiếm đang mở; khung đóng thì dừng, không bao giờ gõ vào ô nhập tin nhắn, không phím Enter
     var o = document.querySelector('.appNavbar-search-input'); if (!o) throw new Error('không thấy ô tìm kiếm Lark');
     nhanChuot(o); await doi(function () { return document.querySelector('.larklet-modal-container'); }, 4000);
-    var mdNay = function () { return document.querySelector('.larklet-modal-container') || document; }; /* 1.0.7: Lark vẽ lại khung tìm kiếm → luôn lấy khung mới nhất */
-    var md = document.querySelector('.larklet-modal-container'); if (!md) throw new Error('không mở được ô tìm kiếm Lark');
+    var khungTim = function () { return document.querySelector('.larklet-modal-container'); }; /* 1.0.7: Lark vẽ lại khung → luôn lấy khung mới nhất */
+    var trongKhung = function (q) { var md = khungTim(); return md ? [].slice.call(md.querySelectorAll(q)) : []; };
+    if (!khungTim()) throw new Error('không mở được ô tìm kiếm Lark');
     var rx = new RegExp('^\\s*' + ten.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(');
-    var ketQua = function () { var t = function (q) { return [].slice.call(mdNay().querySelectorAll(q)).filter(function (e) { return rx.test(e.textContent); })[0]; }; return t('.group-chat-card-info') || t('.common-items-wrapper'); };
+    var ketQua = function () { var t = function (q) { return trongKhung(q).filter(function (e) { return rx.test(e.textContent); })[0]; }; return t('.group-chat-card-info') || t('.common-items-wrapper'); };
     await cho(1500); // 1.0.7: chờ khung tìm kiếm sẵn sàng rồi mới bấm (bấm sớm thì Lark bỏ qua)
     var hang = null;
-    var chip = [].slice.call(mdNay().querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
-    if (chip) { nhanChuot(chip); await doi(function () { return (hang = ketQua()); }, 6000); }
-    if (!hang) { // dự phòng: gõ tên vào ô tìm kiếm
-      var ed = mdNay().querySelector('[contenteditable=true], input');
-      if (ed) { ed.focus(); if (ed.tagName === 'INPUT') { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(ed, ten); ed.dispatchEvent(new Event('input', { bubbles: true })); } else { document.execCommand('selectAll', false, null); document.execCommand('insertText', false, ten); } }
+    var chip = trongKhung('*').filter(function (e) { return e.children.length === 0 && e.textContent.trim() === ten; }).pop(); // ô "Lịch sử tìm kiếm": bấm để điền tên
+    if (chip && khungTim() && khungTim().contains(chip)) { nhanChuot(chip); await doi(function () { return (hang = ketQua()); }, 6000); }
+    if (!hang) { // dự phòng: gõ tên vào ô tìm kiếm – chỉ khi ô nằm trong khung còn mở và đang giữ con trỏ
+      var md2 = khungTim(), ed = md2 && md2.querySelector('input, [contenteditable=true]');
+      if (!md2 || !ed || !md2.contains(ed)) throw new Error('khung tìm kiếm đã đóng – không gõ');
+      ed.focus(); await cho(150);
+      var vanTrong = function () { var m = khungTim(); return !!m && m.contains(ed) && document.activeElement === ed; };
+      if (!vanTrong()) throw new Error('ô tìm kiếm không giữ con trỏ – không gõ');
+      if (ed.tagName === 'INPUT') { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(ed, ten); ed.dispatchEvent(new Event('input', { bubbles: true })); }
+      else { var r = document.createRange(); r.selectNodeContents(ed); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); if (!vanTrong()) throw new Error('khung tìm kiếm vừa đóng – không gõ'); document.execCommand('insertText', false, ten); }
       await doi(function () { return (hang = ketQua()); }, 10000);
     }
-    if (!hang) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); throw new Error('tìm không thấy nhóm "' + ten + '"'); }
+    if (!hang) { if (khungTim()) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); throw new Error('tìm không thấy nhóm "' + ten + '"'); }
+    if (!khungTim() || !khungTim().contains(hang)) throw new Error('khung tìm kiếm đã đóng – không bấm');
     nhanChuot(hang);
     if (!(await doi(function () { return tieuDe() === ten; }, 8000))) throw new Error('không mở được nhóm "' + ten + '"');
     return true;
