@@ -1,5 +1,11 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.2.6 (26/12/2026) — BỚT TIN NHÓM CAO HỆ THỐNG (anh Cao 26/12: "xem các báo cáo nào không cần thiết thì loại bỏ"):
+                            1) Máy Cao mất mạng: trước gửi 1 tin "Máy của Cao ngừng canh" + 4 tin "SHOP · không máy nào canh được"
+                            mỗi 5 phút (25/12 07:45: 10 tin cảnh báo + 5 tin hồi phục cho 12 phút mất mạng). Nay shop chỉ có máy
+                            Main canh thì gộp vào tin của máy Cao (vẫn báo đủ 5 lần, vẫn báo "đã canh lại"); tin máy Cao lỗi
+                            không gửi được quá 3 phút thì tin từng shop chạy lại. 2) Máy vừa lên bản: tin "🧪 bản X · Hệ thống OK"
+                            chỉ ghi nhật ký (tin "✅ đã lên X" ngay sau vẫn gửi). Tin lỗi thật, mất canh, đăng xuất giữ nguyên.
    Bản 1.2.5 (25/12/2026) — Tin gộp đầu ngày "✅ Trước 7h40 đã xử lý …" đã lên nhóm thì bảng đơn ghi giờ báo nhóm (b) cho từng
                             mã (trước chỉ ghi xl = -1, trang Lịch sử hiện "báo nhóm —" và báo cáo tháng phần C không đếm các đơn
                             đêm này; rà 25/12 thấy ở đơn 261224QVSSCSV1). Không đổi tin nào gửi nhóm.
@@ -202,7 +208,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2.5',
+  PHIEN_BAN: '1.2.6',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -387,7 +393,10 @@ function ghiBan(may, d) {
   const ban = String(d.ban || '').slice(0, 12), now = Date.now();
   if (d.file && !may.file) may.file = String(d.file).slice(0, 30);
   if ((ban && ban !== may.ban) || now - (may.t || 0) > 20 * 60000 || may.an) {
-    if (ban && may.ban && ban !== may.ban) nk('len_ban', may.ten, may.file || '', may.ban + ' → ' + ban);
+    if (ban && may.ban && ban !== may.ban) {
+      nk('len_ban', may.ten, may.file || '', may.ban + ' → ' + ban);
+      try { CacheService.getScriptCache().put('LENBAN|' + tenK(may.ten), ban, 1800); } catch (e) {}   // 1.2.6: tin 🧪 ngay sau khi lên bản chỉ ghi nhật ký
+    }
     if (may.an) { nk('hien_script', may.ten, CFG.TEN_FILE[may.file] || may.file || '', 'script báo lại sau khi ẩn, hiện lại trên bảng'); delete may.an; }
     if (ban) may.ban = ban;
     may.t = now;
@@ -546,6 +555,13 @@ function guiTin(may, d) {
   if (!url) return { ok: false, loi: 'chua_co_hook' };
   let text = String(d.text || '');
   if (dich === 'he_thong') text = themTuKhoa_(text);                // 1.1.8: thiếu từ khoá thì Lark bỏ tin (19024)
+  // 1.2.6 (anh Cao 26/12: bỏ báo cáo không cần thiết): máy vừa lên bản gửi 2 tin liền nhau mỗi shop ("🧪 bản X · Hệ thống OK"
+  // rồi "✅ đã lên X"). Tin ✅ đã đủ (và chứng minh đường gửi nhóm vẫn thông) -> tin 🧪 lúc lên bản chỉ ghi nhật ký.
+  // Tin 🧪 khi cài mới / bấm "Gửi thử" (không vừa lên bản) vẫn gửi nhóm như cũ.
+  if (dich === 'he_thong' && /🧪 bản [\d.]+ · Hệ thống/.test(text)) {
+    let lb = null; try { lb = CacheService.getScriptCache().get('LENBAN|' + tenK(may.ten)); } catch (e) {}
+    if (lb) { nk('tin_he_thong_bo', may.ten, 'lên bản ' + lb, sach(text, 120)); return { ok: true, im: true }; }
+  }
   const ma = maDon(text);
   const khoa = khoaTrung(dich, text);
   const c = CacheService.getScriptCache();
@@ -1003,6 +1019,16 @@ function kiemTra_() {
     if (phutMat < CFG.PHUT_TRUOC_KHI_GOI || mat.lan >= CFG.SO_LAN_TOI_DA) return;
     if (now - mat.cuoi < CFG.PHUT_GIUA_2_LAN * 60000 - 20000) return;
     mat.lan++; mat.cuoi = now;
+    // 1.2.6 (anh Cao 26/12: gộp tin lặp): shop chỉ có máy Main canh mà tin "⚠️ Máy của Cao ngừng canh" (kiemCao, 1 tin
+    // liệt kê mọi shop) đã / sắp báo -> không gửi thêm tin riêng từng shop (trước: 5 tin mỗi 5 phút cho 1 lần mất mạng).
+    // Một ông làm một ông kiểm: kiemCao quá 3 phút sau mốc báo mà vẫn chưa báo được (lỗi) -> tin từng shop chạy lại như cũ.
+    const mainTen = P().getProperty('MAIN_TEN'), mc = (function () { try { return tatCa.MAT_CAO ? JSON.parse(tatCa.MAT_CAO) : null; } catch (e) { return null; } })();
+    if (!imNhom() && mainTen && mc && nguon.every(function (v) { return v.ten === mainTen; })
+        && (mc.bao || now - mc.tu < (CFG.PHUT_TRUOC_KHI_GOI + 3) * 60000)) {
+      nk('mat_canh_gop', '', san + ' ' + shop, 'lần ' + mat.lan + ' · ' + Math.round((now - mat.tu) / 60000) + ' phút · gộp vào tin "Máy của Cao ngừng canh"');
+      ghiJ(kMat, mat);
+      return;
+    }
     // Cao dặn 17/12 (1.0.4): mất canh chỉ ghi nhật ký; riêng máy của Cao im lặng thì kiemCao nhắn nhóm.
     // Tắt chế độ yên (IM_NHOM = 0) thì báo nhóm như bản cũ.
     if (imNhom()) nk('mat_canh_nhac', '', san + ' ' + shop, 'lần ' + mat.lan + ' · ' + Math.round((now - mat.tu) / 60000) + ' phút · ' + nguon.map(function (v) { return moTaNguon(v, now); }).join('; '));
