@@ -1,5 +1,15 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.2.8 (26/12/2026) — TỐI ƯU 3 CHỖ (anh Cao chọn "A. Cả 3 chỗ" 24/12, kênh chốt 26/12):
+                            - Bộ nhớ: nhật ký các ngày đã qua được NÉN (gzip) thay vì để chữ thô. Một ông làm một ông kiểm:
+                              nén xong giải nén so từng ký tự, ghi xong đọc lại so lần nữa, khớp hết mới bỏ khúc thô; không khớp
+                              thì giữ khúc thô (không mất dòng nào). Mỗi phút nén tối đa 2 ngày, từ 00:15. Trang ?xem=nk đọc được cả 2 dạng.
+                            - Xin ghép: máy chưa nối (không khoá, không mã) xin ghép khi cửa ghép đóng -> từ chối ngay, không chờ
+                              khoá script (trước mỗi lần xin đều giữ khoá, làm chậm các máy đang báo đơn); trả thêm cho:600 (giây).
+                            - Báo cáo 5:10: làm mới 7 ngày bản lưu Nhanh.vn chia lượt, mỗi phút 2 ngày; dọn bộ nhớ ở lượt riêng
+                              (trước làm hết trong 1 lượt 20–27 giây, các bước khác của phút đó phải chờ).
+                            Quay lại: Triển khai → Quản lý → "Phiên bản 28" (= 1.2.7). Khoá NKZ| (nhật ký nén) để nguyên vẫn được:
+                              1.2.7 không đọc NKZ| nên trang nhật ký chỉ thiếu các ngày đã nén (dữ liệu vẫn còn trong Script Properties).
    Bản 1.2.7 (26/12/2026) — anh Cao bấm "A. Hãy làm hết" (26/12 09:07), tiếp phần bớt tin nhóm Cao hệ thống:
                             1) Tin đăng xuất / hộp xác minh chờ 5 phút: máy tự đăng nhập lại / canh lại trong 5 phút thì chỉ ghi
                             nhật ký; quá 5 phút mới gửi nhóm (HT_GIU). 2) Tin "✅ đã tự cập nhật lên bản" từng shop chỉ ghi nhật ký
@@ -210,10 +220,12 @@ const CFG = {
   NK_KHUC: 5,                                  // nhật ký: tối đa 5 khúc x 8 KB mỗi ngày
   NK_KHUC_UU: 2,                               // 1.2: 2 khúc cuối mỗi ngày chỉ nhận dòng quan trọng (đơn, huỷ, đối soát, lỗi)
   NK_GIU_NGAY: 8,                              // giữ nhật ký 8 ngày gần nhất
+  NKZ_CHU: 8000,                               // 1.2.8: mỗi khúc nhật ký nén ≤ 8000 ký tự (Google cho 9 KB mỗi giá trị)
+  NKZ_MOI_LUOT: 2,                             // 1.2.8: mỗi phút nén tối đa 2 ngày nhật ký
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2.7',
+  PHIEN_BAN: '1.2.8',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -326,6 +338,15 @@ function dangKy(d) {
 }
 function dangKy_(d, ten) {
   let moi = false;
+  // 1.2.8: máy chưa nối (không khoá webhook, không mã ghép, không token còn hiệu lực) xin ghép khi cửa ghép đóng
+  // -> từ chối ngay, KHÔNG giữ khoá script (trước mỗi lần xin đều chờ khoá, làm chậm máy đang báo đơn). Kết quả như cũ.
+  if (!d.k && !d.ma) {
+    const tk0 = String(d.token || '');
+    if (!(tk0 && P().getProperty('MAY|' + tk0))) {
+      const mo0 = docJ('GHEP_MO');
+      if (!(mo0 && Date.now() < mo0.het && (mo0.vao || []).length < CFG.GHEP_TOI_DA)) return { ok: false, loi: 'can_ma_ghep', cho: 600 };
+    }
+  }
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     let token = String(d.token || '');
@@ -369,7 +390,7 @@ function dangKy_(d, ten) {
       if (!duoc) {
         if (khoa) return { ok: false, loi: 'tam_khoa' };
         if (d.ma) { ghiSaiMa_(ten); return { ok: false, loi: 'ma_ghep_sai' }; }
-        return { ok: false, loi: 'can_ma_ghep' };
+        return { ok: false, loi: 'can_ma_ghep', cho: 600 };
       }
       if (quaMaDp) nk('ghep', ten, d.file || '', 'vào bằng mã dự phòng');
       token = Utilities.getUuid().replace(/-/g, '');
@@ -1023,6 +1044,7 @@ function kiemTra() {
   buoc_('doi_soat', function () { doiSoatTick_(t0); });
   buoc_('bao_cao', function () { bcTick(t0); });
   buoc_('nhat_ky', function () { donNhatKy(t0); });
+  buoc_('nen_nk', function () { nenNhatKyCu_(t0); });   // 1.2.8
   try { cK.remove('KT_CHAY'); } catch (e) {}
   try { doThoiGian_(t0, Date.now() - t0); } catch (e) { console.log('do thoi gian loi', e); }
 }
@@ -1975,6 +1997,7 @@ function donNhatKy(now) {
     Object.keys(theoNgay).forEach(function (ng) {
       const tong = docJ('NKT|' + ng, { n: 0, bo: 0, k: 0, loai: {} });
       let k = tong.k || 0, cu = p.getProperty('NK|' + ng + '|' + k) || '';
+      const kb = tong.kz || 0;   // 1.2.8: ngày đã nén thì khúc thô mới bắt đầu từ kz (giới hạn khúc tính từ đó)
       const ghi = {};
       // 1.2 (E10): khúc 0..(NK_KHUC − NK_KHUC_UU − 1) nhận mọi dòng; các khúc cuối CHỈ nhận dòng quan trọng (nkUuTien_),
       // để ngày đông tin vặt (vd dang_ky) dòng báo đơn / huỷ / đối soát / lỗi vẫn còn. Hết chỗ: chỉ đếm (bo; boUu = dòng quan trọng bị bỏ).
@@ -1982,10 +2005,10 @@ function donNhatKy(now) {
       theoNgay[ng].forEach(function (x) {
         tong.n++; tong.loai[x[1]] = (tong.loai[x[1]] || 0) + 1;
         const uu = nkUuTien_(x[1]);
-        if (!uu && k >= hetThuong) { tong.bo++; return; }
+        if (!uu && k - kb >= hetThuong) { tong.bo++; return; }
         const dong = Utilities.formatDate(new Date(x[0]), CFG.TZ, 'HH:mm:ss') + '\t' + x.slice(1).join('\t') + '\n';
         if (soByte(cu + dong) > 8000) {
-          if (k + 1 >= CFG.NK_KHUC || (!uu && k + 1 >= hetThuong)) { tong.bo++; if (uu) tong.boUu = (tong.boUu || 0) + 1; return; }   // hết chỗ trong ngày: chỉ đếm
+          if (k - kb + 1 >= CFG.NK_KHUC || (!uu && k - kb + 1 >= hetThuong)) { tong.bo++; if (uu) tong.boUu = (tong.boUu || 0) + 1; return; }   // hết chỗ trong ngày: chỉ đếm
           ghi['NK|' + ng + '|' + k] = cu; k++; cu = '';
         }
         cu += dong;
@@ -1999,7 +2022,7 @@ function donNhatKy(now) {
   if (phutTrongNgay(now) >= 5 * 60 && p.getProperty('NK_DON_NGAY') !== ngayVN(now)) { p.setProperty('NK_DON_NGAY', ngayVN(now));   // 1.1.10
     const moc = ngayVN(now - CFG.NK_GIU_NGAY * 86400000);
     Object.keys(p.getProperties()).forEach(function (key) {
-      const m = /^NKT?\|(\d{4}-\d{2}-\d{2})/.exec(key);
+      const m = /^NK[TZ]?\|(\d{4}-\d{2}-\d{2})/.exec(key);   // 1.2.8: cả khúc nén NKZ|
       if (m && m[1] < moc) p.deleteProperty(key);
     });
   }
@@ -2008,9 +2031,61 @@ function donNhatKy(now) {
 function docNhatKy(ng, tatCa) {
   const tong = tatCa['NKT|' + ng] ? JSON.parse(tatCa['NKT|' + ng]) : null;
   if (!tong) return { tong: null, dong: [] };
-  let txt = '';
-  for (let k = 0; k <= (tong.k || 0); k++) txt += tatCa['NK|' + ng + '|' + k] || '';
+  const txt = docNhatKyTxt_(ng, tatCa, tong);
   return { tong: tong, dong: txt.split('\n').filter(String).map(function (l) { return l.split('\t'); }) };
+}
+// 1.2.8: chữ nhật ký 1 ngày = phần nén (NKZ|ngày|lần|khúc, nếu có) + khúc thô từ kz tới k.
+function docNhatKyTxt_(ng, tatCa, tong) {
+  let txt = '';
+  if (tong.z && tong.z.n) {
+    let b = '';
+    for (let i = 0; i < tong.z.n; i++) b += tatCa['NKZ|' + ng + '|' + tong.z.g + '|' + i] || '';
+    try { txt = moNk_(b); } catch (e) { txt = '00:00:00\tnk_nen_loi\tnơi tổng\t' + ng + '\tkhông mở được phần nhật ký nén\n'; }
+  }
+  for (let k = tong.kz || 0; k <= (tong.k || 0); k++) txt += tatCa['NK|' + ng + '|' + k] || '';
+  return txt;
+}
+/* 1.2.8 — NÉN NHẬT KÝ NGÀY ĐÃ QUA. Đo 26/12 09:35: Script Properties 286/500 KB, riêng nhật ký 231,7 KB (chữ thô 8 ngày × tới 40 KB).
+   Chữ nhật ký lặp nhiều nên gzip + base64 còn khoảng 1/4 – 1/6. Một ông làm (nén, ghi), một ông kiểm (giải nén so, đọc lại so). */
+function nenNk_(txt) { return Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(txt, 'text/plain', 'nk.txt')).getBytes()); }
+function moNk_(b64) { return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(b64), 'application/x-gzip', 'nk.gz')).getDataAsString('UTF-8'); }
+function nenNhatKyCu_(now) {
+  const p = P(), homNay = ngayVN(now);
+  if (phutTrongNgay(now) < 15 || p.getProperty('NKZ_NGAY') === homNay) return;
+  const tatCa = p.getProperties();
+  const can = Object.keys(tatCa).filter(function (k) { return k.indexOf('NKT|') === 0 && k.slice(4) < homNay; }).map(function (k) { return k.slice(4); }).sort().filter(function (ng) {
+    let t; try { t = JSON.parse(tatCa['NKT|' + ng]); } catch (e) { return false; }
+    if (t.zBo) return false;
+    return Object.keys(tatCa).some(function (k) { return k.indexOf('NK|' + ng + '|') === 0; });
+  });
+  can.slice(0, CFG.NKZ_MOI_LUOT).forEach(function (ng) { nenMotNgay_(ng, tatCa); });
+  if (can.length <= CFG.NKZ_MOI_LUOT) p.setProperty('NKZ_NGAY', homNay);
+}
+function nenMotNgay_(ng, tatCa) {
+  const p = P(), tong = JSON.parse(tatCa['NKT|' + ng]);
+  const tho = Object.keys(tatCa).filter(function (k) { return k.indexOf('NK|' + ng + '|') === 0; });
+  const zCu = Object.keys(tatCa).filter(function (k) { return k.indexOf('NKZ|' + ng + '|') === 0; });
+  const goc = docNhatKyTxt_(ng, tatCa, tong);
+  const truoc = tho.concat(zCu).reduce(function (s, k) { return s + soByte(k) + soByte(tatCa[k]); }, 0);
+  const boQua = function (lyDo) { tong.zBo = lyDo; p.setProperty('NKT|' + ng, JSON.stringify(tong)); nk('nk_nen', 'nơi tổng', ng, 'giữ chữ thô: ' + lyDo); };
+  if (!goc) return;
+  const b64 = nenNk_(goc);
+  if (moNk_(b64) !== goc) return boQua('giải nén không khớp bản gốc');               // ông kiểm 1
+  if (b64.length >= soByte(goc)) return boQua('nén không nhỏ hơn');
+  const g = ((tong.z && tong.z.g) || 0) + 1, n = Math.ceil(b64.length / CFG.NKZ_CHU), ghi = {};
+  for (let i = 0; i < n; i++) ghi['NKZ|' + ng + '|' + g + '|' + i] = b64.slice(i * CFG.NKZ_CHU, (i + 1) * CFG.NKZ_CHU);
+  p.setProperties(ghi);
+  let doc = ''; for (let i = 0; i < n; i++) doc += p.getProperty('NKZ|' + ng + '|' + g + '|' + i) || '';
+  if (doc !== b64 || moNk_(doc) !== goc) {                                               // ông kiểm 2: đọc lại từ bộ nhớ
+    Object.keys(ghi).forEach(function (k) { p.deleteProperty(k); });
+    nk('nk_nen_loi', 'nơi tổng', ng, 'đọc lại phần nén không khớp, giữ chữ thô, lượt sau thử lại');
+    return;
+  }
+  const kMax = tong.k || 0;
+  tong.z = { g: g, n: n, b: soByte(goc) }; tong.kz = kMax + 1; tong.k = kMax + 1;
+  p.setProperty('NKT|' + ng, JSON.stringify(tong));                                       // ghi dấu trước, rồi mới bỏ khúc thô
+  tho.concat(zCu).forEach(function (k) { p.deleteProperty(k); });
+  nk('nk_nen', 'nơi tổng', ng, 'nén nhật ký ' + (truoc / 1024).toFixed(1) + ' KB → ' + ((b64.length + n * 24) / 1024).toFixed(1) + ' KB · ' + tho.length + ' khúc thô');
 }
 function trangNhatKy(e, tatCa) {
   const U = urlApp();
@@ -2073,6 +2148,7 @@ const BC = {
   HOAN: [61, 71, 72, 74],               // thất bại, đang/đã chuyển hoàn, xác nhận hoàn
   NGAY_GIU: 40,
   NGAY_LAM_MOI: 7,
+  NGAY_MOI_LUOT: 2,                     // 1.2.8: mỗi phút đọc lại tối đa 2 ngày (trước 7 ngày 1 lượt, 20–27 giây)
   GIO_GUI: 8,
   NGUON: 'Nguồn: Hệ thống nơi tổng canh đơn hoả tốc · báo cáo tháng',
 };
@@ -2124,6 +2200,29 @@ function bcLamMoi(ngays, lyDo) {
   });
   nk('bao_cao_luu', 'nơi tổng', lyDo, ngays.length + ' ngày · ' + tong + ' đơn hoả tốc · ' + loi + ' ngày lỗi');
   return loi;
+}
+// 1.2.8: 1 lượt hàng làm mới bản lưu: đọc tối đa BC.NGAY_MOI_LUOT ngày; hết ngày thì 1 lượt riêng dọn DHT cũ + dọn bộ nhớ.
+// Hàng kẹt quá 3 giờ (Nhanh.vn lỗi mãi) thì bỏ, ghi nhật ký (ngày lỗi vẫn dùng bản lưu cũ như trước).
+function bcHangTick_(hang, now) {
+  const p = P();
+  if (now - (hang.t || now) > 3 * 3600000) { p.deleteProperty('BC_LM_HANG'); nk('bao_cao_luu_loi', 'nơi tổng', hang.lyDo, 'hàng kẹt quá 3 giờ, còn ' + (hang.ds || []).length + ' ngày chưa đọc, bỏ'); return; }
+  if ((hang.ds || []).length) {
+    const lan = hang.ds.splice(0, BC.NGAY_MOI_LUOT);
+    lan.forEach(function (ng, i) {
+      if (i) Utilities.sleep(400);
+      const r = bcDocNgay(ng);
+      if (!r.ok) { hang.loi++; nk('bao_cao_nguon', 'nơi tổng', ng, 'Nhanh.vn không trả: ' + r.loi); return; }
+      p.setProperty('DHT|' + ng, JSON.stringify({ t: Date.now(), n: r.n, don: r.don }));
+      hang.tong += Object.keys(r.don).length;
+    });
+    if (hang.ds.length || hang.don) { ghiJ('BC_LM_HANG', hang); return; }
+  }
+  p.deleteProperty('BC_LM_HANG');
+  nk('bao_cao_luu', 'nơi tổng', hang.lyDo, hang.so + ' ngày · ' + hang.tong + ' đơn hoả tốc · ' + hang.loi + ' ngày lỗi');
+  if (!hang.don) return;
+  const moc = bcNgayLui(ngayVN(now), BC.NGAY_GIU);
+  Object.keys(p.getProperties()).forEach(function (k) { const m = /^DHT\|(\d{4}-\d{2}-\d{2})$/.exec(k); if (m && m[1] < moc) p.deleteProperty(k); });
+  try { donDon(now); } catch (e) { console.log('don don loi', e); }
 }
 // Tính báo cáo cho tháng 'yyyy-MM'. lamMoi = thử đọc lại Nhanh.vn từng ngày trước khi tính.
 function bcTinh(thang, lamMoi) {
@@ -2192,20 +2291,18 @@ function bcGui(nd, duPhong) {
 function bcTick(now) {
   const p = P(), phut = phutTrongNgay(now), ng = ngayVN(now);
   // Lần đầu (chưa có bản lưu nào): lấy lại 31 ngày gần nhất, 1 lần.
+  // 1.2.8: không đọc hết trong 1 lượt nữa mà xếp hàng BC_LM_HANG, mỗi phút đọc BC.NGAY_MOI_LUOT ngày (bcHangTick_).
   if (!p.getProperty('BC_KHOI_TAO')) {
     p.setProperty('BC_KHOI_TAO', String(now));
     const ds = []; for (let k = 31; k >= 1; k--) ds.push(bcNgayLui(ng, k));
-    bcLamMoi(ds, 'khởi tạo 31 ngày');
-    return;
+    ghiJ('BC_LM_HANG', { ds: ds, lyDo: 'khởi tạo 31 ngày', so: ds.length, tong: 0, loi: 0, t: now, don: 0 });
   }
   if (phut >= 5 * 60 + 10 && p.getProperty('BC_LM_NGAY') !== ng) { p.setProperty('BC_LM_NGAY', ng);   // 1.1.10: không lỡ khi lệch phút
     const ds = []; for (let k = BC.NGAY_LAM_MOI; k >= 1; k--) ds.push(bcNgayLui(ng, k));
-    bcLamMoi(ds, 'làm mới ' + BC.NGAY_LAM_MOI + ' ngày');
-    const moc = bcNgayLui(ng, BC.NGAY_GIU);
-    Object.keys(p.getProperties()).forEach(function (k) { const m = /^DHT\|(\d{4}-\d{2}-\d{2})$/.exec(k); if (m && m[1] < moc) p.deleteProperty(k); });
-    try { donDon(now); } catch (e) { console.log('don don loi', e); }
-    return;
+    ghiJ('BC_LM_HANG', { ds: ds, lyDo: 'làm mới ' + BC.NGAY_LAM_MOI + ' ngày', so: ds.length, tong: 0, loi: 0, t: now, don: 1 });
   }
+  const hang = docJ('BC_LM_HANG', null);
+  if (hang) { bcHangTick_(hang, now); return; }
   if (ng.slice(8) !== '01' || phut < BC.GIO_GUI * 60) return;
   const thang = bcNgayLui(ng, 1).slice(0, 7), trang = docJ('BC|' + thang, null);
   if (trang && (trang.gui || trang.duPhong)) return;
@@ -2464,13 +2561,13 @@ function donDon(now) {
   });
   const co = function () { return Object.keys(tatCa).reduce(function (s, k) { return s + soByte(k) + soByte(tatCa[k]); }, 0); };
   let n = co(), vong = 0;
-  const nkCu = function (soNgay) { return Object.keys(tatCa).filter(function (k) { return /^NKT?\|/.test(k); }).map(function (k) { return k.split('|')[1]; }).sort().filter(function (d) { return d < ngayVN(now - soNgay * 86400000); }); };
+  const nkCu = function (soNgay) { return Object.keys(tatCa).filter(function (k) { return /^NK[TZ]?\|/.test(k); }).map(function (k) { return k.split('|')[1]; }).sort().filter(function (d) { return d < ngayVN(now - soNgay * 86400000); }); };
   const donCu = function (soNgay) { return Object.keys(tatCa).filter(function (k) { return k.indexOf('DON|') === 0; }).map(function (k) { return k.split('|')[1]; }).sort().filter(function (d) { return d < ngayVN(now - soNgay * 86400000); }); };
   while (n > CFG.KHO_GAN_DAY && vong++ < 60) {
     let bo = null, a;
-    if ((a = nkCu(3)).length) bo = function (k) { return /^NKT?\|/.test(k) && k.split('|')[1] === a[0]; };
+    if ((a = nkCu(3)).length) bo = function (k) { return /^NK[TZ]?\|/.test(k) && k.split('|')[1] === a[0]; };
     else if ((a = donCu(14)).length) bo = function (k) { return k.indexOf('DON|' + a[0] + '|') === 0; };
-    else if ((a = nkCu(1)).length) bo = function (k) { return /^NKT?\|/.test(k) && k.split('|')[1] === a[0]; };
+    else if ((a = nkCu(1)).length) bo = function (k) { return /^NK[TZ]?\|/.test(k) && k.split('|')[1] === a[0]; };
     else if ((a = donCu(7)).length) bo = function (k) { return k.indexOf('DON|' + a[0] + '|') === 0; };
     if (!bo) break;
     const xoa = Object.keys(tatCa).filter(bo);
