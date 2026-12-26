@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-duoke
 // @namespace    smh.duoke
-// @version      1.3.14
+// @version      1.3.15
 // @description  Bot gợi ý 3 phương án trả lời khách trong Duoke cho Sơn Mộc Hương & Trầm Hương Hà Xá – đọc kho tri thức từ Google Sheet, soạn câu trả lời theo giọng nhân viên, nhận đúng khách theo khung chat, ghi nhật ký đầy đủ và nhận phản hồi để sửa kho tri thức
 // @match        https://web.duoke.com/*
 // @match        https://ai.duoke.com/*
@@ -15,7 +15,7 @@
   'use strict';
   // (1.3.3) TỰ CẬP NHẬT KHÔNG CẦN CHỜ TAMPERMONKEY: có mã bản mới hơn đã tải sẵn (từ GitHub, dự phòng Sheet – 1.3.8) → chạy mã đó thay cho bản này
   {
-    const HV = '1.3.14', HED = 'full', HKEY = 'tdg_code_' + HED;
+    const HV = '1.3.15', HED = 'full', HKEY = 'tdg_code_' + HED;
     const vn = (v) => String(v || '').split('.').map((x) => parseInt(x, 10) || 0).concat([0, 0, 0]).slice(0, 3).reduce((a, x) => a * 1000 + x, 0);
     let c = null; try { c = JSON.parse(localStorage.getItem(HKEY) || 'null'); } catch (e) { c = null; }
     const BAD = 'tdg_code_bad_' + HED; let bad = ''; try { bad = localStorage.getItem(BAD) || ''; } catch (e) { } // (D2) nhớ bản tải sẵn đã chạy hỏng → không chạy/cất lại bản đó
@@ -34,7 +34,7 @@
   window.__TDG_LOADED = true;
 
   // ===================== CẤU HÌNH MẶC ĐỊNH =====================
-  const VERSION = '1.3.14';
+  const VERSION = '1.3.15';
   // (1.1.2) địa chỉ kiểm tra bản mới trên Sheet (Apps Script 2.7) – bot tự báo khi có bản mới hơn
   const UPDATE_URL = 'https://script.google.com/macros/s/AKfycbzvHuG_u0_S_bpsw4E9d4xX8zM5-JyKu40byNGFAJE3Wb_ykfdw5PzJ-z2js83oXUzQMQ/exec';
   const EDITION = 'full'; // 'full' = máy Cao (đầy đủ + quản trị) · 'chat' = máy nhân sự (đơn giản)
@@ -332,7 +332,7 @@
     KB.rules = (tabs['QUY TẮC'] || []).map((o) => ({ id: col(o, 'mã'), loai: col(o, 'loại'), tu: col(o, 'từ nên tránh'), thay: col(o, 'từ thay thế'), qt: col(o, 'quy tắc'), ad: col(o, 'áp dụng cho') })).filter((r) => (r.loai || '').startsWith('thay') ? r.tu : r.qt);
     // (1.1.6) CÂU MẪU HỌC: câu nhân viên thật trả lời + bối cảnh (Claude chọn mỗi đêm, không cần Cao duyệt)
     KB.learn = (tabs['CÂU MẪU HỌC'] || []).map((o) => ({ id: col(o, 'mã'), th: col(o, 'thương hiệu'), nhom: col(o, 'nhóm sp'), gd: col(o, 'giai đoạn'), tinhHuong: col(o, 'tình huống đơn'), sauDat: col(o, 'ngày sau đặt'), sauGiao: col(o, 'ngày sau giao'), buoi: col(o, 'buổi'), san: col(o, 'sàn'), loaiHoi: col(o, 'loại câu hỏi'), hoi: col(o, 'khách hỏi'), tl: col(o, 'nhân viên trả lời'), bot: col(o, 'bot đã soạn'), baiHoc: col(o, 'bài học') })).filter((x) => x.tl && x.hoi);
-    try { localStorage.setItem(KB_KEY, JSON.stringify({ ...KB, tabs: {}, products: KB.products.map(({ ntoks, vtoks, ...p }) => p) })); } catch (e) { /* quá lớn thì bỏ cache */ }
+    { const kv = JSON.stringify({ ...KB, tabs: {}, products: KB.products.map(({ ntoks, vtoks, ...p }) => p) }); try { localStorage.setItem(KB_KEY, kv); } catch (e) { try { boNhoGon('kho tri thức'); localStorage.setItem(KB_KEY, kv); } catch (e2) { stepLog('kho', 'loi', 'C', { loi: e2, g: 'bộ nhớ trình duyệt đầy – không cất được bản lưu kho' }); } } } // (1.3.15) đầy bộ nhớ → dọn nhật ký cũ rồi cất lại
     finishKB();
     return KB;
   }
@@ -1221,6 +1221,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
     const shopName = pick('shopName') || document.querySelector('.contact_info .shop_name')?.innerText || '';
     const brand = brandOf(shopName);
     const orders = buyerId ? await fetchOrders(active, buyerId) : Object.assign([], { err: 'thiếu mã khách' }); // (1.3.14) không có mã khách ≠ chưa đặt đơn
+    if (buyerId) xshopCheck({ conversationId: active.conversationId, platform: active.platform || pick('platform'), shopId: active.shopId || pick('shopId'), buyerId, buyerNick, shopName }).catch(() => { }); // (1.3.15)
     const state = orderState(orders);
     const hist = msgs.slice(-cfg.maxHistory);
     const history = hist.map((m) => `[${fmtTime(m.ts).slice(5)}] ${m.from === 1 ? 'KHÁCH' : 'SHOP'}: ${m.text}`).join('\n');
@@ -1338,14 +1339,76 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   function logLine(msg, cls) { S.log.unshift({ t: nowStr(), msg, cls: cls || '' }); if (S.log.length > 60) S.log.length = 60; render(); }
   // (1.3.14) NHẬT KÝ TỪNG BƯỚC TẠI MÁY (localStorage tdg_nk_v1): giờ, máy, bản, bước, kết quả, phương án A/B/C, lỗi, thời gian chạy.
   // Không ghi tên khách, nội dung tin, mật khẩu hay mã truy cập. Tự bỏ dòng quá 7 ngày, giữ tối đa 2000 dòng. Xem: TDG.nk() / TDG.nkTom()
-  const NK_KEY = 'tdg_nk_v1'; let NK_BUF = null, NK_T = 0;
-  function nkAll() { if (!NK_BUF) { try { NK_BUF = JSON.parse(localStorage.getItem(NK_KEY) || '[]'); if (!Array.isArray(NK_BUF)) NK_BUF = []; } catch (e) { NK_BUF = []; } } return NK_BUF; }
-  function nkSave() { NK_T = 0; try { const now = Date.now(); NK_BUF = nkAll().filter((x) => now - x.t < 7 * 86400000).slice(-2000); localStorage.setItem(NK_KEY, JSON.stringify(NK_BUF)); } catch (e) { try { NK_BUF = nkAll().slice(-500); localStorage.setItem(NK_KEY, JSON.stringify(NK_BUF)); } catch (x) { } } }
+  const NK_KEY = 'tdg_nk_v1'; let NK_PEND = [], NK_T = 0; // (1.3.15) nhiều tab cùng ghi → mỗi tab chỉ thêm dòng mới của mình vào bản trên máy, không ghi đè dòng của tab khác
+  function nkRead() { try { const a = JSON.parse(localStorage.getItem(NK_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function nkAll() { return nkRead().concat(NK_PEND); }
+  function nkSave() { NK_T = 0; if (!NK_PEND.length) return; const now = Date.now(); const keep = (a) => a.filter((x) => now - x.t < 7 * 86400000).slice(-1200); try { localStorage.setItem(NK_KEY, JSON.stringify(keep(nkRead().concat(NK_PEND)))); NK_PEND = []; } catch (e) { try { localStorage.setItem(NK_KEY, JSON.stringify(keep(nkRead().concat(NK_PEND)).slice(-300))); NK_PEND = []; } catch (x) { if (NK_PEND.length > 300) NK_PEND = NK_PEND.slice(-300); } } }
   function stepLog(buoc, kq, pa, o) {
-    try { o = o || {}; nkAll().push({ t: Date.now(), may: (() => { try { return localStorage.getItem('tdg_mid_' + EDITION) || ''; } catch (e) { return ''; } })(), v: VERSION, ed: EDITION, b: buoc, k: kq, pa: pa || 'A', ms: o.ms != null ? Math.round(o.ms) : null, loi: o.loi ? String(o.loi.message || o.loi).replace(/https?:\/\/\S+/g, '[link]').slice(0, 140) : '', g: o.g ? String(o.g).slice(0, 80) : '' }); if (!NK_T) NK_T = setTimeout(nkSave, 3000); } catch (e) { }
+    try { o = o || {}; NK_PEND.push({ t: Date.now(), may: (() => { try { return localStorage.getItem('tdg_mid_' + EDITION) || ''; } catch (e) { return ''; } })(), v: VERSION, ed: EDITION, b: buoc, k: kq, pa: pa || 'A', ms: o.ms != null ? Math.round(o.ms) : null, loi: o.loi ? String(o.loi.message || o.loi).replace(/https?:\/\/\S+/g, '[link]').slice(0, 140) : '', g: o.g ? String(o.g).slice(0, 80) : '' }); if (!NK_T) NK_T = setTimeout(nkSave, 3000); } catch (e) { }
   }
   try { window.addEventListener('pagehide', () => { if (NK_T) { clearTimeout(NK_T); nkSave(); } }); } catch (e) { } // tải lại trang → ghi ngay, không mất dòng
+  // (1.3.15) BỘ NHỚ TRÌNH DUYỆT ĐẦY (khoảng 5 triệu ký tự / trang): bỏ bớt phần cũ của các nhật ký trên máy, giữ phần mới
+  function boNhoGon(vi) {
+    const cut = (k, n) => { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); if (Array.isArray(a) && a.length > n) localStorage.setItem(k, JSON.stringify(a.slice(-n))); } catch (e) { try { localStorage.removeItem(k); } catch (x) { } } };
+    cut('tdg_log_v1', 1000); cut(NK_KEY, 300);
+    try { const o = JSON.parse(localStorage.getItem('tdg_xshop_v1') || '{}'); const ks = Object.keys(o).sort((a, b) => o[b].t - o[a].t); if (ks.length > 300) { const n = {}; ks.slice(0, 300).forEach((k) => { n[k] = o[k]; }); localStorage.setItem('tdg_xshop_v1', JSON.stringify(n)); } } catch (e) { }
+    stepLog('bonho', 'ok', 'B', { g: 'đầy bộ nhớ khi cất ' + vi + ' → dọn nhật ký cũ' });
+  }
   function nkTom(h) { const since = Date.now() - (h || 24) * 3600000; const r = { A: 0, B: 0, C: 0, loi: 0, buoc: {} }; nkAll().forEach((x) => { if (x.t < since) return; r[x.pa] = (r[x.pa] || 0) + 1; if (x.k === 'loi') r.loi++; const k = x.b + ':' + x.pa + ':' + x.k; r.buoc[k] = (r.buoc[k] || 0) + 1; }); return r; }
+  // (1.3.15) KHÁCH ĐÃ MUA Ở SHOP CÒN LẠI: đang chat shop Sơn Mộc Hương mà khách từng mua ở Trầm Hương Hà Xá (hoặc ngược lại), cùng sàn
+  // A: tra đơn bằng mã khách (buyerId 2 shop dùng chung trên cùng sàn) ở shop còn lại · B: lỗi thì dùng kết quả lưu trên máy (ghi rõ giờ) · C: không có gì thì không hiện, ghi nhật ký
+  // Lưu: trên máy (tdg_xshop_v1, 30 ngày) + Google Sheet riêng tư qua Apps Script (kind 'xshop'; gửi lỗi thì vào hàng chờ gửi lại)
+  const XS_KEY = 'tdg_xshop_v1', SHOPS_KEY = 'tdg_shops_v1'; const XS_TTL = 6 * 3600000;
+  function shopsGet() { try { return JSON.parse(localStorage.getItem(SHOPS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function shopsNote(list) { try { const m = shopsGet(); let ch = false; (list || []).forEach((c) => { if (c && c.shopId && c.shopName && c.platform) { const k = String(c.shopId); if (!m[k] || m[k].n !== c.shopName || m[k].p !== String(c.platform)) { m[k] = { n: c.shopName, p: String(c.platform) }; ch = true; } } }); if (ch) localStorage.setItem(SHOPS_KEY, JSON.stringify(m)); } catch (e) { } }
+  function xsBrand(name) { const b = norm(brandOf(name || '') + ' ' + (name || '')), x = stripDiacritics(b) + ' ' + b; return /ha xa|hà xá/.test(x) ? 'THHX' : /son moc|sơn mộc/.test(x) ? 'SMH' : ''; }
+  function otherShops(platform, shopName, shopId) { const bk = xsBrand(shopName); if (!bk) return []; return Object.entries(shopsGet()).filter(([id, v]) => v.p === String(platform) && id !== String(shopId) && xsBrand(v.n) && xsBrand(v.n) !== bk).map(([id, v]) => ({ id, n: v.n })); }
+  function xsAll() { try { return JSON.parse(localStorage.getItem(XS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function xsSave(k, v) { try { const a = xsAll(); a[k] = v; const now = Date.now(); const ks = Object.keys(a).filter((x) => now - (a[x].t || 0) < 30 * 86400000).sort((x, y) => a[y].t - a[x].t).slice(0, 1500); const o = {}; ks.forEach((x) => { o[x] = a[x]; }); localStorage.setItem(XS_KEY, JSON.stringify(o)); } catch (e) { } }
+  S.xshop = {}; S.xshopOpen = false; let xsShopScanAt = 0;
+  async function xshopCheck(a) {
+    if (!a || !a.buyerId || !a.platform) return null;
+    const key = a.platform + ':' + a.buyerId, conv = a.conversationId; const old = xsAll()[key];
+    if (old && old.cur === String(a.shopId) && Date.now() - old.t < XS_TTL) { S.xshop[conv] = old; return old; }
+    if (xshopCheck.busy && xshopCheck.busy[key]) return xshopCheck.busy[key];
+    xshopCheck.busy = xshopCheck.busy || {};
+    const run = (async () => {
+      const t0 = Date.now(); let shops = otherShops(a.platform, a.shopName, a.shopId);
+      if (!shops.length && Date.now() - xsShopScanAt > 6 * 3600000) { xsShopScanAt = Date.now(); try { for (const off of [0, 100, 200]) shopsNote(await fuListPage(off)); } catch (e) { } shops = otherShops(a.platform, a.shopName, a.shopId); } // B: chưa biết shop còn lại → đọc thêm danh sách hội thoại
+      if (!shops.length) { stepLog('xshop', 'bo', 'C', { g: 'chưa biết shop còn lại trên sàn ' + a.platform }); return null; }
+      const out = { t: Date.now(), cur: String(a.shopId), curName: a.shopName, platform: a.platform, nick: a.buyerNick || '', shops: [], n: 0, loi: '' };
+      for (const sh of shops) {
+        try {
+          const d = await dk('dk/unity/order/list', { method: 'POST', json: { shopId: sh.id, buyerId: a.buyerId, pageSize: 20, pageNo: 1, platform: a.platform } });
+          const list = (d && d.list) || []; if (!list.length) continue;
+          const os = list.slice().sort((x, y) => (y.platformCreateTime || 0) - (x.platformCreateTime || 0)); const huy = os.filter((o) => orderCancelled(o)).length;
+          out.shops.push({ n: sh.n, so: os.length, huy, last: os[0].platformCreateTime || 0, ma: String(os[0].orderNumber || ''), lastHuy: orderCancelled(os[0]) }); out.n += os.length;
+        } catch (e) { out.loi = String(e.message || e).slice(0, 80); }
+      }
+      if (out.loi && !out.shops.length && old) { const st = { ...old, stale: true }; S.xshop[conv] = st; stepLog('xshop', 'ok', 'B', { ms: Date.now() - t0, loi: out.loi, g: 'dùng kết quả lưu lúc ' + fmtTime(old.t) }); render(); return st; }
+      if (out.loi && !out.shops.length) { stepLog('xshop', 'loi', 'C', { ms: Date.now() - t0, loi: out.loi }); return null; }
+      out.sheet = old && old.sheet && old.sheetN === out.n ? old.sheet : 0; out.sheetN = old && old.sheetN;
+      if (out.n && !out.sheet) { // lưu Google Sheet riêng tư (1 dòng / khách, Apps Script tự cập nhật dòng cũ)
+        const ok = postHook({ kind: 'xshop', san: a.platform, khach: (a.buyerNick || '').slice(0, 60), maKhach: String(a.buyerId).slice(0, 40), shopChat: (a.shopName || '').slice(0, 60), shopDaMua: out.shops.map((x) => x.n).join(', ').slice(0, 120), soDon: out.n, donHuy: out.shops.reduce((t, x) => t + x.huy, 0), ganNhat: fmtTime(Math.max(...out.shops.map((x) => x.last))), maDon: (out.shops.slice().sort((x, y) => y.last - x.last)[0] || {}).ma || '', may: (userLabel() || '').slice(0, 30) });
+        if (ok) { out.sheet = Date.now(); out.sheetN = out.n; }
+      }
+      xsSave(key, out); S.xshop[conv] = out;
+      stepLog('xshop', 'ok', out.loi ? 'B' : 'A', { ms: Date.now() - t0, loi: out.loi, g: out.n ? 'có đơn ở shop còn lại' : 'không có đơn ở shop còn lại' });
+      if (out.n && conv === (S.active && S.active.conversationId)) render();
+      return out;
+    })();
+    xshopCheck.busy[key] = run; try { return await run; } finally { delete xshopCheck.busy[key]; }
+  }
+  const brandShortX = (n) => (xsBrand(n) === 'SMH' ? 'SMH' : xsBrand(n) === 'THHX' ? 'THHX' : n);
+  function xshopChip(conv) {
+    const x = conv && S.xshop[conv]; if (!x || !x.n) return '';
+    const live = x.shops.some((s) => s.so > s.huy);
+    return `<span class="chip xs${live ? '' : ' huy'}" data-act="xshop" title="Khách đã mua ở shop còn lại – bấm để xem">Đã mua ở ${esc_(x.shops.map((s) => s.n).filter((v, i, a) => a.indexOf(v) === i).join(', '))} · ${x.n} đơn${live ? '' : ' (đã huỷ)'}</span>`;
+  }
+  function xshopDetail(conv) {
+    const x = conv && S.xshop[conv]; if (!x || !x.n || !S.xshopOpen) return '';
+    return `<div class="xsd">${x.shops.map((s) => `<div><b>${esc_(s.n)}</b> (${esc_(x.platform)}): ${s.so} đơn${s.huy ? ' · ' + s.huy + ' đơn đã huỷ' : ''} · gần nhất ${esc_(fmtTime(s.last).slice(0, 10))}${s.lastHuy ? ' (đơn này đã huỷ)' : ''} · mã ${esc_(s.ma)}</div>`).join('')}<small>Tra lúc ${esc_(fmtTime(x.t).slice(11, 16))}${x.stale ? ' – Duoke đang lỗi, đây là kết quả lưu trước' : ''}</small></div>`;
+  }
   // fetch có hạn giờ (mặc định 20 giây) – tránh 1 yêu cầu treo làm đứng cả vòng chạy
   async function fetchT(url, init, ms) { const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), ms || 20000); try { return await fetch(url, Object.assign({}, init || {}, { signal: ac.signal })); } catch (e) { if (e && e.name === 'AbortError') throw new Error('quá ' + Math.round((ms || 20000) / 1000) + ' giây không trả lời'); throw e; } finally { clearTimeout(tm); } }
   // chỉnh tay theo từng khách (nhóm, sản phẩm, đơn, xưng hô) – lưu lại để tải lại trang không mất
@@ -1605,6 +1668,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
       const map = new Map();
       unreadList.forEach((c) => map.set(c.conversationId, { c, unread: true }));
       recent.forEach((c) => { if (!map.has(c.conversationId)) map.set(c.conversationId, { c, unread: Number(c.unReadCount) > 0 }); });
+      shopsNote(recent); shopsNote(unreadList); // (1.3.15) nhớ các shop để tra khách mua ở shop còn lại
       const items = [...map.values()].filter((x) => Number(x.c.lastMessageTimestamp) > old);
       // hội thoại cần đọc tin: chưa đọc trước, rồi tới hội thoại có tin mới nhất
       items.sort((a, b) => (b.unread - a.unread) || (Number(b.c.lastMessageTimestamp) - Number(a.c.lastMessageTimestamp)));
@@ -2417,6 +2481,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
 #tdg .bd{padding:6px 10px 8px;overflow:auto;flex:1 1 auto}
 #tdg.min .bd{display:none}
 #tdg .ctx{display:flex;flex-wrap:wrap;gap:5px}
+#tdg .chip.xs{background:#ea580c;border-color:#ea580c;color:#fff;font-weight:700}#tdg .chip.xs.huy{background:#fdba74;border-color:#fdba74;color:#7c2d12}#tdg .xsd{flex-basis:100%;margin-top:4px;padding:6px 8px;border:1px solid #fed7aa;background:#fff7ed;border-radius:8px;font-size:12px;color:#7c2d12;line-height:1.5}#tdg .xsd small{color:#c2410c}
 #tdg .chip{border:1px solid #e2e8f0;background:#f8fafc;border-radius:999px;padding:2px 9px;font-size:12px;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 #tdg .chip:hover{border-color:#be123c;background:#fff1f2}
 #tdg .chip b{color:#0f172a}#tdg .chip.bad{border-color:var(--late);color:var(--late);font-weight:700}
@@ -2748,6 +2813,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       const t = e.target.closest('[data-act]'); if (!t) return; S.fbForce = true;
       const act = t.dataset.act, val = t.dataset.val;
       if (act === 'sai') openFb(val);
+      else if (act === 'xshop') { S.xshopOpen = !S.xshopOpen; render(); } // (1.3.15)
       else if (act === 'fbclose') { S.fb = null; render(); }
       else if (act === 'pick' && S.fb) { S.fb.pick = val; render(); }
       else if (act === 'pickprod' && S.fb) { S.fb.pickId = val; render(); }
@@ -2949,7 +3015,8 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
       c ? chip('xung', 'gọi: ' + esc_(c.customerPronoun || 'bạn'), ov.pronoun ? ' fix' : '') : '',
       c && c.rating && c.rating.rated ? chip('', esc_(c.rating.label), c.rating.min <= 3 ? ' bad' : '', c.rating.text) : '',
       att ? `<span class="chip att" title="${esc_((c.pendingList || []).map((x) => '[' + x.kind + '] ' + x.text).join('\n'))}">📎 Khách gửi: ${esc_(att)}</span>` : '',
-    ].filter(Boolean).join('');
+      xshopChip(S.active && S.active.conversationId),
+    ].filter(Boolean).join('') + xshopDetail(S.active && S.active.conversationId);
     if (els.det.classList.contains('show')) {
       const W = waitStats();
       els.det.innerHTML = [
@@ -3683,6 +3750,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   function saveCode(ver, code) {
     const v = JSON.stringify({ ver, code, at: Date.now() });
     try { localStorage.setItem(CODE_KEY, v); return true; } catch (e) { }
+    try { boNhoGon('mã bản ' + ver); localStorage.setItem(CODE_KEY, v); return true; } catch (e) { } // (1.3.15) B: dọn bớt nhật ký cũ trên máy trước, giữ kho tri thức
     try { localStorage.removeItem(KB_KEY); localStorage.setItem(CODE_KEY, v); return true; } catch (e) { logLine('Không cất được mã bản ' + ver + ' (bộ nhớ trình duyệt đầy): ' + e.message, 'err'); return false; }
   }
   async function prefetchCode() {
@@ -3951,7 +4019,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
   // (1.3.12) kho tri thức cũ quá 1 ngày → nhắc trên máy này (máy Cao còn thấy qua bảng máy)
   setInterval(() => { if (KB.loadedAt && Date.now() - KB.loadedAt > DAY) logLine('Kho tri thức đang là bản lúc ' + fmtTime(KB.loadedAt) + ' (cũ hơn 1 ngày) – Sheet đang lỗi, bấm tải lại kho', 'err'); }, 3 * 3600000);
   const status = () => ({ busy: !!(S.busy || S.bgBusy), waiting: waitOthers().length, oldestMin: waitStats().oldest, version: VERSION });
-  window.TDG = { nk: (n) => nkAll().slice(-(n || 50)), nkTom, stepLog, fetchT, autoPlan, buildContext, reloadKB, sendCheck, checkUpdate, hookSend, hookQ, hookQGet, sentInConv, kbOnlyOut, songBeat, loadSong, sheetLagCheck, hookStat: () => ({ ...S.hook, q: hookQGet().length, sendCk: S.sendCk || null, song: S.song || null, lag: S.sheetLag || null }), prefetchCode, spareIssue, rec108, fitAnswer, updOverlay, draftFor, sensHits, sensGuard, measureBlock, liveSizeBlock, mwPaint, finishPend, revInfo, lastRev, returnAnswer, msTs, sizeBlock, menhBlock, wristCm, khoName, realMsgs: (r) => realMsgs(r), fuHasOrder, shipAnswer, enrichTracking, nuCountBlock, shipStage, isPromo, isWholesale, fixNatural, fixNightShip, fuDue, boiCanhOf, noWristForIncense, vanChuyenText, checkUpdate, autoPlan, autoTick, autoSend, activePending, inWindow, topicBlock, pickApproved, approvedText, myAccount, fixReview, reviewState, userLabel, fixWords, markWaitingRows, EDITION, S, KB, cfg, VERSION, status, suggest, resuggest, buildContext, buildPrompt, loadKB: reloadKB, exportLog, checkSafety, splitLines, sendOpt, pickOpt, refreshWaiting, nextWaiting, prevConv, openConv, escalate, render, resolveActive, domChat, storeChat, openFb, submitFb, bgTick, saveKnowledge, fuScan, fuLoadShared, fuOpen, classifyFollow, fixMinh, styleIssues, sendCard, prepCards, searchCards, makeCard, toggleCard, regroupPlan, applyRegroup, mapGroup, productNewGroup, groupFromText, brandOf, waitInfo, realMsgs, finishText };
+  window.TDG = { xshopCheck, otherShops, shopsGet, xsBrand, nk: (n) => nkAll().slice(-(n || 50)), nkTom, stepLog, fetchT, autoPlan, buildContext, reloadKB, sendCheck, checkUpdate, hookSend, hookQ, hookQGet, sentInConv, kbOnlyOut, songBeat, loadSong, sheetLagCheck, hookStat: () => ({ ...S.hook, q: hookQGet().length, sendCk: S.sendCk || null, song: S.song || null, lag: S.sheetLag || null }), prefetchCode, spareIssue, rec108, fitAnswer, updOverlay, draftFor, sensHits, sensGuard, measureBlock, liveSizeBlock, mwPaint, finishPend, revInfo, lastRev, returnAnswer, msTs, sizeBlock, menhBlock, wristCm, khoName, realMsgs: (r) => realMsgs(r), fuHasOrder, shipAnswer, enrichTracking, nuCountBlock, shipStage, isPromo, isWholesale, fixNatural, fixNightShip, fuDue, boiCanhOf, noWristForIncense, vanChuyenText, checkUpdate, autoPlan, autoTick, autoSend, activePending, inWindow, topicBlock, pickApproved, approvedText, myAccount, fixReview, reviewState, userLabel, fixWords, markWaitingRows, EDITION, S, KB, cfg, VERSION, status, suggest, resuggest, buildContext, buildPrompt, loadKB: reloadKB, exportLog, checkSafety, splitLines, sendOpt, pickOpt, refreshWaiting, nextWaiting, prevConv, openConv, escalate, render, resolveActive, domChat, storeChat, openFb, submitFb, bgTick, saveKnowledge, fuScan, fuLoadShared, fuOpen, classifyFollow, fixMinh, styleIssues, sendCard, prepCards, searchCards, makeCard, toggleCard, regroupPlan, applyRegroup, mapGroup, productNewGroup, groupFromText, brandOf, waitInfo, realMsgs, finishText };
   const boot = () => { if (!document.body) return setTimeout(boot, 300); buildUi(); reloadKB(false).then(() => { if (!cfg.geminiKey) logLine('Chưa có API key Gemini → bấm ⚙ để dán key.', 'warn'); if (!cfg.userName && !IS_CHAT) logLine('Chưa đặt tên người dùng → bấm ⚙.', 'warn'); watchActive(); }); loop(); waitLoop(); };
   boot();
 })();

@@ -1,4 +1,5 @@
 
+// ===================== (3.4 · 26/12/2026) lệnh xshop: ghi khách đã mua ở shop còn lại (SMH ↔ THHX) vào 1 file Google Sheet RIÊNG TƯ do Apps Script tự tạo (không nằm trong Sheet Bộ não đang xuất bản web; mã file chỉ lưu ở Script Properties) =====================
 // ===================== (3.3 · 24/12/2026) báo sống giữ thêm: tuổi danh sách chờ (wage, giây), vòng đang kẹt (bz), số lần dùng phương án B/C trong 24 giờ (nb/nc), số dòng nhật ký bị bỏ (drop) =====================
 // ===================== (3.2 · 23/12/2026) lệnh maBot: máy Cao đẩy mã lên tab MÃ BOT (cần mã quản trị) =====================
 // ===================== (3.1 · 23/12/2026) KIỂM KẾT QUẢ GHI + MÁY BÁO CÒN SỐNG =====================
@@ -54,6 +55,8 @@ function doPost(e) {
   if (d.kind === 'qtCheck') return gacTraVe_({ ok: true, coQt: qtList_().length > 0, cuaMay: laQuanTri_(d) });
   if (d.kind === 'maBot') { if (!laQuanTri_(d)) return gacTraVe_({ ok: false, error: 'Chặn: đẩy mã MÃ BOT cần mã quản trị' }); return maBot_(d); }
   if (d.kind === 'song') return songGhi_(d, raw);
+  if (d.kind === 'xshop') return xshopGhi_(d, raw); // (3.4)
+  if (d.kind === 'xshopLink') { if (!laQuanTri_(d)) return gacTraVe_({ ok: false, error: 'Chặn: cần mã quản trị' }); var xid = PropertiesService.getScriptProperties().getProperty(XSHOP_PROP_); return gacTraVe_({ ok: true, url: xid ? 'https://docs.google.com/spreadsheets/d/' + xid + '/edit' : '' }); }
   if (d.kind === 'songXem') return gacTraVe_({ ok: true, song: songDoc_(), now: Date.now() });
   var why = gacLyDo_(d, raw);
   if (why) { console.warn('Chặn ghi: ' + why + ' · ' + String(d.kind || '') + '/' + String(d.action || '') + '/' + String(d.tab || '') + ' · ' + String(d.nguoi || '')); return gacTraVe_({ ok: false, error: 'Chặn: ' + why }); }
@@ -98,5 +101,28 @@ function maBot_(d) {
     }
     if (d.ver) { sh.getRange(row, 2, 1, 2).setValues([['#' + String(d.ver).slice(0, 12), String(d.luc || '').slice(0, 30)]]); SpreadsheetApp.flush(); return gacTraVe_({ ok: true, ver: d.ver }); }
     return gacTraVe_({ ok: false, error: 'thiếu ô hoặc số bản' });
+  } finally { lock.releaseLock(); }
+}
+
+// (3.4) KHÁCH ĐÃ MUA Ở SHOP CÒN LẠI → file Sheet riêng tư "TDG-duoke – Khách mua cả 2 shop (riêng tư)". Mỗi khách 1 dòng (khoá = sàn|mã khách), thấy lại thì cập nhật dòng cũ, không ghi trùng.
+var XSHOP_PROP_ = 'XSHOP_SHEET_ID';
+var XSHOP_COT_ = ['Khoá', 'Lần cuối thấy', 'Sàn', 'Khách', 'Mã khách', 'Shop đang chat', 'Shop đã mua', 'Số đơn', 'Đơn huỷ', 'Ngày mua gần nhất', 'Mã đơn gần nhất', 'Máy'];
+function xshopSheet_() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty(XSHOP_PROP_), f = null;
+  if (id) { try { f = SpreadsheetApp.openById(id); } catch (x) { f = null; } }
+  if (!f) { f = SpreadsheetApp.create('TDG-duoke – Khách mua cả 2 shop (riêng tư)'); p.setProperty(XSHOP_PROP_, f.getId()); var s0 = f.getSheets()[0]; s0.setName('KHÁCH 2 SHOP'); s0.getRange(1, 1, 1, XSHOP_COT_.length).setValues([XSHOP_COT_]).setFontWeight('bold'); s0.setFrozenRows(1); }
+  return f.getSheets()[0];
+}
+function xshopGhi_(d, raw) {
+  if (raw.length > 3000) return gacTraVe_({ ok: false, error: 'Chặn: quá dài' });
+  var t = function (v, n) { return String(v == null ? '' : v).replace(/^[=+\-@]/, "'$&").slice(0, n); };
+  var san = t(d.san, 20), ma = t(d.maKhach, 40); if (!san || !ma) return gacTraVe_({ ok: false, error: 'Chặn: thiếu sàn hoặc mã khách' });
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = xshopSheet_(), khoa = san + '|' + ma;
+    var row = [khoa, Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd HH:mm'), san, t(d.khach, 60), "'" + ma, t(d.shopChat, 60), t(d.shopDaMua, 120), Number(d.soDon) || 0, Number(d.donHuy) || 0, t(d.ganNhat, 20), "'" + t(d.maDon, 40), t(d.may, 30)];
+    var hit = sh.getRange('A:A').createTextFinder(khoa).matchEntireCell(true).findNext();
+    if (hit) sh.getRange(hit.getRow(), 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+    return gacTraVe_({ ok: true, moi: !hit });
   } finally { lock.releaseLock(); }
 }
