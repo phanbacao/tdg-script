@@ -4,6 +4,7 @@
                             - Bộ nhớ: nhật ký các ngày đã qua được NÉN (gzip) thay vì để chữ thô. Một ông làm một ông kiểm:
                               nén xong giải nén so từng ký tự, ghi xong đọc lại so lần nữa, khớp hết mới bỏ khúc thô; không khớp
                               thì giữ khúc thô (không mất dòng nào). Mỗi phút nén tối đa 2 ngày, từ 00:15. Trang ?xem=nk đọc được cả 2 dạng.
+                              Đo thật 26/12: 9 ngày nhật ký 235 KB chữ thô -> 49 KB nén (nhỏ đi 4,8 lần). Nhờ vậy giữ nhật ký 14 ngày (trước 8).
                             - Xin ghép: máy chưa nối (không khoá, không mã) xin ghép khi cửa ghép đóng -> từ chối ngay, không chờ
                               khoá script (trước mỗi lần xin đều giữ khoá, làm chậm các máy đang báo đơn); trả thêm cho:600 (giây).
                             - Báo cáo 5:10: làm mới 7 ngày bản lưu Nhanh.vn chia lượt, mỗi phút 2 ngày; dọn bộ nhớ ở lượt riêng
@@ -219,7 +220,7 @@ const CFG = {
   NGAY_MAY_NGHI: 3,                            // máy không gửi tín hiệu quá 3 ngày = máy nghỉ, không tính
   NK_KHUC: 5,                                  // nhật ký: tối đa 5 khúc x 8 KB mỗi ngày
   NK_KHUC_UU: 2,                               // 1.2: 2 khúc cuối mỗi ngày chỉ nhận dòng quan trọng (đơn, huỷ, đối soát, lỗi)
-  NK_GIU_NGAY: 8,                              // giữ nhật ký 8 ngày gần nhất
+  NK_GIU_NGAY: 14,                             // giữ nhật ký 14 ngày gần nhất (1.2.8: ngày cũ đã nén nên giữ được lâu hơn; trước 8)
   NKZ_CHU: 8000,                               // 1.2.8: mỗi khúc nhật ký nén ≤ 8000 ký tự (Google cho 9 KB mỗi giá trị)
   NKZ_MOI_LUOT: 2,                             // 1.2.8: mỗi phút nén tối đa 2 ngày nhật ký
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
