@@ -1,5 +1,10 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3 (26/12/2026) — NHẬT KÝ MỖI NGÀY GHI ĐƯỢC NHIỀU HƠN: 26/12 nhật ký hôm nay đầy phần dòng thường từ ~12:10
+                            (5 khúc × 8 KB, 2 khúc cuối chỉ nhận dòng quan trọng) nên từ đó dòng thường chỉ được đếm. Từ 1.2.8 ngày
+                            cũ được nén (bộ nhớ 123/500 KB lúc 12:35) -> nâng lên 8 khúc (6 khúc nhận mọi dòng, 2 khúc cuối vẫn để dành
+                            dòng quan trọng). Ước bộ nhớ lúc nhiều nhất: hôm nay 64 KB thô + 13 ngày nén ~6–10 KB/ngày ≈ 200 KB.
+                            Dọn khẩn 380 KB vẫn giữ nguyên. Quay lại: phiên bản 30 (= 1.2.9).
    Bản 1.2.9 (26/12/2026) — BẢNG "HÔM QUA" (anh Cao 26/12 12:02: "Càn báo thêm "hôm qua" nữa nhé", vì đơn 18h–24h tối
                             qua sáng 8h vào làm không thấy): trang trạng thái thêm bảng "Đơn hoả tốc hôm qua" ngay dưới bảng hôm nay,
                             cùng cột như bảng hôm nay (trạng thái đã xử lý / chưa / huỷ), dòng tóm tắt: tổng, số đơn từ 18:00, số đơn
@@ -223,7 +228,7 @@ const CFG = {
   TEN_FILE: { 'shopee': 'Shopee (gộp 2 shop)', 'tiktok': 'TikTok (gộp 2 shop)', 'shopee-SMH': 'Shopee SMH', 'shopee-THHX': 'Shopee THHX', 'tiktok-SMH': 'TikTok SMH', 'tiktok-THHX': 'TikTok THHX', 'nhanh-hoatoc': 'Nhanh.vn dự phòng', 'giu-dang-nhap-san': 'Giữ đăng nhập sàn' },
   GIO_BAO_BAN: [2, 8],                         // báo bản mới sau 2 tiếng, nhắc lần cuối sau 8 tiếng
   NGAY_MAY_NGHI: 3,                            // máy không gửi tín hiệu quá 3 ngày = máy nghỉ, không tính
-  NK_KHUC: 5,                                  // nhật ký: tối đa 5 khúc x 8 KB mỗi ngày
+  NK_KHUC: 8,                                  // nhật ký: tối đa 8 khúc x 8 KB mỗi ngày (1.3: trước 5; ngày cũ đã nén nên còn chỗ)
   NK_KHUC_UU: 2,                               // 1.2: 2 khúc cuối mỗi ngày chỉ nhận dòng quan trọng (đơn, huỷ, đối soát, lỗi)
   NK_GIU_NGAY: 14,                             // giữ nhật ký 14 ngày gần nhất (1.2.8: ngày cũ đã nén nên giữ được lâu hơn; trước 8)
   NKZ_CHU: 8000,                               // 1.2.8: mỗi khúc nhật ký nén ≤ 8000 ký tự (Google cho 9 KB mỗi giá trị)
@@ -231,7 +236,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.2.9',
+  PHIEN_BAN: '1.3',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
