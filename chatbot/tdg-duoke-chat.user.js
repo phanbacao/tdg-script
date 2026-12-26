@@ -1339,17 +1339,18 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   function logLine(msg, cls) { S.log.unshift({ t: nowStr(), msg, cls: cls || '' }); if (S.log.length > 60) S.log.length = 60; render(); }
   // (1.3.14) NHẬT KÝ TỪNG BƯỚC TẠI MÁY (localStorage tdg_nk_v1): giờ, máy, bản, bước, kết quả, phương án A/B/C, lỗi, thời gian chạy.
   // Không ghi tên khách, nội dung tin, mật khẩu hay mã truy cập. Tự bỏ dòng quá 7 ngày, giữ tối đa 2000 dòng. Xem: TDG.nk() / TDG.nkTom()
-  const NK_KEY = 'tdg_nk_v1'; let NK_BUF = null, NK_T = 0;
-  function nkAll() { if (!NK_BUF) { try { NK_BUF = JSON.parse(localStorage.getItem(NK_KEY) || '[]'); if (!Array.isArray(NK_BUF)) NK_BUF = []; } catch (e) { NK_BUF = []; } } return NK_BUF; }
-  function nkSave() { NK_T = 0; try { const now = Date.now(); NK_BUF = nkAll().filter((x) => now - x.t < 7 * 86400000).slice(-1200); localStorage.setItem(NK_KEY, JSON.stringify(NK_BUF)); } catch (e) { try { NK_BUF = nkAll().slice(-500); localStorage.setItem(NK_KEY, JSON.stringify(NK_BUF)); } catch (x) { } } }
+  const NK_KEY = 'tdg_nk_v1'; let NK_PEND = [], NK_T = 0; // (1.3.15) nhiều tab cùng ghi → mỗi tab chỉ thêm dòng mới của mình vào bản trên máy, không ghi đè dòng của tab khác
+  function nkRead() { try { const a = JSON.parse(localStorage.getItem(NK_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function nkAll() { return nkRead().concat(NK_PEND); }
+  function nkSave() { NK_T = 0; if (!NK_PEND.length) return; const now = Date.now(); const keep = (a) => a.filter((x) => now - x.t < 7 * 86400000).slice(-1200); try { localStorage.setItem(NK_KEY, JSON.stringify(keep(nkRead().concat(NK_PEND)))); NK_PEND = []; } catch (e) { try { localStorage.setItem(NK_KEY, JSON.stringify(keep(nkRead().concat(NK_PEND)).slice(-300))); NK_PEND = []; } catch (x) { if (NK_PEND.length > 300) NK_PEND = NK_PEND.slice(-300); } } }
   function stepLog(buoc, kq, pa, o) {
-    try { o = o || {}; nkAll().push({ t: Date.now(), may: (() => { try { return localStorage.getItem('tdg_mid_' + EDITION) || ''; } catch (e) { return ''; } })(), v: VERSION, ed: EDITION, b: buoc, k: kq, pa: pa || 'A', ms: o.ms != null ? Math.round(o.ms) : null, loi: o.loi ? String(o.loi.message || o.loi).replace(/https?:\/\/\S+/g, '[link]').slice(0, 140) : '', g: o.g ? String(o.g).slice(0, 80) : '' }); if (!NK_T) NK_T = setTimeout(nkSave, 3000); } catch (e) { }
+    try { o = o || {}; NK_PEND.push({ t: Date.now(), may: (() => { try { return localStorage.getItem('tdg_mid_' + EDITION) || ''; } catch (e) { return ''; } })(), v: VERSION, ed: EDITION, b: buoc, k: kq, pa: pa || 'A', ms: o.ms != null ? Math.round(o.ms) : null, loi: o.loi ? String(o.loi.message || o.loi).replace(/https?:\/\/\S+/g, '[link]').slice(0, 140) : '', g: o.g ? String(o.g).slice(0, 80) : '' }); if (!NK_T) NK_T = setTimeout(nkSave, 3000); } catch (e) { }
   }
   try { window.addEventListener('pagehide', () => { if (NK_T) { clearTimeout(NK_T); nkSave(); } }); } catch (e) { } // tải lại trang → ghi ngay, không mất dòng
   // (1.3.15) BỘ NHỚ TRÌNH DUYỆT ĐẦY (khoảng 5 triệu ký tự / trang): bỏ bớt phần cũ của các nhật ký trên máy, giữ phần mới
   function boNhoGon(vi) {
     const cut = (k, n) => { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); if (Array.isArray(a) && a.length > n) localStorage.setItem(k, JSON.stringify(a.slice(-n))); } catch (e) { try { localStorage.removeItem(k); } catch (x) { } } };
-    cut('tdg_log_v1', 1000); cut(NK_KEY, 300); NK_BUF = null;
+    cut('tdg_log_v1', 1000); cut(NK_KEY, 300);
     try { const o = JSON.parse(localStorage.getItem('tdg_xshop_v1') || '{}'); const ks = Object.keys(o).sort((a, b) => o[b].t - o[a].t); if (ks.length > 300) { const n = {}; ks.slice(0, 300).forEach((k) => { n[k] = o[k]; }); localStorage.setItem('tdg_xshop_v1', JSON.stringify(n)); } } catch (e) { }
     stepLog('bonho', 'ok', 'B', { g: 'đầy bộ nhớ khi cất ' + vi + ' → dọn nhật ký cũ' });
   }
