@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn Shopee 🟠
 // @namespace    sonmochuong
-// @version      1.2.4
+// @version      1.2.5
 // @description  1 bản cho cả 2 shop Shopee (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn + chưa in nhãn → nơi tổng → Lark. Tab Shopee đóng/treo thì chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -36,6 +36,13 @@
    Cài 1 lần vào Tampermonkey của mỗi profile, KHÔNG cần sửa gì: script tự biết profile đang đăng
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH 🟠" và "Canh đơn THHX" (tắt 2 bản cũ sau khi cài).
 
+   ---------------------------------------------------------------------------
+   BẢN 1.2.5 (26/12/2026) — TAB CANH Ở TRANG NHẸ CHO ĐỠ RAM (anh Cao 26/12 15:30 "4 tab canh đơn đang ăn quá nhiều ram",
+   15:42 "Đồng ý" đổi sang trang nhẹ). Đo 15:40 bằng Trình quản lý tác vụ Chrome: tab canh thật 673–964 MB; trang danh sách
+   đơn mở mới 453 MB; trang robots.txt cùng tên miền 52 MB. Vòng canh đọc đơn qua API nên không cần trang danh sách.
+   - Tab canh tự tải lại lúc tab đang ẨN -> về trang nhẹ (robots.txt#canh-don). Tab đang hiện trước mắt -> trang đơn như cũ.
+   - Phương án B: ở trang nhẹ mà đọc hỏng / mất phiên / bị bắt xác minh -> tự lui về trang đơn 60 phút (TRANG_NHE_LUI_PHUT).
+   Cách quay lại: TRANG_NHE: false trong CAU_HINH (= như 1.2.4), hoặc lùi số bản trên GitHub.
    ---------------------------------------------------------------------------
    BẢN 1.2.4 (26/12/2026) — BỚT THẺ ĐỎ NHẦM (anh Cao 26/12 15:11: "vì sao nó nhìn rất giống khi chrome smh hoả tốc bị đăng xuất")
    - 13:57 và 14:05 nhóm Cao hệ thống nhận thẻ đỏ "❌ SMH · cần kiểm tra — nạp nhanh: trang www.facebook.com chặn chạy mã
@@ -298,7 +305,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.4'; // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48). // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2.5'; // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48). // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -760,6 +767,8 @@
     LAM_MOI_TRANG_PHUT_MIN: 120,
     LAM_MOI_TRANG_PHUT_MAX: 180,
     LAM_MOI_NGOAI_GIO_PHUT: 180,            // 1.2.3: ngoài giờ làm mới khi trang đã mở ≥ 180 phút (0 = không làm mới ngoài giờ)
+    TRANG_NHE: true,                       // 1.2.5: tab canh ẩn đứng ở trang nhẹ (robots.txt cùng tên miền) cho đỡ RAM; false = như 1.2.4
+    TRANG_NHE_LUI_PHUT: 60,               // 1.2.5: trang nhẹ đọc hỏng thì về trang đơn bấy nhiêu phút rồi mới thử lại
     TIEN_TO_HE_THONG: '[Hệ thống] ',
     // Tên hệ thống này, in ngay sau [Hệ thống]. Sau này nhiều hệ thống cùng báo
     // về một nhóm thì nhân sự nhìn dòng đầu là biết phải đi xử lý ở đâu.
@@ -2964,6 +2973,7 @@
         return;
       }
       if (ket.loi) {
+        if (luiVeTrangDon(ket)) { luuState(state); return; }   // 1.2.5: trang nhẹ đọc hỏng -> về trang đơn
         log('lỗi:', ket);
         xuLyLoi(state, ket);
         luuState(state);
@@ -2971,6 +2981,7 @@
         return;
       }
       kiemTraLechGio(state, ket.gioMayChu);
+      nheLoiLien = 0;
       xoaLoi(state);
       thongKe(state, 'ok');
       diemDanh();          // bản 1.0.x: chỉ điểm danh khi ĐÃ đọc được đơn
@@ -3153,6 +3164,39 @@
 
   const TRANG_CANH = GOC + TRANG_DON;
 
+  // ---------- 1.2.5: TRANG NHẸ (đỡ RAM) ----------
+  // Anh Cao 26/12 15:30: "4 tab canh đơn đang ăn quá nhiều ram". Đo 15:40 (Trình quản lý tác vụ, Chrome canh đơn SMH):
+  // trang danh sách đơn mở mới 453 MB, trang robots.txt cùng tên miền 52 MB; tab canh thật mở lâu 673–964 MB.
+  // Vòng canh đọc đơn qua API của sàn nên không cần trang danh sách. Đo 26/12: từ robots.txt API trả đủ đơn (mã 0).
+  // - Tab canh tự tải lại (làm mới định kỳ, nạp bản mới, tự sửa…) lúc tab đang ẨN -> về trang nhẹ.
+  //   Tab đang hiện trước mắt (anh đang dùng) -> vẫn về trang đơn như cũ.
+  // - PHƯƠNG ÁN B: ở trang nhẹ mà đọc hỏng 2 lượt liền, hoặc mất phiên / bị bắt xác minh -> tự lui về trang đơn
+  //   (trang có hộp xác minh, đăng nhập, thông số trang) trong TRANG_NHE_LUI_PHUT phút rồi mới thử lại trang nhẹ.
+  // - Cách quay lại: TRANG_NHE: false trong CAU_HINH (= như 1.2.4).
+  const TRANG_NHE_URL = GOC + '/robots.txt#canh-don';
+  const O_TRANG_NHE = TRANG_SAN && !KE && location.pathname === '/robots.txt';
+  const KEY_NHE_LUI = KEY + '_nhe_lui';
+  let nheLoiLien = 0;
+  function nheLuiCon() { try { return Date.now() - Number(KHO.getItem(KEY_NHE_LUI) || 0) < (CAU_HINH.TRANG_NHE_LUI_PHUT || 60) * 60000; } catch (e) { return false; } }
+  function trangCanhDich() {
+    if (!CAU_HINH.TRANG_NHE) return TRANG_CANH;
+    if (!O_TRANG_NHE && document.visibilityState === 'visible') return TRANG_CANH;   // anh đang xem tab này: giữ trang đơn
+    if (nheLuiCon()) return TRANG_CANH;                                                 // vừa lui vì trang nhẹ đọc hỏng
+    return TRANG_NHE_URL;
+  }
+  // true = đã chuyển về trang đơn (không xử lý lỗi tiếp ở lượt này)
+  function luiVeTrangDon(ket) {
+    if (!O_TRANG_NHE) return false;
+    nheLoiLien++;
+    const gap = ket.loi === 'khong_co_phien' || ket.loi === 'can_xac_minh';
+    if (!gap && nheLoiLien < 2) { log('trang nhẹ: đọc hỏng lượt ' + nheLoiLien + ' (' + (ket.chiTiet || ket.loi) + '), thử lại lượt sau'); return false; }
+    try { KHO.setItem(KEY_NHE_LUI, String(Date.now())); } catch (e) {}
+    log('trang nhẹ đọc hỏng (' + (ket.chiTiet || ket.loi) + ') -> lui về trang đơn ' + (CAU_HINH.TRANG_NHE_LUI_PHUT || 60) + ' phút');
+    nkLuu();
+    taiLaiAnToan('lui về trang đơn: ' + (ket.chiTiet || ket.loi));
+    return true;
+  }
+
   function tienTrien() { lanTienTrien = Date.now(); }
 
   // Mọi lần gọi mạng đều có HẠN CHÓT. Trước đây chỉ cần MỘT lần gọi sàn bị
@@ -3291,9 +3335,10 @@
     const bd = Date.now();
     while (dangGui && Date.now() - bd < 30000) await nghi(1000); // gửi nốt tin Lark đang dở
     try { if (truocKhiTai) truocKhiTai(); } catch (e) {}
-    log('TẢI LẠI TRANG — ' + lyDo);
+    const dich = trangCanhDich();   // 1.2.5: tab ẩn -> trang nhẹ
+    log('TẢI LẠI TRANG — ' + lyDo + (dich === TRANG_NHE_URL ? ' (về trang nhẹ)' : ''));
     nkLuu();
-    location.href = TRANG_CANH;
+    location.href = dich;
     return true;
   }
 
