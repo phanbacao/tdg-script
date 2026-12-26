@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.0.8
+// @version      1.0.9
 // @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 7:40–21:00 như máy chính, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc 14 giờ qua (chưa huỷ, kèm cờ đã xử lý) và gửi về nơi tổng (chỉ mã đơn, không tên hàng). Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @match        https://ai.duoke.com/*
@@ -27,7 +27,15 @@
 // ==/UserScript==
 
 /* ============================================================================
-   DỰ PHÒNG NHANH.VN — Bản 1.0.8 (25/12/2026)
+   DỰ PHÒNG NHANH.VN — Bản 1.0.9 (26/12/2026)
+   1.0.9: BÁO MÃ TRUY CẬP SÀN HẾT HẠN (anh Cao bấm A 26/12 ~12:00). Lần này trang Kết nối sàn vẫn ghi hạn 10/06/2027 mà
+          tải đơn Lazada báo "access token expired" -> không ai biết. Nay khi tải đơn (Lazada, Shopee, TikTok) gặp câu lỗi
+          kiểu mã truy cập hết hạn / không hợp lệ thì báo nhóm Cao hệ thống qua nơi tổng: gian nào, sàn nào, cách nối lại
+          (Kết nối sàn → Thêm kết nối → sàn đó). Mỗi gian mỗi ngày tối đa 1 lần. Phương án B: nơi tổng không nhận thì giữ
+          tin ở máy, lượt sau gửi lại (tới khi gửi được trong ngày), bảng Nhanh.vn hiện dòng đỏ. Thử: trên trang nhanh.vn
+          gửi window.postMessage({nh_thu_ma_het: 1}, '*') -> 1 tin ghi rõ [THỬ] (không tính vào giới hạn ngày).
+   ---------------------------------------------------------------------------
+   Bản 1.0.8 (25/12/2026)
    1.0.8: ĐƯỜNG DỰ PHÒNG GIỐNG ĐƯỜNG CHÍNH (anh Cao 24/12: "các cái thông số và các tin nhắn và các lưu ý phải
           giống với cái đường chính"; "đường truyền dự phòng bạn chỉ cần báo mã đơn là được và không cần ghi mã
           sản phẩm"). Hợp đồng chung: /mnt/project-files/canh-don/sua-2512/HOP-DONG.md (luật 1–7).
@@ -103,7 +111,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.8'; // 1.0.8 (25/12): giống đường chính — chỉ mã đơn + trường dựng thẻ, giờ 7:40, nhớ theo ca, hoả tốc theo kênh, không đẩy huỷ, hàng chờ gửi tại máy (xem đầu file). 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
+  const PHIEN_BAN = '1.0.9'; // 1.0.9 (26/12): gian sàn mất mã truy cập (access token hết hạn/không hợp lệ) -> báo nhóm Cao hệ thống qua nơi tổng, mỗi gian mỗi ngày 1 lần, kèm cách nối lại. // 1.0.8 (25/12): giống đường chính — chỉ mã đơn + trường dựng thẻ, giờ 7:40, nhớ theo ca, hoả tốc theo kênh, không đẩy huỷ, hàng chờ gửi tại máy (xem đầu file). 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
 
   /* ==========================================================================
      BẢN 1.0.4 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -454,6 +462,36 @@
     if (!j || !j.ok) { const d2 = get('nh_da_bao', {}); d2[loai] = 0; set('nh_da_bao', d2); log('báo nhóm chưa gửi được (' + loai + ', ' + (j ? j.loi : 'mạng') + ') → lượt sau thử lại'); }   // 1.0.7
   }
 
+  /* ------------- 1.0.9: mã truy cập sàn hết hạn / không hợp lệ ------------- */
+  const MA_HET_RE = /access[ _-]?token[^|]{0,40}(expired|invalid|hết hạn|không hợp lệ)|(token|mã truy cập|mã ủy quyền|mã uỷ quyền)[^|]{0,30}(hết hạn|không hợp lệ|expired|invalid)|refresh[ _-]?token[^|]{0,30}(expired|invalid)|token[ _-]?expired|invalid[ _-]?(access[ _-]?)?token|IllegalAccessToken/i;
+  function laMaHet(chu) { return MA_HET_RE.test(String(chu || '')); }
+  // Gom chữ lỗi trong kết quả tải đơn (mảng errors của Nhanh.vn có thể là chuỗi hoặc đối tượng).
+  function chuLoiTai(d) { try { return (Array.isArray(d && d.errors) ? d.errors : []).map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' | ').slice(0, 400); } catch (e) { return ''; } }
+  async function baoMaHet(san, tenGian, chuLoi, thu) {
+    const key = san + '|' + tenGian, hom = ngay(), da = get('nh_ma_het', {});
+    if (!thu && da[key] === hom) return 'da_bao';
+    const shop = shopCua(tenGian) || tenGian;
+    const text = (thu ? '🧪 [THỬ] ' : '') + '🔑 [' + (MAY.ten || 'máy chưa đặt tên') + '] Nhanh.vn mất kết nối ' + SAN[san].ten + ' gian "' + tenGian + '" (' + shop + '): mã truy cập hết hạn hoặc không hợp lệ, Nhanh.vn không tải được đơn ' + SAN[san].ten + ' của gian này.\n'
+      + 'Cách nối lại: vào Nhanh.vn → Kết nối sàn → Thêm kết nối → ' + SAN[san].ten + ' → đăng nhập đúng gian "' + tenGian + '" rồi cấp quyền. Trang Kết nối sàn có thể vẫn ghi còn hạn, đừng dựa vào đó.\n'
+      + 'Lỗi Nhanh.vn: ' + String(chuLoi || '').replace(/https?:\/\/\S+/g, '[link]').slice(0, 150) + (thu ? '\nĐây là tin thử, chưa có lỗi thật.' : '') + ' [Hệ thống]';
+    let ok = false, loi = '';
+    if (tk()) { const j = await hubGoiLai({ loai: 'tin', token: tk(), dich: 'he_thong', text }); ok = !!(j && j.ok); loi = j ? (j.loi || '') : 'nơi tổng không trả lời'; }
+    else loi = 'máy chưa nối nơi tổng';
+    const cho = get('nh_ma_het_cho', {});
+    if (ok) { if (!thu) { da[key] = hom; set('nh_ma_het', da); } delete cho[key]; set('nh_ma_het_cho', cho); log((thu ? '[THỬ] ' : '') + 'Đã báo nhóm Cao hệ thống: ' + SAN[san].ten + ' ' + tenGian + ' mất mã truy cập'); return 'ok'; }
+    if (!thu) { cho[key] = { san, tenGian, chuLoi: String(chuLoi || '').slice(0, 200), ngay: hom }; set('nh_ma_het_cho', cho); }   // phương án B: lượt sau gửi lại
+    log('CHƯA báo được mất mã ' + SAN[san].ten + ' ' + tenGian + ' (' + loi + ') → lượt sau gửi lại');
+    return 'cho';
+  }
+  async function guiLaiMaHet() {   // phương án B: tin mất mã chưa gửi được (trong ngày) -> gửi lại
+    const cho = get('nh_ma_het_cho', {});
+    for (const k of Object.keys(cho)) { const x = cho[k]; if (x.ngay !== ngay()) { delete cho[k]; set('nh_ma_het_cho', cho); continue; } await baoMaHet(x.san, x.tenGian, x.chuLoi); }
+  }
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.nh_thu_ma_het !== 1 || location.hostname !== 'nhanh.vn') return;
+    baoMaHet(e.data.san && SAN[e.data.san] ? e.data.san : 'lazada', String(e.data.gian || 'gian thử'), 'access token expired (câu lỗi giả lập để thử)', true).then((r) => log('[THỬ] kết quả: ' + r));
+  });
+
   /* ----------------------------- gọi Nhanh.vn ----------------------------- */
   function csrf() {
     const m = document.cookie.match(/(?:^|;\s*)Npos-Csrf-Token-V1=([^;]+)/), v = m ? decodeURIComponent(m[1]) : '';
@@ -531,7 +569,7 @@
     return { fromDate: hq + ' 00:00:00', toDate: k.toDate, haiNgay: true };
   }
   async function taiDon(san, shopId, k) {
-    let loi = 0, ve = 0;
+    let loi = 0, ve = 0, maHet = '';
     k = k || khoangHomNay();
     const ts = SAN[san].thamSo;
     for (const luotTai of ['get', 'updatestatus']) {
@@ -542,12 +580,13 @@
         b.page = String(page); b[ts] = luotTai;
         const d = await goi(SAN[san].duong, b);
         ve += Array.isArray(d.success) ? d.success.length : 0; loi += Array.isArray(d.errors) ? d.errors.length : 0;
+        const cl = chuLoiTai(d); if (cl && laMaHet(cl)) maHet = cl;   // 1.0.9
         if (Number(d.isFinished) === 1 || ts === 'tab' && !d.cursor && page > 1) break;
         cursor = d.cursor || ''; await cho(400);
       }
       await cho(300);
     }
-    return { ve, loi };
+    return { ve, loi, maHet };
   }
   // Danh sách TẤT CẢ gian hàng của sàn, giống ô "Gian hàng" trong hộp "Tải đơn" (loadseller).
   // Giữ 6 giờ. Lỗi thì dùng bản đã giữ (phương án B), rồi tới gian hàng học được từ đơn (phương án C).
@@ -719,8 +758,9 @@
           const tat = Object.assign({}, shopIds[san] || {}, await dsShop(san));
           if (!Object.keys(tat).length) tai = 'chưa biết gian hàng ';
           for (const [ten, id] of Object.entries(tat)) {
-            try { const r = await taiDon(san, id, SAN[san].chiTai ? null : kTai); tai += (shopCua(ten) || ten) + ' +' + r.ve + (r.loi ? '/' + r.loi + ' lỗi' : '') + ' '; }
-            catch (e) { if (e.dangXuat) throw e; tai += (shopCua(ten) || ten) + ' tải lỗi '; log(SAN[san].ten + ' ' + ten + ': tải dữ liệu lỗi — ' + e.message); }
+            try { const r = await taiDon(san, id, SAN[san].chiTai ? null : kTai); tai += (shopCua(ten) || ten) + ' +' + r.ve + (r.loi ? '/' + r.loi + ' lỗi' : '') + (r.maHet ? ' MẤT MÃ TRUY CẬP' : '') + ' ';
+              if (r.maHet) { log(SAN[san].ten + ' ' + ten + ': mất mã truy cập — ' + r.maHet); await baoMaHet(san, ten, r.maHet); } }
+            catch (e) { if (e.dangXuat) throw e; const mh = laMaHet(e.message); tai += (shopCua(ten) || ten) + (mh ? ' MẤT MÃ TRUY CẬP ' : ' tải lỗi '); log(SAN[san].ten + ' ' + ten + ': tải dữ liệu lỗi — ' + e.message); if (mh) await baoMaHet(san, ten, e.message); }
             await cho(300);
           }
           if (kTai && kTai.haiNgay && !SAN[san].chiTai) tai += '(tải từ hôm qua) ';
@@ -763,6 +803,7 @@
         kq[san] = tai + '· ' + ds.length + ' đơn' + docB + ' · ' + mo.length + ' hoả tốc mở' + (soXl ? ' (' + soXl + ' đã xử lý)' : '') + (boHuy ? ' · bỏ ' + boHuy + ' huỷ/xong' : '') + (moi ? ' · gửi nơi tổng ' + moi : '') + (choGui ? ' · ' + choGui + ' chờ gửi lại' : '') + (!trongGioNT() && mo.length ? ' · ngoài 7:40–21:00 chưa gửi' : '');
       } catch (e) { if (e.dangXuat) throw e; kq[san] = 'LỖI: ' + e.message; kq.loi = (kq.loi ? kq.loi + ' | ' : '') + SAN[san].ten + ': ' + e.message; log(SAN[san].ten + ' LỖI (sàn khác vẫn chạy): ' + e.message); if (SAN[san].chiTai) set('nh_next_lzd', now() + 2 * PHUT); }   // 1.0.7: 1 sàn lỗi không bỏ sàn khác
       }
+      try { await guiLaiMaHet(); } catch (e) { log('gửi lại tin mất mã lỗi: ' + e.message); }   // 1.0.9 phương án B
       set('nh_shop', shopIds); set('nh_loi_lien', kq.loi ? get('nh_loi_lien', 0) + 1 : 0); if (kq.loi) { set('nh_next', now() + 2 * PHUT); if (get('nh_loi_lien', 0) >= 3) baoHeThong('loi', get('nh_loi_lien', 0) + ' lượt liền có sàn lỗi (' + kq.loi + ').'); }
       const nHc = Object.keys(get('nh_cho_gui', {})).length; if (nHc) kq.choGui = nHc;
       kq.cach = LA_NHANH ? 'tab Nhanh.vn' : 'chạy ké ' + location.hostname + ' (mã ' + get('nh_csrf_cach', '?') + ')';
