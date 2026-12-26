@@ -1395,7 +1395,7 @@ CẤM: hỏi lại điều khách ĐÃ nói (đeo hay tặng, cổ tay, số h�
   function xshopChip(conv) {
     const x = conv && S.xshop[conv]; if (!x || !x.n) return '';
     const live = x.shops.some((s) => s.so > s.huy);
-    return `<span class="chip xs${live ? '' : ' huy'}" data-act="xshop" title="Khách đã mua ở shop còn lại – bấm để xem">🔁 Đã mua ở ${esc_(x.shops.map((s) => brandShortX(s.n)).filter((v, i, a) => a.indexOf(v) === i).join(', '))}: ${x.n} đơn${live ? '' : ' (đã huỷ)'}</span>`;
+    return `<span class="chip xs${live ? '' : ' huy'}" data-act="xshop" title="Khách đã mua ở shop còn lại – bấm để xem">Đã mua ở ${esc_(x.shops.map((s) => s.n).filter((v, i, a) => a.indexOf(v) === i).join(', '))} · ${x.n} đơn${live ? '' : ' (đã huỷ)'}</span>`;
   }
   function xshopDetail(conv) {
     const x = conv && S.xshop[conv]; if (!x || !x.n || !S.xshopOpen) return '';
@@ -2473,7 +2473,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
 #tdg .bd{padding:6px 10px 8px;overflow:auto;flex:1 1 auto}
 #tdg.min .bd{display:none}
 #tdg .ctx{display:flex;flex-wrap:wrap;gap:5px}
-#tdg .chip.xs{background:#7c3aed;border-color:#7c3aed;color:#fff;font-weight:700}#tdg .chip.xs.huy{background:#a78bfa;border-color:#a78bfa}#tdg .xsd{flex-basis:100%;margin-top:4px;padding:6px 8px;border:1px solid #ddd6fe;background:#f5f3ff;border-radius:8px;font-size:12px;color:#4c1d95;line-height:1.5}#tdg .xsd small{color:#6d28d9}
+#tdg .chip.xs{background:#ea580c;border-color:#ea580c;color:#fff;font-weight:700}#tdg .chip.xs.huy{background:#fdba74;border-color:#fdba74;color:#7c2d12}#tdg .xsd{flex-basis:100%;margin-top:4px;padding:6px 8px;border:1px solid #fed7aa;background:#fff7ed;border-radius:8px;font-size:12px;color:#7c2d12;line-height:1.5}#tdg .xsd small{color:#c2410c}
 #tdg .chip{border:1px solid #e2e8f0;background:#f8fafc;border-radius:999px;padding:2px 9px;font-size:12px;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 #tdg .chip:hover{border-color:#be123c;background:#fff1f2}
 #tdg .chip b{color:#0f172a}#tdg .chip.bad{border-color:var(--late);color:var(--late);font-weight:700}
