@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.2.5
+// @version      1.2.6
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -35,6 +35,11 @@
    Cài 1 lần vào Tampermonkey của mỗi profile, KHÔNG cần sửa gì: script tự biết profile đang đăng
    nhập shop nào. Thay cho 2 bản cũ "Canh đơn SMH ⚫" và "Canh đơn THHX ⚫" (tắt 2 bản cũ sau khi cài).
 
+   ---------------------------------------------------------------------------
+   BẢN 1.2.6 (26/12/2026) — TRANG NHẸ NỀN TRẮNG (anh Cao 26/12 18:25 "kiểm tra 2 chrome canh đơn xem bị gì mà màn hình đen thui",
+   18:39 "Hãy làm nền trắng"). Chrome bật giao diện tối nên trang robots.txt đen. Nay trang nhẹ: nền trắng, chữ to
+   "Đang canh đơn <shop>" (chỉ khi ô trạng thái là đang canh), trạng thái thật, giờ kiểm gần nhất, câu "trang nhẹ,
+   không phải lỗi", nút mở trang đơn ở tab mới. Chỉ chữ + CSS; vẽ hỏng thì bỏ qua, không ảnh hưởng vòng canh.
    ---------------------------------------------------------------------------
    BẢN 1.2.5 (26/12/2026) — TAB CANH Ở TRANG NHẸ CHO ĐỠ RAM (anh Cao 26/12 15:30 "4 tab canh đơn đang ăn quá nhiều ram",
    15:42 "Đồng ý" đổi sang trang nhẹ). Đo 15:40 bằng Trình quản lý tác vụ Chrome: tab canh thật 673–964 MB; trang danh sách
@@ -345,7 +350,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.5'; // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2.6'; // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -2040,6 +2045,53 @@
     return 'lỗi';
   }
 
+
+  // ---------- 1.2.6: TRANG NHẸ NỀN TRẮNG (anh Cao 26/12 18:39 "Hãy làm nền trắng") ----------
+  // Chrome bật giao diện tối nên trang robots.txt hiện màu đen, nhìn như hỏng. Ở trang nhẹ: nền trắng, ẩn chữ robots,
+  // dòng to tên shop + trạng thái THẬT lấy từ ô trạng thái (đang canh / tab phụ / ngoài giờ / lỗi), giờ kiểm gần nhất,
+  // 1 câu "trang nhẹ, không phải lỗi" và nút mở trang đơn ở TAB MỚI (tab canh vẫn ở trang nhẹ). Chỉ chữ + CSS.
+  // Vẽ hỏng thì bỏ qua (bọc lỗi riêng), không ảnh hưởng vòng canh.
+  let nheKhoa = '';
+  function veTrangNhe(dau, nhan, chiTiet, nen) {
+    try {
+      if (KE || location.pathname !== '/robots.txt') return;
+      const goc = document.documentElement;
+      let w = document.getElementById('__canh_nhe');
+      if (!w) {
+        goc.style.colorScheme = 'light';
+        const st = document.createElement('style');
+        st.textContent = 'html,body{background:#fff!important;color:#1f2328!important;color-scheme:light!important}body>pre{display:none!important}';
+        (document.head || goc).appendChild(st);
+        w = document.createElement('div'); w.id = '__canh_nhe';
+        w.style.cssText = 'font-family:system-ui,"Segoe UI",Arial,sans-serif;max-width:760px;margin:230px auto 0;padding:0 24px;color:#1f2328;background:#fff';
+        (document.body || goc).appendChild(w);
+        nheKhoa = '';
+      }
+      const dangCanh = dau === '✔' || dau === '🔥';   // 🔥 = đang canh và đang có đơn chờ
+      const khoa = [dau, nhan, chiTiet, nen].join('|');
+      if (khoa === nheKhoa) return;
+      nheKhoa = khoa;
+      w.textContent = '';
+      const h = document.createElement('div');
+      h.style.cssText = 'font-size:34px;font-weight:800;line-height:1.25';
+      h.textContent = (dangCanh ? 'Đang canh đơn ' : 'Canh đơn ') + TEN;
+      const s = document.createElement('div');
+      s.style.cssText = 'margin-top:14px;display:inline-block;padding:8px 14px;border-radius:10px;color:#fff;font-size:20px;font-weight:700;background:' + nen;
+      s.textContent = dau + ' ' + nhan;
+      const c = document.createElement('div');
+      c.style.cssText = 'margin-top:10px;font-size:16px;color:#57606a';
+      c.textContent = String(chiTiet || '').replace(/^\d\d:\d\d:\d\d — /, '');
+      const g = document.createElement('div');
+      g.style.cssText = 'margin-top:22px;font-size:16px;line-height:1.5;color:#1f2328';
+      g.textContent = 'Đây là trang nhẹ để đỡ tốn RAM, không phải lỗi. Script vẫn đọc đơn của sàn như bình thường. Bản ' + PHIEN_BAN + '.';
+      const b = document.createElement('button');
+      b.textContent = 'Mở trang đơn (tab mới)';
+      b.style.cssText = 'margin-top:18px;font-size:16px;font-weight:700;padding:10px 18px;border-radius:8px;border:1px solid #d0d7de;background:#f6f8fa;color:#1f2328;cursor:pointer';
+      b.onclick = function () { try { window.open('https://seller-vn.tiktok.com' + TRANG_DON, '_blank'); } catch (e) {} };
+      w.appendChild(h); w.appendChild(s); if (c.textContent) w.appendChild(c); w.appendChild(g); w.appendChild(b);
+    } catch (e) {}
+  }
+
   function veO() {
     if (KE) return;   // bản 1.1: trang mượn không hiện gì
     if (!CAU_HINH.HIEN_THI_TREN_TRANG) return;
@@ -2084,6 +2136,7 @@
       if (dau === '✖' || dau === '⚠') chiTiet += ghiChuTuSua() + (tonDong ? ' · ⚠ ' + soTinTonDong + ' tin chưa gửi' : '');
 
       el.style.background = nen;
+      veTrangNhe(dau, nhan, chiTiet, nen);   // 1.2.6: trang nhẹ nền trắng
       el.style.display = (MAY.cao || HUB.moTam) ? '' : 'none';   // bản 1.0.x: máy khác chỉ hiện chấm nhỏ
       veCham(nen);
       el.style.padding = '12px 14px';   // bản 6.8: thẻ rộng cố định, không lẹm
