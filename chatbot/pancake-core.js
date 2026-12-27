@@ -25,7 +25,7 @@
   const RAW_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js';
   const TITLE = 'TDG-pancake ' + VERSION;
   const DEFAULTS = {
-    userName: '', geminiKey: '', model: 'gemini-flash-latest',
+    userName: '', geminiKey: '', model: 'gemini-flash-latest', claudeKey: '', claudeModel: 'claude-haiku-5-5', claudeMax: 150, // 1.4.5
     sheetPub: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSyjBVTnCd7pyxmiUCqC8pwHrtMFCDA33764izkiBXqdAklXAyGb4K6AFJbNsVLH690C2DYYjvHHmFH',
     hook: '',
     autoSuggest: true, autoFill: true, autoNote: true, readImages: true, blink: true,
@@ -394,7 +394,7 @@
   // Mốc "đơn đã xong" = mới nhất trong: lần Gửi Lark, Shop gửi mã vận đơn trong chat, đơn SPX gửi đi được tạo.
   // Khối tạo đơn / ghi chú / tin chốt TRƯỚC mốc mà SAU mốc khách lại hỏi mua → đơn cũ: chỉ lấy tên/SĐT/địa chỉ, không lấy sản phẩm/quà/tiền.
   const tsOf = (v) => { if (typeof v === 'number' || /^\d+$/.test(String(v || ''))) { const x = Number(v); return x < 1e12 ? x * 1000 : x; } const t = String(v || ''); return Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z') || 0; };
-  const BUY_RX = /\b(lấy|đặt|mua|chốt|order|gửi (cho|về) (mình|em|chị|anh|tôi))\b|\b(thêm|bớt)\b.{0,20}(\d|vòng|hộp|nhang|nụ|bịch|kg)|\d+\s*(x\s*)?(kg|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn)\b/i;
+  const BUY_RX = /\b(lấy|đặt|mua|order)\s+(thêm|luôn|\d|một|hai|ba|cho (mình|em|chị|anh|tôi)|cái|hộp|vòng|bịch|nhang|nụ)|\bchốt\b|\bgửi (cho|về) (mình|em|chị|anh|tôi)\b|\b(thêm|bớt)\b.{0,20}(\d|vòng|hộp|nhang|nụ|bịch|kg)|\d+\s*(x\s*)?(kg|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn)\b/i;
   const MONEY_RX = /\d+([.,]\d+)?\s*(k|tr|triệu|đ|nghìn)\b|\d{2,3}\.\d{3}\b/i;
   // tin chốt Shop KHÔNG có SĐT: "Dạ đơn của anh 3kg … 180x3=540k …"
   const isChotShop = (t) => { const x = String(t || ''); return !phonesIn(x).length && x.length < 1200 && MONEY_RX.test(x) && /(=|tổng|thu cod|thu hộ|cod\b|\*\s*\d|\d\s*[x×]\s*\d)/i.test(x) && /(\d+\s*(x\s*)?(kg|g|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn|chuỗi|mặt|hạt)\b|vòng|nhang|nụ|trầm|lư|thác)/i.test(x) && !/(tham khảo|bảng giá|giá (bên|của) shop|ưu đãi)/i.test(x); };
@@ -412,8 +412,8 @@
   }
   // khách/Shop có hỏi mua, chốt đơn mới sau thời điểm t?
   const coMuaSau = (msgs, t) => (msgs || []).some((m) => tsOf(m.t) > t && m.text && ((m.k && BUY_RX.test(m.text)) || (!m.k && (isOrderBlock(m.text) || isChotShop(m.text)))));
-  // đầu phiên chat hiện tại: sau khoảng lặng ≥ 3 ngày gần nhất (không có thì tin đầu tiên đã tải)
-  function dauPhien(msgs) { const ts = (msgs || []).map((m) => tsOf(m.t)).filter(Boolean); for (let i = ts.length - 1; i > 0; i--) if (ts[i] - ts[i - 1] >= 3 * 864e5) return ts[i]; return ts[0] || 0; }
+  // đầu phiên chat hiện tại: sau khoảng lặng ≥ 3 ngày gần nhất trong các tin đã tải
+  function dauPhien(msgs) { const ts = (msgs || []).map((m) => tsOf(m.t)).filter(Boolean); for (let i = ts.length - 1; i > 0; i--) if (ts[i] - ts[i - 1] >= 3 * 864e5) return ts[i]; return 0; } // chỉ khi thấy khoảng lặng thật
   function mocOf(A) {
     let t = 0, why = ''; const set = (x, w) => { if (x && x > t) { t = x; why = w; } };
     if (!A) return { t, why };
@@ -524,6 +524,38 @@
     try { const out = await Promise.race([Promise.any(plan.map(one)), timeout]); if (errs.length) log('Gemini: ' + errs.join(' | '), 'warn', false); return out; }
     catch (e) { throw new Error('Không gọi được Gemini – ' + (errs.join(' | ') || e.message)); }
     finally { done = true; ctrls.forEach((c) => { try { c.abort(); } catch (x) { } }); }
+  }
+
+  // ===================== 1.4.5: ĐƯỜNG DỰ PHÒNG CLAUDE (anh Cao 27/12: "đấu thêm 1 đường API của Claude làm dự phòng khi API Gemini lỗi") =====================
+  // Khoá Claude nhập ở ⚙, chỉ lưu localStorage máy này (không lên GitHub, không lên Sheet). Đếm lượt theo ngày, quá trần thì dừng.
+  const CL_KEY = 'tdgp_claude_dem';
+  function claudeDem(add) { const d = new Date().toDateString(); let o = jp(CL_KEY, {}); if (o.d !== d) o = { d, n: 0 }; if (add) { o.n += add; try { localStorage.setItem(CL_KEY, JSON.stringify(o)); } catch (e) { } } return o.n; }
+  const toJS = (sc) => { if (!sc || typeof sc !== 'object') return sc; const o = {}; Object.keys(sc).forEach((k) => { const v = sc[k]; if (k === 'type') o.type = String(v).toLowerCase(); else if (k === 'properties') { o.properties = {}; Object.keys(v).forEach((p) => { o.properties[p] = toJS(v[p]); }); } else if (k === 'items') o.items = toJS(v); else o[k] = v; }); return o; };
+  async function callClaude(systemText, userText, images, schema, maxTok) {
+    if (!cfg.claudeKey) throw new Error('chưa có khoá Claude (⚙)');
+    const tran = Number(cfg.claudeMax); if (claudeDem() >= (isNaN(tran) ? DEFAULTS.claudeMax : tran)) throw new Error('hết lượt Claude hôm nay (' + cfg.claudeMax + ' lượt/máy)');
+    const imgs = (images || []).map((p) => { const d = p.inline_data || p.inlineData; const mt = d && (d.mime_type || d.mimeType); return d && /^image\/(jpeg|png|gif|webp)$/.test(mt) ? { type: 'image', source: { type: 'base64', media_type: mt, data: d.data } } : null; }).filter(Boolean);
+    const t0 = Date.now(); let r, j;
+    try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: hetGio(60000), headers: { 'content-type': 'application/json', 'x-api-key': cfg.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: cfg.claudeModel || DEFAULTS.claudeModel, max_tokens: maxTok || 2000, system: systemText, messages: [{ role: 'user', content: imgs.concat([{ type: 'text', text: userText }]) }], tools: [{ name: 'tra_loi', description: 'Trả kết quả đúng cấu trúc yêu cầu', input_schema: toJS(schema) }], tool_choice: { type: 'tool', name: 'tra_loi' } }) }); j = await r.json().catch(() => ({})); }
+    catch (e) { nk('claude', 'loi', { loi: e.message, pa: 'B', ms: Date.now() - t0 }); throw new Error('không gọi được Claude: ' + e.message); }
+    claudeDem(1);
+    if (!r.ok) { const m = (j.error && j.error.message) || 'HTTP ' + r.status; nk('claude', 'loi', { loi: m, pa: 'B', ms: Date.now() - t0 }); throw new Error('Claude lỗi: ' + m); }
+    const tu = (j.content || []).find((c) => c.type === 'tool_use'); if (!tu || !tu.input) throw new Error('Claude không trả kết quả');
+    nk('claude', 'ok', { pa: 'B', ms: Date.now() - t0 }); return tu.input;
+  }
+  async function callAI(systemText, userText, images, onModel) {
+    try { return await callGemini(systemText, userText, images, onModel); }
+    catch (e) {
+      if (!cfg.claudeKey) throw e;
+      log('Gemini lỗi → dùng Claude dự phòng (' + String(e.message).slice(0, 80) + ')', 'warn', false);
+      const out = await callClaude(systemText, userText, images, OUT_SCHEMA, 2000);
+      if (!String(out.reply_1 || '').trim()) throw new Error('Claude trả câu rỗng');
+      out._model = 'Claude ' + (cfg.claudeModel || DEFAULTS.claudeModel); if (onModel) onModel(out._model); S.duPhong = Date.now(); return out;
+    }
+  }
+  async function aiJSON(schema, sys, user, images) {
+    try { if (!cfg.geminiKey) throw new Error('chưa có key Gemini'); return await geminiJSON(schema, sys, user, images); }
+    catch (e) { if (!cfg.claudeKey) throw e; log('Gemini lỗi (hồ sơ) → dùng Claude dự phòng', 'warn', false); return callClaude(sys, user, images, schema, 1800); }
   }
 
   // ===================== ② PROMPT =====================
@@ -674,7 +706,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     try { data = await timed('Đọc tin nhắn', () => fetchMsgs(A.pid, A.convId, A.custId, 2)); } catch (e) { S.err = 'Không đọc được tin nhắn: ' + e.message; nk('doc_tin', 'loi', { loi: e.message, pa: 'C' }); render(); return; }
     if (req !== curReq || S.active !== A) return;
     A.msgs = data.msgs; A.notes = data.notes; A.sysPhone = (data.sysPhones || [])[0] || A.sysPhone || '';
-    A.info = extractInfo(data.msgs, data.notes); if (A.info && !A.info.sdt && A.sysPhone) { A.info.sdt = A.sysPhone; (A.info.from = A.info.from || []).push('SĐT lời mời kết bạn Zalo'); }
+    A.info = extractInfo(data.msgs, data.notes, mocOf(A)); if (A.info && !A.info.sdt && A.sysPhone) { A.info.sdt = A.sysPhone; (A.info.from = A.info.from || []).push('SĐT lời mời kết bạn Zalo'); }
     try { A.hist = await histOf(A); A.lp = localProfile(A, A.hist); if (A.sysPhone && !A.lp.phones.includes(A.sysPhone)) A.lp.phones.push(A.sysPhone); A.cross = crossOf(A); } catch (e) { }
     if (req !== curReq || S.active !== A) return;
     render(); checkHenDone(A); if (S.henFill && S.henFill.conv === A.convId) setTimeout(() => applyHenFill(A), 1500);
@@ -715,7 +747,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   async function suggest(manual, extra) {
     const A = S.active; if (!A || !A.page) return;
     if (S.busy) { if (manual) S.err = 'Bot đang soạn, đợi xíu'; else S.queued = A.convId; render(); return; } // 1.4.1: khách mở lúc bot bận → soạn ngay khi bot rảnh
-    if (!A.msgs) { try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 2); A.msgs = d.msgs; A.notes = d.notes; A.info = extractInfo(d.msgs, d.notes); } catch (e) { S.err = e.message; render(); return; } }
+    if (!A.msgs) { try { const d = await fetchMsgs(A.pid, A.convId, A.custId, 2); A.msgs = d.msgs; A.notes = d.notes; A.info = extractInfo(d.msgs, d.notes, mocOf(A)); } catch (e) { S.err = e.message; render(); return; } }
     if (!S.kb) await loadKB(false);
     if (S.sg[A.convId]) { compareSent(A); rememberDraft(A.convId, S.sg[A.convId]); }
     S.busy = true; S.busyAt = Date.now(); S.busyConv = A.convId; S.err = ''; S.aiModel = ''; render();
@@ -1102,7 +1134,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const images = [], qrs = [], imgNotes = [];
     for (const ph of custPhotos) { const p = await imagePart(ph.url); if (p) { images.push(p); imgNotes.push(`ảnh #${images.length} khách gửi lúc ${ph.t}`); } const q = await readQR(ph.url); if (q) qrs.push(q); }
     const ak = askedKnown(msgs);
-    const info = A.info || extractInfo(A.msgs, A.notes);
+    const info = extractInfo(A.msgs, A.notes, mocOf(A)); A.info = info; // 1.4.5: tính lại mỗi lần soạn (mốc đơn xong có thể vừa đổi)
     if (qrs.length) { const c = findCodes(qrs.join(' ')); if (c.order && !info.ma) info.ma = c.order; if (c.track && !info.track) info.track = c.track; }
     const notesTxt = (A.notes || []).map((n) => n.msg).filter(Boolean).slice(-4).join('\n---\n');
     const user = [
@@ -1119,7 +1151,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       pend.length ? `TIN KHÁCH ĐANG CHỜ TRẢ LỜI (${pend.length} tin): ${pend.map((m) => m.text || '[' + m.att.map((a) => a.type).join(',') + ']').join(' | ')}` : 'KHÁCH CHƯA NHẮN GÌ MỚI (tin cuối là của Shop hoặc khách chỉ cảm ơn/ok). Soạn câu Shop chủ động nhắn: ngắn, chỉ nhắc đúng việc đang dở dựa trên câu Shop vừa nói (vd Shop đã xin thông tin/mã đơn mà khách chưa gửi → nhắc nhẹ). CẤM nói "đã gửi hàng", "đã lên đơn", "đã chuẩn bị xong", "đang giao", hẹn ngày giờ… nếu Shop chưa nói ĐÚNG như vậy trong hội thoại. Hội thoại đã xong xuôi thì soạn câu cảm ơn/chúc ngắn, không hứa gì.',
       `Hãy soạn 3 phương án.`,
     ].filter(Boolean).join('\n\n');
-    const out = await callGemini(buildSystem(A.page, lastCust || transcript.slice(-500)), user, images, (m) => { S.aiModel = m; });
+    const out = await callAI(buildSystem(A.page, lastCust || transcript.slice(-500)), user, images, (m) => { S.aiModel = m; }); // 1.4.5: Gemini lỗi → Claude
     if (out.khong_phai_khach && !S.force[A.convId] && !extra) return { notCust: true, loai: out.loai_hoi_thoai || '' };
     const pron = norm(out.goi_khach);
     // chỉ nhận thông tin đơn có trong tin KHÁCH / ghi chú / tin tạo đơn – không lấy địa chỉ, SĐT Shop nhắn cho khách
@@ -1130,17 +1162,21 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const custPhones = phonesIn(custSrc + '\n' + (A.name || '')).concat(A.sysPhone ? [A.sysPhone] : []);
     const aiPhone = phonesIn(out.don_sdt || '').find((x) => custPhones.includes(x)) || '';
     // Có tin tạo đơn thật (Shop đã chép / ghi chú) → tin đó là nguồn chính xác nhất; AI chỉ bù phần thiếu
-    const fromBlock = (info.from || []).some((f) => /tin tạo đơn/.test(f));
+    const fromBlock = info.srcKind === 'full'; // 1.4.5: chỉ khối tạo đơn ĐỦ (có SĐT) của đơn hiện tại mới thắng AI; tin chốt Shop / đơn cũ → AI ưu tiên
     // 1.2.5: khách nhắn thêm/bớt món SAU tin tạo đơn → dùng phần sản phẩm + tổng tiền AI vừa tính lại
-    const lastBlockT = ((A.msgs || []).filter((m) => !m.k && m.text && isOrderBlock(m.text)).pop() || {}).t || '';
+    const lastBlockT = info.srcAt ? new Date(info.srcAt).toISOString().replace('Z', '') : ((A.msgs || []).filter((m) => !m.k && m.text && isOrderBlock(m.text)).pop() || {}).t || ''; // 1.4.5: mốc = khối đơn hiện tại (kể cả ghi chú)
     const changed = fromBlock && lastBlockT && msgs.some((m) => m.k && m.t > lastBlockT && /thêm|bớt|bỏ|đổi|lấy luôn|gửi luôn|cho (mình|em|chị|anh) (thêm|\d)|\d+\s*(vòng|hộp|bó|bịch|sợi|cái)/i.test(m.text || '')) && String(out.don_viec || '').trim() && moneyOf(out.don_thu) && moneyOf(out.don_thu) !== moneyOf(info.thu);
     const pick = (ai, loc) => (fromBlock ? (loc || ai || '') : (ai || loc || ''));
-    const pickOrd = (ai, loc) => (changed ? (ai || loc || '') : pick(ai, loc));
+    const doiLe = /(^|\n)\s*(đổi|cần đổi)\b/i.test(info.viec || '') && !/gửi đi/i.test(info.viec || '') && /gửi đi|thu hồi/i.test(String(out.don_viec || '')); // 1.4.5: đơn đổi viết 1 dòng → dùng 2 dòng Gửi đi/Thu hồi của AI
+    const pickOrd = (ai, loc) => (changed || doiLe ? (ai || loc || '') : pick(ai, loc));
     const chot = fromBlock || !!info.ma || phonesIn(custSrc).length > 0;
     const aiOrd = (v) => (chot ? v : '');
-    const don = { ten: pick(out.don_ten, info.ten), sdt: info.sdt || aiPhone || A.sysPhone || '', dc: pick(aiDc, info.dc), ma: info.ma || out.don_ma_san || '', viec: pickOrd(aiOrd(out.don_viec), info.viec), qua: pickOrd(aiOrd(out.don_qua), info.qua), thu: pickOrd(aiOrd(out.don_thu), info.thu) };
+    const don = { ten: pick(out.don_ten, info.ten), sdt: info.sdt || aiPhone || A.sysPhone || '', dc: info.cu ? (aiDc || info.dc) : pick(aiDc, info.dc), ma: info.ma || out.don_ma_san || '', viec: pickOrd(aiOrd(out.don_viec), info.viec), qua: pickOrd(aiOrd(out.don_qua), info.qua), thu: pickOrd(aiOrd(out.don_thu), info.thu) };
     if (don.viec && !/\n/.test(don.viec)) don.viec = don.viec.replace(/,\s+(?=\d+([.,]\d+)?\s*\p{L})/gu, '\n');
     if (changed) log('Khách thêm/bớt món sau tin tạo đơn → cập nhật sản phẩm + tổng tiền theo tin mới', '', false);
+    don.ten0 = tenChuan(don); // 1.4.5: tên gọi khác → tên chuẩn (bảng PANCAKE – TÊN SP)
+    const aiDon = { viec: String(out.don_viec || '').trim(), thu: String(out.don_thu || '').trim() }; // 1.4.5: giữ bản AI để tự kiểm trước khi Gửi Lark
+    const kiem = { cu: info.cu || '', moc: mocOf(A).why, nguon: (info.from || []).join(', '), ai: aiDon };
     if (don.ma && !findCodes(don.ma).order) don.ma = info.ma || '';
     don.dc = cleanDc(don.dc); if (isShopAddr(don.dc)) don.dc = '';
     let addr = null; try { addr = convertAddr(don.dc); if (addr && addr.status === 'ok' && norm(addr.neu) !== norm(don.dc)) { log(`Đổi địa chỉ cũ → mới: "${don.dc}" → "${addr.neu}"`, '', false); don.dcOld = don.dc; don.dc = addr.neu; } } catch (e) { } if (SHOP_PHONES.includes(don.sdt)) don.sdt = ''; if (SHOP_NAME_RX.test(don.ten || '')) don.ten = info.ten && !SHOP_NAME_RX.test(info.ten) ? info.ten : '';
@@ -1171,7 +1207,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       don, bh: out.bao_hanh_tom_tat || '', openDon: !!out.mo_the_don || !!(info.track), track: info.track || '', cur: -1, sent: null, staffReplied: false,
       hen: String(out.hen_viec || '').trim() ? { viec: String(out.hen_viec).trim(), luc: String(out.hen_luc || '').trim(), nhac: String(out.hen_nhac || '').trim() } : guessHen((pend.length ? pend : msgs.filter((m) => m.k).slice(-1)).map((m) => m.text || '').join(' ')),
       guiAnh: /do_tay/.test(out.gui_anh || '') ? 'dotay' : /chuyen_khoan|chuyển/.test(out.gui_anh || '') ? 'qr' : '', hs: ['co_tay', 'size', 'mua_cho_ai', 'menh', 'tam_gia', 'quan_tam', 'viec_dang_do', 'luu_y', 'dan_rieng', 'su_kien'].reduce((o, k) => { const v = String(out['hs_' + k] || '').trim(); if (v && !/^(không|chưa|none|null|-)/i.test(v)) o[k] = v; return o; }, {}),
-      addr: addr && (addr.status === 'ok' || addr.status === 'chia') ? addr : null, imgInfo,
+      addr: addr && (addr.status === 'ok' || addr.status === 'chia') ? addr : null, imgInfo, kiem,
       ck: out.khach_bao_ck ? { amt: moneyOf(out.ck_so_tien), claim: Date.parse(String((pend[pend.length - 1] || msgs[msgs.length - 1] || {}).t || '') + 'Z') || Date.now() } : null,
       nhom, q: (pend.length ? pend.map((m) => m.text || '[' + m.att.map((a) => a.type).join(',') + ']').join(' / ') : lastCust).slice(0, 400),
     };
@@ -1187,6 +1223,36 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const parts = String(dc || '').split(/\s*,\s*/); while (parts.length > 1 && (UNIT_RX.test(parts[parts.length - 1]) || /\b(vòng|nhang|nụ trầm|máng|lư xông)\b.*\d|\d.*\b(vòng|nhang|nụ|máng)\b/iu.test(parts[parts.length - 1]) && !ADDR_RX.test(parts[parts.length - 1]))) parts.pop();
     return parts.join(', ');
   }
+  // ===================== 1.4.5: TÊN CHUẨN + TỰ KIỂM TRƯỚC KHI GỬI LARK =====================
+  // Tên gọi khác → tên chuẩn: sẵn 1 dòng anh Cao sửa 27/12 + bảng Sheet "PANCAKE – TÊN SP" (cột: Gọi là | Tên chuẩn)
+  const TEN_SAN = [{ goi: 'nhang cây 3 tấc', chuan: 'nhang cây phổ thông 30cm' }];
+  function tenChuan(d) {
+    if (!d || !d.viec) return []; const done = []; const L = TEN_SAN.concat((S.kb && S.kb.names) || []);
+    L.forEach((x) => { const goi = String(x.goi || '').trim(), chuan = String(x.chuan || '').trim(); if (!goi || !chuan || norm(goi) === norm(chuan)) return; const rx = new RegExp(goi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\d])(?!\\s+phổ thông)', 'giu'); if (rx.test(d.viec) && !norm(d.viec).includes(norm(chuan))) { d.viec = d.viec.replace(rx, chuan); done.push(goi + ' → ' + chuan); } });
+    return done;
+  }
+  const tienDong = (x) => { const m = String(x || '').match(/(\d+(?:[.,]\d+)?)\s*k\s*[*x×]\s*(\d+)|(\d+)\s*[*x×]\s*(\d+(?:[.,]\d+)?)\s*k|(\d+(?:[.,]\d+)?)\s*k\b/i); if (!m) return null; if (m[1]) return Number(m[1].replace(',', '.')) * 1000 * Number(m[2]); if (m[3]) return Number(m[3]) * Number(m[4].replace(',', '.')) * 1000; return Number(m[5].replace(',', '.')) * 1000; };
+  // trả về [{lv:'do'|'vang'|'xanh', t}] – đỏ: phải bấm "Vẫn gửi" lần 2
+  function kiemTin(text, A) {
+    const out = []; const t = String(text || ''); const d = parseOrderBlock(t) || {}; const sg = A && S.sg[A.convId]; const k = (sg && sg.kiem) || {};
+    const thieu = [['ten', 'tên'], ['sdt', 'SĐT'], ['dc', 'địa chỉ'], ['viec', 'sản phẩm']].filter(([f]) => !String(d[f] || '').trim()).map((x) => x[1]);
+    if (/⚠\s*THIẾU/i.test(t) || thieu.length) out.push({ lv: 'do', t: 'Thiếu ' + (thieu.join(', ') || 'thông tin (còn dòng ⚠ THIẾU)') });
+    if (k.cu) out.push({ lv: 'vang', t: 'Địa chỉ ' + k.cu.replace(/^địa chỉ /, '') + ' – hỏi lại khách nếu khách chưa xác nhận' });
+    const thu = moneyOf((String(t).match(/(thu cod|thu hộ|tổng(?: cod| tiền)?|cod)\s*[:：]?\s*([^\n]*)/i) || [])[2] || '');
+    const ai = k.ai || {};
+    if (ai.viec && d.viec) { const a = toks(ai.viec), b = toks(d.viec); const A1 = new Set(a), B1 = new Set(b); const ab = a.length ? a.filter((x) => B1.has(x)).length / a.length : 1, ba = b.length ? b.filter((x) => A1.has(x)).length / b.length : 1; if (ab < 0.5 && ba < 0.5) out.push({ lv: 'do', t: 'Sản phẩm khác với chat (AI đọc chat ra: ' + ai.viec.replace(/\n/g, ' / ').slice(0, 90) + ')' }); }
+    if (ai.thu && thu && moneyOf(ai.thu) && Math.abs(moneyOf(ai.thu) - thu) >= 1000) out.push({ lv: 'do', t: 'Tổng tiền khác chat: tin ghi ' + fmtVnd(thu) + ', AI tính ' + fmtVnd(moneyOf(ai.thu)) });
+    if (thu && d.viec && !/(giảm|bớt|khuyến mãi|voucher|đã (ck|chuyển)|cọc|trừ)/i.test(t)) {
+      const L = d.viec.split('\n').map((x) => x.trim()).filter(Boolean); const g = L.map(tienDong);
+      if (L.length && g.every((x) => x)) { let sum = g.reduce((a, b) => a + b, 0); const sh = t.match(/(?:\+|phí ship|ship)\s*(\d+)\s*k/i); if (sh && !/miễn phí ship|free ?ship/i.test(t)) sum += Number(sh[1]) * 1000; if (Math.abs(sum - thu) >= 1000) out.push({ lv: 'do', t: 'Cộng giá từng dòng ra ' + fmtVnd(sum) + ' nhưng tổng ghi ' + fmtVnd(thu) }); }
+    }
+    if (A && thu) { const from = (A.info && A.info.srcAt) || 0; const last = (A.msgs || []).filter((m) => !m.k && m.text && tsOf(m.t) > from && /tổng/i.test(m.text)).map((m) => (m.text.match(/tổng(?: đơn| cộng| tiền| cod)?(?: của (?:bạn|anh|chị|mình))?(?: là| hết| còn)?\s*[:：]?\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ)?)/i) || [])[1]).filter(Boolean).pop(); if (last && moneyOf(last) >= 10000 && Math.abs(moneyOf(last) - thu) >= 1000) out.push({ lv: 'vang', t: 'Shop báo khách tổng ' + fmtVnd(moneyOf(last)) + ' trong chat, tin đang ghi ' + fmtVnd(thu) }); }
+    if (/(^|\n)\s*(đổi|cần đổi)\b/i.test(d.viec || '') && !(/gửi đi/i.test(t) && /thu hồi/i.test(t))) out.push({ lv: 'vang', t: 'Đơn đổi: nên ghi 2 dòng "Gửi đi: …" và "Thu hồi: …"' });
+    if (sg && sg.don && sg.don.ten0 && sg.don.ten0.length) out.push({ lv: 'xanh', t: 'Đã đổi tên chuẩn: ' + sg.don.ten0.join('; ') });
+    return out;
+  }
+  // ghi chú đơn có thuộc đơn hiện tại? (tạo sau mốc đơn xong, hoặc chính là bản bot vừa soạn)
+  function noteHienTai(A, note) { if (!note) return false; const mc = mocOf(A).t; const ph = dauPhien(A.msgs); const nt = tsOf(note.at); const cu = (mc && nt < mc && coMuaSau(A.msgs, mc)) || (ph && nt && nt < ph && coMuaSau(A.msgs, ph)); if (!cu) return true; const sg = S.sg[A.convId]; return !!(sg && sg.don && norm(note.msg) === norm(noteTextOf(sg.don, A))); }
   function orderText(d, page, A) {
     const san = d.ma ? (RX_TIKTOK.test(d.ma) ? 'tiktok' : RX_SHOPEE.test(d.ma) ? 'shopee' : '') : '';
     const L = [d.ma ? `${d.ma} ${page.short.toLowerCase()}${san ? ' ' + san : ''}` : `ZALO ${page.short}`, d.ten || '⚠ THIẾU TÊN', d.sdt || '⚠ THIẾU SĐT', d.dc || '⚠ THIẾU ĐỊA CHỈ', d.viec || '⚠ THIẾU SẢN PHẨM'];
@@ -1288,6 +1354,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     else { // nhân viên đã sửa tay / thêm dòng → chỉ sửa đúng dòng có thông tin mới
       const oldF = mem.last || Object.assign({ ma: '', qua: '', thu: '', viec: '' }, parseOrderBlock(cur.msg) || {});
       if (mem.src === 'staff' && Date.now() - (mem.at || 0) > 3 * 864e5) mem.src = '';
+      if (mem.src === 'staff' && !noteHienTai(A, cur)) mem.src = ''; // 1.4.5: ghi chú của đơn cũ không giữ sản phẩm/tiền
       if (mem.src === 'staff') ['ma', 'viec', 'qua', 'thu'].forEach((k) => { newF[k] = oldF[k] || ''; }); // tin tạo đơn nhân viên là chuẩn: bot chỉ sửa tên/SĐT/địa chỉ khi khách gửi mới
       const changed = F_KEYS.filter((k) => newF[k] && norm(newF[k]) !== norm(oldF[k] || ''));
       if (!changed.length) { mem.last = newF; saveNoteMem(); return; }
@@ -1324,7 +1391,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     if (!ok) { mem.src = ''; mem.at = Date.now(); saveNoteMem(); log('Chưa thấy tin tạo đơn nhân viên trong ô Thông tin (không ghi lại để tránh trùng) – kiểm tra, cần thì bấm 📝 ghi tay', 'warn', { conv: A.convId }); return; }
     const nn = (A.notes || []).find((n) => norm(n.msg) === norm(txt)); if (nn) mem.noteId = nn.id;
     mem.last = f; mem.lastText = txt; mem.order = hash(norm(txt)); mem.at = Date.now(); saveNoteMem();
-    try { A.info = extractInfo(A.msgs, A.notes); } catch (e) { }
+    try { A.info = extractInfo(A.msgs, A.notes, mocOf(A)); } catch (e) { }
     log(`Nhân viên gửi tin tạo đơn → đã ${cur ? 'sửa' : 'ghi'} nguyên văn vào ô Thông tin`, 'ok', { conv: A.convId, text: txt });
     const pf = PROF[A.convId]; if (cur && pf && pf.lark && !pf.lark.stale && pf.lark.h !== hash(norm(txt))) { pf.lark.stale = true; pf.at = Date.now(); saveProf(); pushProfile(pf, true); log('⚠ Đơn đã gửi Lark nhưng thông tin vừa đổi – cần bấm Gửi Lark lại', 'warn', false); }
     render();
@@ -1654,7 +1721,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   function newSince(A, pf) { const h = A.hist || A.msgs || []; if (!pf || !pf.fullLast) return h.length; const i = h.findIndex((m) => m.id === pf.fullLast); return i < 0 ? Math.max(0, h.length - (pf.fullN || 0)) : h.length - 1 - i; }
   const needFull = (A) => { const pf = PROF[A.convId]; return !pf || !pf.full || !pf.v124 || newSince(A, pf) >= 15; };
   async function buildProfile(A, why) {
-    if (!A || !A.page || !cfg.geminiKey || S.hsBusy || A.convId.includes('_g_') || notCust[A.convId]) return;
+    if (!A || !A.page || !(cfg.geminiKey || cfg.claudeKey) || S.hsBusy || A.convId.includes('_g_') || notCust[A.convId]) return;
     S.hsBusy = A.convId; renderHs(); const t0 = Date.now();
     try {
       const hist = A.hist || await histOf(A); const lp = A.lp || localProfile(A, hist);
@@ -1666,7 +1733,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       const imgs = []; for (const u of photos) { const ip = await imagePart(u); if (ip) imgs.push(ip); }
       const sys = `Bạn tóm tắt HỒ SƠ KHÁCH cho nhân viên bán trầm hương (${A.page.brand}) trên Zalo. Đọc toàn bộ hội thoại (cũ → mới, có ngày dd/mm), chỉ ghi điều CÓ THẬT trong hội thoại, KHÔNG đoán. Thông tin mới thay thông tin cũ. Mỗi trường 1 dòng ngắn, cuối dòng ghi (dd/mm) lần gần nhất nhắc tới; không có thì để trống. Tên/SĐT/địa chỉ của Shop (PHAN BA CA, 0962222448, 0935907634, 3/29E đường 182, 76 đường 2 Vạn Phúc) KHÔNG phải của khách.`;
       const user = `Tên Zalo: ${A.name}\nĐơn hệ thống đọc được: ${lp.orders.map((o) => o.d + ' ' + o.viec.split('\n')[0]).join(' | ') || '(chưa thấy)'}\nGhi chú ô Thông tin: ${(A.notes || []).map((n) => n.msg.split('\n').slice(0, 2).join(' ')).join(' | ') || '(không)'}\n\nHỘI THOẠI:\n${lines}\n\n${imgs.length ? 'Ảnh khách gửi gần đây đính kèm bên dưới (đọc số đo cổ tay nếu là ảnh đo tay bằng tờ tiền/thước).\n' : ''}Trả về: xung_ho (anh/chị/bạn), co_tay, size (size đang đeo + cảm giác rộng/chật), mua_cho_ai, menh (mệnh/tuổi/năm sinh), tam_gia, quan_tam (sản phẩm đang hỏi gần nhất), bao_hanh (mỗi lần 1 dòng "dd/mm – lý do – đã xử lý tới đâu"), viec_dang_do (Shop đã hứa mà chưa làm / khách đang chờ gì), luu_y (khách không vui, khó tính, khách sỉ…), dan_rieng (lời dặn RIÊNG còn hiệu lực về đóng gói / giao hàng mà Shop đã đồng ý: loại hộp (hộp gấm vuông, hộp đỏ…), có/không dán tem, có/không hộp thương hiệu Shop, lọ thuỷ tinh, ghi giá, gói quà, giờ nhận…; gộp thành 1 dòng ngắn như ghi cho bên đóng gói, kèm (dd/mm) lần gần nhất; lời dặn sau thay lời dặn trước; đọc kỹ cả phần TIN CŨ HƠN CÓ LỜI DẶN), dong_thoi_gian (5–10 dòng "dd/mm – sự kiện" từ cũ đến mới).`;
-      const out = await geminiJSON(PROF_SCHEMA, sys, user, imgs);
+      const out = await aiJSON(PROF_SCHEMA, sys, user, imgs); // 1.4.5: Gemini lỗi → Claude
       const pf = PROF[A.convId] || {};
       Object.assign(pf, { conv: A.convId, br: A.page.short, name: A.name, phones: lp.phones, orders: lp.orders.filter((o) => !o.doi).length, at: Date.now(), full: out, fullAt: Date.now(), fullLast: (hist[hist.length - 1] || {}).id || '', fullN: hist.length, from: (hist[0] || {}).t || '', v124: 1, inc: {}, ev: [] });
       PROF[A.convId] = pf; saveProf(); pushProfile(pf, true);
@@ -1911,21 +1978,23 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   function openLarkBox() {
     const A = S.active; if (!A || !A.page || !panel) { S.err = 'Mở một khách Zalo trước rồi bấm Gửi Lark'; render(); return; }
     const old = panel.querySelector('#tdg-imged'); if (old) old.remove();
-    const note = orderNoteOf(A); const start = S.donEdit[A.convId] !== undefined ? els.don.value : (note && note.msg) || els.don.value || '';
+    const note = orderNoteOf(A); const noteOk = noteHienTai(A, note); // 1.4.5: ghi chú của đơn cũ thì KHÔNG mở bằng ghi chú
+    const start = S.donEdit[A.convId] !== undefined ? els.don.value : (noteOk && note.msg) || els.don.value || '';
+    if (note && !noteOk) log('Ghi chú đơn là của đơn cũ → hộp Gửi Lark mở bằng đơn đang soạn', '', false);
     const box = document.createElement('div'); box.id = 'tdg-imged';
     box.innerHTML = `<div class="ie-in"><div class="ie-h"><b>📤 Gửi Lark – nhóm Tạo đơn TDG</b><a data-x="close">✕</a></div>
       <label class="ie-l" style="margin-top:0">Tag người trong nhóm (bấm để chọn/bỏ)</label><div class="lk-tags"><span class="ie-st">⏳ đang tải danh sách…</span></div>
       <label class="ie-l">Tin tạo đơn (sửa trực tiếp ở đây)</label><textarea rows="7"></textarea>
-      <div class="ie-st lk-kw" style="margin-top:3px"></div>
+      <div class="ie-st lk-kw" style="margin-top:3px"></div><div class="ie-st lk-kiem" style="margin-top:3px"></div>
       <label class="ie-l">Xem trước – nhóm Lark sẽ nhận đúng như sau</label><div class="lk-pv"></div>
       <div class="ie-row"><button class="b p" data-x="send">📤 Gửi</button><button class="b" data-x="close">Đóng</button><span class="ie-st lk-st"></span></div></div>`;
     panel.appendChild(box);
-    const ta = box.querySelector('textarea'), pv = box.querySelector('.lk-pv'), kw = box.querySelector('.lk-kw'), st = box.querySelector('.lk-st');
+    const ta = box.querySelector('textarea'), pv = box.querySelector('.lk-pv'), kw = box.querySelector('.lk-kw'), st = box.querySelector('.lk-st'), kq = box.querySelector('.lk-kiem'); let kiemDo = 0, kiemOk = '';
     ta.value = start;
     const tagBox = box.querySelector('.lk-tags'); let members = MEM_DEF; const picked = new Set();
     const tagLine = () => members.filter((m) => picked.has(m.id)).map((m) => '@' + m.name).join(' ');
     const drawTags = () => { tagBox.innerHTML = members.map((m) => `<button class="b lk-tag${picked.has(m.id) ? ' on' : ''}" data-tag="${esc(m.id)}">${picked.has(m.id) ? '✓ ' : ''}${esc(m.name)}</button>`).join(''); };
-    const upd = () => { const t = ta.value.trim(); const tl = tagLine(); pv.textContent = t ? (tl ? tl + '\n' : '') + t : '(trống)'; const m = t.match(LARK_KW); kw.innerHTML = !t ? '' : m ? `✓ có từ khoá "${esc(m[0])}" – nhóm Lark sẽ nhận` : '<span style="color:#dc2626">⚠ thiếu từ khoá ship / cod / Thu – nhóm Lark sẽ không nhận, thêm dòng "Thu cod: …" hoặc "ship" rồi gửi</span>'; };
+    const upd = () => { const t = ta.value.trim(); const tl = tagLine(); pv.textContent = t ? (tl ? tl + '\n' : '') + t : '(trống)'; const m = t.match(LARK_KW); kw.innerHTML = !t ? '' : m ? `✓ có từ khoá "${esc(m[0])}" – nhóm Lark sẽ nhận` : '<span style="color:#dc2626">⚠ thiếu từ khoá ship / cod / Thu – nhóm Lark sẽ không nhận, thêm dòng "Thu cod: …" hoặc "ship" rồi gửi</span>'; const ks = t ? kiemTin(t, A) : []; kiemDo = ks.filter((x) => x.lv === 'do').length; if (kiemOk !== t) { const sb = box.querySelector('[data-x=send]'); if (sb && !sb.disabled) sb.textContent = '📤 Gửi'; } kq.innerHTML = ks.length ? '<b>Tự kiểm trước khi gửi:</b>' + ks.map((x) => `<div style="color:${x.lv === 'do' ? '#dc2626' : x.lv === 'vang' ? '#b45309' : '#15803d'}">${x.lv === 'do' ? '✗' : x.lv === 'vang' ? '⚠' : '✓'} ${esc(x.t)}</div>`).join('') : (t ? '<span class="okk">✓ Tự kiểm: không thấy lỗi</span>' : ''); };
     ta.oninput = upd;
     members.forEach((m) => { if (/mỹ ty/i.test(m.name)) picked.add(m.id); }); drawTags(); upd(); setTimeout(() => ta.focus(), 50);
     larkMembers().then((list) => { members = list; picked.clear(); members.forEach((m) => { if (/mỹ ty/i.test(m.name)) picked.add(m.id); }); drawTags(); upd(); });
@@ -1937,6 +2006,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
       const t = ta.value.trim();
       if (!t) { st.textContent = '⚠ tin đang trống'; return; }
       if (!LARK_KW.test(t)) { st.innerHTML = '<span style="color:#dc2626">⚠ chưa gửi: thiếu từ khoá ship / cod / Thu</span>'; log('Gửi Lark bị chặn: tin thiếu từ khoá ship/cod/Thu', 'err', false); return; }
+      upd(); if (kiemDo && kiemOk !== t) { kiemOk = t; x.textContent = '⚠ Vẫn gửi'; st.innerHTML = `<span style="color:#dc2626">Còn ${kiemDo} lỗi đỏ ở phần Tự kiểm – tin Bot gửi rồi KHÔNG sửa/thu hồi được. Sửa lại, hoặc bấm "⚠ Vẫn gửi" nếu chắc chắn đúng</span>`; nk('gui_lark_kiem', 'ok', { loi: kiemDo + ' lỗi đỏ', pa: 'B' }); return; } // 1.4.5
       if (!cfg.hook) { st.textContent = '⚠ máy này chưa có link Apps Script (⚙ Cấu hình)'; return; }
       const pf = PROF[A.convId] || (PROF[A.convId] = { conv: A.convId, br: A.page.short, name: A.name, inc: {}, ev: [] });
       const h = hash(norm(t)); const lk = pf.lark;
@@ -2349,6 +2419,8 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
           <div class="kb">Người dùng: <b id="c-user">${esc(cfg.userName || '(đang lấy từ tài khoản Pancake…)')}</b></div>
           <label>API key Gemini</label><input type="password" id="c-key" placeholder="dán key vào đây">
           <label>Model</label><input id="c-model">
+          <label>Khoá Claude (dự phòng khi Gemini lỗi – chỉ lưu trên máy này)</label><input type="password" id="c-ckey" placeholder="sk-ant-…">
+          <label>Model Claude · lượt tối đa/ngày/máy</label><div style="display:flex;gap:6px"><input id="c-cmodel" style="flex:2"><input id="c-cmax" type="number" min="0" style="flex:1"></div>
           <label>Link Sheet bộ não (đã xuất bản)</label><input id="c-sheet">
           <label>Link Apps Script Pancake</label><input id="c-hook" placeholder="https://script.google.com/macros/s/…/exec">
           <label>Miễn phí ship cho đơn từ (đồng)</label><input id="c-freeship" type="number" min="0" step="10000">
@@ -2409,9 +2481,9 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     els.don.oninput = () => { if (S.active) S.donEdit[S.active.convId] = els.don.value; };
     // cấu hình
     const C = (id) => $(id);
-    const fillCfg = () => { C('c-auto').checked = !!cfg.autoSuggest; C('c-fill').checked = !!cfg.autoFill; C('c-note').checked = !!cfg.autoNote; C('c-img').checked = !!cfg.readImages; C('c-blink').checked = !!cfg.blink; C('c-scrape').checked = !!cfg.scrape; C('c-learn').checked = !!cfg.learn; C('c-review').checked = !!cfg.selfReview; C('c-promo-smh').value = cfg.promoSMH || ''; C('c-promo-thhx').value = cfg.promoTHHX || ''; C('c-key').value = cfg.geminiKey; C('c-model').value = cfg.model; C('c-sheet').value = cfg.sheetPub; C('c-hook').value = cfg.hook; C('c-wait').value = cfg.waitMin; C('c-freeship').value = cfg.freeshipMin; C('c-user').textContent = cfg.userName || '(đang lấy từ tài khoản Pancake…)'; els.cfg.classList.remove('isdirty'); renderCfgInfo(); };
+    const fillCfg = () => { C('c-auto').checked = !!cfg.autoSuggest; C('c-fill').checked = !!cfg.autoFill; C('c-note').checked = !!cfg.autoNote; C('c-img').checked = !!cfg.readImages; C('c-blink').checked = !!cfg.blink; C('c-scrape').checked = !!cfg.scrape; C('c-learn').checked = !!cfg.learn; C('c-review').checked = !!cfg.selfReview; C('c-promo-smh').value = cfg.promoSMH || ''; C('c-promo-thhx').value = cfg.promoTHHX || ''; C('c-key').value = cfg.geminiKey; C('c-model').value = cfg.model; C('c-ckey').value = cfg.claudeKey || ''; C('c-cmodel').value = cfg.claudeModel || DEFAULTS.claudeModel; C('c-cmax').value = cfg.claudeMax; C('c-sheet').value = cfg.sheetPub; C('c-hook').value = cfg.hook; C('c-wait').value = cfg.waitMin; C('c-freeship').value = cfg.freeshipMin; C('c-user').textContent = cfg.userName || '(đang lấy từ tài khoản Pancake…)'; els.cfg.classList.remove('isdirty'); renderCfgInfo(); };
     const cfgShow = (on) => { els.cfg.classList.toggle('show', on); if (on) fillCfg(); };
-    const applyCfg = () => { const wasScrape = cfg.scrape; cfg.autoSuggest = C('c-auto').checked; cfg.autoFill = C('c-fill').checked; cfg.autoNote = C('c-note').checked; cfg.readImages = C('c-img').checked; cfg.blink = C('c-blink').checked; cfg.scrape = C('c-scrape').checked; cfg.learn = C('c-learn').checked; cfg.selfReview = C('c-review').checked; cfg.promoSMH = C('c-promo-smh').value.trim(); cfg.promoTHHX = C('c-promo-thhx').value.trim(); cfg.geminiKey = C('c-key').value.trim(); cfg.model = C('c-model').value.trim() || DEFAULTS.model; cfg.sheetPub = C('c-sheet').value.trim() || DEFAULTS.sheetPub; cfg.hook = C('c-hook').value.trim(); cfg.waitMin = Number(C('c-wait').value) || DEFAULTS.waitMin; cfg.freeshipMin = Math.max(0, Number(C('c-freeship').value)); if (!C('c-freeship').value) cfg.freeshipMin = DEFAULTS.freeshipMin; saveCfg(); els.cfg.classList.remove('isdirty'); log('Đã lưu cấu hình', 'ok', false); if (cfg.scrape && !wasScrape) scrapeLoop(); if (cfg.hook) flushHook(); if (!S.kb) loadKB(true); render(); };
+    const applyCfg = () => { const wasScrape = cfg.scrape; cfg.autoSuggest = C('c-auto').checked; cfg.autoFill = C('c-fill').checked; cfg.autoNote = C('c-note').checked; cfg.readImages = C('c-img').checked; cfg.blink = C('c-blink').checked; cfg.scrape = C('c-scrape').checked; cfg.learn = C('c-learn').checked; cfg.selfReview = C('c-review').checked; cfg.promoSMH = C('c-promo-smh').value.trim(); cfg.promoTHHX = C('c-promo-thhx').value.trim(); cfg.geminiKey = C('c-key').value.trim(); cfg.model = C('c-model').value.trim() || DEFAULTS.model; cfg.claudeKey = C('c-ckey').value.trim(); cfg.claudeModel = C('c-cmodel').value.trim() || DEFAULTS.claudeModel; cfg.claudeMax = Math.max(0, Number(C('c-cmax').value) || 0); if (C('c-cmax').value === '') cfg.claudeMax = DEFAULTS.claudeMax; cfg.sheetPub = C('c-sheet').value.trim() || DEFAULTS.sheetPub; cfg.hook = C('c-hook').value.trim(); cfg.waitMin = Number(C('c-wait').value) || DEFAULTS.waitMin; cfg.freeshipMin = Math.max(0, Number(C('c-freeship').value)); if (!C('c-freeship').value) cfg.freeshipMin = DEFAULTS.freeshipMin; saveCfg(); els.cfg.classList.remove('isdirty'); log('Đã lưu cấu hình', 'ok', false); if (cfg.scrape && !wasScrape) scrapeLoop(); if (cfg.hook) flushHook(); if (!S.kb) loadKB(true); render(); };
     panel.querySelector('.cb2').addEventListener('input', () => els.cfg.classList.add('isdirty')); panel.querySelector('.cb2').addEventListener('change', () => els.cfg.classList.add('isdirty'));
     C('tdg-cfgx').onclick = () => { if (els.cfg.classList.contains('isdirty') && !confirm('Có thay đổi chưa lưu. Đóng và bỏ thay đổi?')) return; cfgShow(false); };
     C('c-save').onclick = () => { applyCfg(); cfgShow(false); };
@@ -2476,7 +2548,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     const A = S.active; if (!A || !A.page) { els.hs.innerHTML = '<div class="hsx">Mở một khách Zalo để xem hồ sơ</div>'; return; }
     const v = profileView(A); const lp = v.lp; const pf = v.pf; const busy = S.hsBusy === A.convId;
     const row = (lab, val, cls) => val ? `<div class="hr"><span>${lab}</span><span class="${cls || ''}">${esc(val)}</span></div>` : ''; // 1.3.4: mục trống thì không hiện
-    const mk = ((SPXD[A.convId] || {}).ma || []); const mkL = (l) => mk.filter((x) => x.loai === l).map((x) => x.ma);
+    const mk = ((SPXD[A.convId] || {}).ma || []); const mkL = (l) => [...new Set(mk.filter((x) => x.loai === l).map((x) => x.ma))]; // 1.4.5: bỏ trùng
     const mkHtml = mk.length ? `<div class="hr"><span>🔑 Mã khách</span><span>${[mkL('sdt').map(esc).join(', '), mkL('shopee').concat(mkL('tiktok')).map((m) => 'đơn ' + esc(m)).join(', '), mkL('spx').map((m) => `<a href="${trackUrl(esc(m))}" target="_blank" title="Mở trang tra cứu SPX">${esc(m)}</a>`).join(', ')].filter(Boolean).join(' · ')}</span></div>` : '';
     const buy = lp.orders.filter((o) => !o.doi), fix = lp.orders.filter((o) => o.doi); const tong = buy.reduce((a, o) => a + (o.tien || 0), 0);
     const cross = (A.cross || []).map((x) => `<div class="hcross">🔁 Khách này cũng nhắn <b>Zalo ${esc(x.br)}</b> (${esc(x.name || '')}) – ${x.orders ? 'đã mua ' + x.orders + ' đơn' : 'đã hỏi, chưa thấy đơn'}${x.lastT ? ' · gần nhất ' + esc(dmy(x.lastT)) : ''} <a data-act="opencross" data-val="${esc(x.conv)}">mở</a></div>`).join('');
