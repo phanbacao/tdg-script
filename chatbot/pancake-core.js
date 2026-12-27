@@ -405,10 +405,10 @@
       const y = x.replace(/^(dạ\s*)?(đơn (hàng )?(của )?(mình|anh|chị|bạn|em|cô|chú)( gồm| là| có)?|shop (lên|chốt) đơn( cho)?( mình| anh| chị| bạn)?( gồm| là)?)\s*[:：]?\s*/i, '');
       if (/^(tặng|gửi tặng|kèm)(\s|$)/i.test(y)) d.qua = d.qua ? d.qua + ', ' + y : y;
       else if (/^(tổng|thu cod|thu hộ|cod\b|phí ship|miễn phí ship|freeship)/i.test(y)) d.thu = d.thu ? d.thu + ' ' + y : y;
-      else if (/\d+\s*(x\s*)?(kg|g|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn|chuỗi|mặt|hạt)\b|vòng|nhang|nụ|trầm|lư|thác/i.test(y)) viec.push(y);
+      else if (/^\d+([.,]\d+)?\s*(x\s*)?(kg|g|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn|chuỗi|mặt|hạt)\s+\S/i.test(y) && y.length < 70 && !/(=|tổng|ạ\b|nhé|nha\b|shop|anh|chị|bạn)/i.test(y)) viec.push(y); // chỉ nhận dòng đúng dạng "3 hộp nụ cao cấp" – câu chat để AI đọc
     });
     if (!d.thu) { const m = String(t).match(/(?:=|tổng(?: (?:đơn|cộng|tiền|cod))?(?: là| hết)?)\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ)?)/i); if (m) d.thu = 'Thu cod: ' + m[1].trim(); }
-    d.viec = viec.join('\n'); return d.viec ? d : null;
+    d.viec = viec.join('\n'); return d.viec || d.thu ? d : null;
   }
   // khách/Shop có hỏi mua, chốt đơn mới sau thời điểm t?
   const coMuaSau = (msgs, t) => (msgs || []).some((m) => tsOf(m.t) > t && m.text && ((m.k && BUY_RX.test(m.text)) || (!m.k && (isOrderBlock(m.text) || isChotShop(m.text)))));
@@ -436,7 +436,7 @@
       const cu = daXong(b); const keys = cu ? ['ten', 'sdt', 'dc'] : Object.keys(d);
       let got = false; keys.forEach((k) => { if (!out[k] && d[k]) { out[k] = d[k]; got = true; if (cu && k === 'dc') out.cu = 'địa chỉ lấy từ đơn cũ ' + new Date(b.at).toLocaleDateString('vi-VN'); } });
       if (!cu && !out.srcAt && (d.viec || d.thu)) { out.srcAt = b.at; out.srcKind = b.chot ? 'chot' : 'full'; }
-      if (got) out.from.push((cu ? 'đơn cũ – chỉ lấy tên/SĐT/địa chỉ (' : 'tin tạo đơn (') + b.src + ')');
+      if (got || (!cu && b.chot)) out.from.push(cu ? 'đơn cũ – chỉ lấy tên/SĐT/địa chỉ (' + b.src + ')' : b.chot ? 'tin chốt Shop (không SĐT)' : 'tin tạo đơn (' + b.src + ')');
       if (out.ten && out.sdt && out.dc && out.viec) break;
     }
     const custText = (msgs || []).filter((m) => m.k).map((m) => m.text).join('\n');
