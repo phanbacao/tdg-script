@@ -1,5 +1,18 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3.1 (27/12/2026) — HẠN CHỦ NHẬT + CỘT "GIỜ IN" (anh Cao 27/12 10:38: đơn 588052034919499599 "phát sinh vào ngày chủ nhật,
+                            nên không tính hạn nhé, nên cũng không bị quá hạn"; "cần hiển thị thêm 1 cột là: Giờ in: hh:mm ... nằm
+                            giữa cột "Báo nhóm" và cột "Hạn""):
+                            - Bảng đơn (hôm nay, hôm qua, lịch sử 30 ngày): hạn rơi Chủ nhật (giờ VN) thì cột Hạn ghi "CN · không
+                              tính" và KHÔNG hiện "(quá giờ hạn)". Cùng luật máy đang dùng để bỏ GẤP/QUÁ HẠN (BO_GAP_KHI_HAN_CHU_NHAT)
+                              và GẤP dự phòng của nơi tổng: đơn Chủ nhật 0:00–18:00 và đơn thứ Bảy từ 18:00 (hạn 9:30 Chủ nhật).
+                              Đơn Chủ nhật từ 18:00 vẫn hạn 9:30 thứ Hai như máy (chờ anh chốt).
+                            - Cột "Giờ in" (giữa Báo nhóm và Hạn) = lúc máy thấy đơn rời danh sách chờ xử lý trên sàn (đã xử lý/in
+                              phiếu). Có giờ nơi tổng nhận tin "ĐÃ XỬ LÝ" (xlt, ghi từ 1.3.1) thì dùng giờ đó; đơn cũ thì tính lại
+                              = mốc (giờ thanh toán trễ > 5 phút, không thì giờ đặt) + số phút xử lý (máy làm tròn lên). Sai lệch
+                              theo nhịp đọc của máy: Shopee ~30 giây, TikTok tới ~5–6 phút. Đơn chưa xử lý, xử lý trước 7:40 (tin
+                              gộp) hoặc chỉ biết qua Nhanh.vn thì để trống.
+                            Quay lại: phiên bản 31 (= 1.3).
    Bản 1.3 (26/12/2026) — NHẬT KÝ MỖI NGÀY GHI ĐƯỢC NHIỀU HƠN: 26/12 nhật ký hôm nay đầy phần dòng thường từ ~12:10
                             (5 khúc × 8 KB, 2 khúc cuối chỉ nhận dòng quan trọng) nên từ đó dòng thường chỉ được đếm. Từ 1.2.8 ngày
                             cũ được nén (bộ nhớ 123/500 KB lúc 12:35) -> nâng lên 8 khúc (6 khúc nhận mọi dòng, 2 khúc cuối vẫn để dành
@@ -236,7 +249,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.3',
+  PHIEN_BAN: '1.3.1',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -743,7 +756,7 @@ function tinIm(may, text) {
   ma.forEach(function (m) { c.put('M|' + m, '1', 21600); });
   let m;
   if (/^ĐÃ HUỶ /.test(text)) ma.forEach(function (x) { donSua(x, true, function (r) { r.huy = 1; donTinHieu(r, may.ten, 'h', Date.now()); }); });
-  else if ((m = /^ĐÃ XỬ LÝ trong vòng (?:khoảng )?(\d+) phút/.exec(text))) ma.forEach(function (x) { donSua(x, false, function (r) { r.xl = Number(m[1]) || -1; }); });
+  else if ((m = /^ĐÃ XỬ LÝ trong vòng (?:khoảng )?(\d+) phút/.exec(text))) ma.forEach(function (x) { donSua(x, false, function (r) { r.xl = Number(m[1]) || -1; if (r.xl > 0 && !r.xlt) r.xlt = Date.now(); }); });   // 1.3.1: xlt = giờ nơi tổng nhận tin (cột Giờ in)
   nk('tin_im', may.ten, ma.join(','), sach(text, 160));
   return { ok: true, im: true };
 }
@@ -978,6 +991,9 @@ function mayDangCanh_(tatCa, now, san, shop) {
 
 // 1.2: hạn rơi Chủ nhật (giờ VN) -> máy bỏ GẤP (BO_GAP_KHI_HAN_CHU_NHAT), dự phòng cũng bỏ.
 function laChuNhat_(t) { return new Date(ngayVN(t) + 'T12:00:00+07:00').getUTCDay() === 0; }
+// 1.3.1: một chỗ chung "ngày không tính hạn" (nay = Chủ nhật; sau thêm ngày lễ/Tết vào đây là đủ cho bảng đơn).
+function hanMien_(han) { return !!han && laChuNhat_(han); }
+function hanMienChu_(han) { return laChuNhat_(han) ? 'CN · không tính' : 'nghỉ · không tính'; }
 /* 1.2 (E7): GẤP / QUÁ HẠN DỰ PHÒNG. Chỉ khi máy của shop MẤT TÍN HIỆU (máy còn sống thì máy tự nhắc, không gửi trùng).
    Như máy kiemTraGap: đơn đã báo nhóm, còn chờ xử lý (Nhanh.vn chưa có carrierCode, trạng thái chưa xong), còn ≤ 15 phút tới hạn
    -> 1 tin "(GẤP) … chỉ còn N phút" (gọi @Tất cả) hoặc "ĐÃ QUÁ HẠN" nếu đã quá; mỗi đơn 1 lần (GAP| + bảng đơn gap/qh);
@@ -2463,6 +2479,7 @@ function donGhiTin(may, dich, text, kieu, loi) {
     const sh = /\(\d+ đơn hoả tốc (.+?):/.exec(s), daLen = kieu === 'b';
     maDon(s).forEach(function (ma) { donSua(ma, daLen, function (r) {
       r.xl = Number(m[1]);
+      if (r.xl > 0 && !r.xlt) r.xlt = now;   // 1.3.1: giờ in
       if (sh) { if (r.s === '?') r.s = sanTen(sh[1]) || '?'; if (r.h === '?') r.h = shopTen(sh[1]) || '?'; }
       if (daLen && !r.b) r.b = now;
       donTinHieu(r, may.ten, kieu, now);
@@ -2506,7 +2523,7 @@ function donTrangThai(tatCa, r, now) {
   else if (r.xl > 0) t = '<span class="ok">✅ xử lý ' + r.xl + ' phút</span>';
   else if (r.xl === -2) t = '<span class="ok">✅ đã xử lý (Nhanh.vn)</span>';
   else if (r.xl) t = '<span class="ok">✅ đã xử lý</span>';
-  else if (r.b) t = '<span class="cam">🔥 đã báo</span>' + (r.han && now > r.han ? ' <span class="loi">(quá giờ hạn)</span>' : '');
+  else if (r.b) t = '<span class="cam">🔥 đã báo</span>' + (r.han && now > r.han && !hanMien_(r.han) ? ' <span class="loi">(quá giờ hạn)</span>' : '');
   else if (r.ng[0] && r.ng[0][2] === 'x') t = '<span class="cam">🔥 đã báo</span>';
   else t = '<span class="cam">⏳ chờ máy sàn</span>';
   if (r.gap && !r.xl && !r.huy) t += ' <span class="loi">GẤP</span>';
@@ -2522,14 +2539,22 @@ function donHang(tatCa, r, now, coNgay) {
     return i === 0 ? '<b>' + chu + '</b>' : chu;
   }).join(', ');
   return '<tr><td>' + donTrangThai(tatCa, r, now) + '</td><td>' + esc(r.h) + ' ' + esc(tenSan(r.s)) + '</td><td>' + esc(r.m) + (r.vc ? '<br><small class="xam">' + esc(r.vc) + '</small>' : '')
-    + '</td><td>' + esc(r.sp || '—') + '</td><td>' + g(r.tc) + (r.tt ? '<br><small>TT ' + g(r.tt) + '</small>' : '') + '</td><td>' + g(r.b) + '</td><td>' + g(r.han) + '</td><td>' + th + '</td></tr>';
+    + '</td><td>' + esc(r.sp || '—') + '</td><td>' + g(r.tc) + (r.tt ? '<br><small>TT ' + g(r.tt) + '</small>' : '') + '</td><td>' + g(r.b) + '</td><td>' + g(donGioIn_(r)) + '</td><td>' + (r.han && hanMien_(r.han) ? '<span class="xam">' + hanMienChu_(r.han) + '</span>' : g(r.han)) + '</td><td>' + th + '</td></tr>';
 }
-const DON_DAU = '<tr><th>Trạng thái</th><th>Shop</th><th>Mã đơn</th><th>Sản phẩm</th><th>Đặt / TT</th><th>Báo nhóm</th><th>Hạn</th><th>Tín hiệu (đậm = thấy đầu tiên)</th></tr>';
+const DON_DAU = '<tr><th>Trạng thái</th><th>Shop</th><th>Mã đơn</th><th>Sản phẩm</th><th>Đặt / TT</th><th>Báo nhóm</th><th>Giờ in</th><th>Hạn</th><th>Tín hiệu (đậm = thấy đầu tiên)</th></tr>';
+// 1.3.1: giờ in = lúc máy thấy đơn đã xử lý. Ưu tiên giờ nơi tổng nhận tin ĐÃ XỬ LÝ (xlt); đơn cũ: mốc + số phút (máy làm tròn lên,
+// nên lệch ≤ 1 phút so với lúc máy thấy). Không có số phút thật (chưa xử lý, -1 tin gộp trước 7:40, -2 chỉ Nhanh.vn) -> trống.
+function donGioIn_(r) {
+  if (!r || !(r.xl > 0)) return 0;
+  if (r.xlt) return r.xlt;
+  const goc = gocBang_(r);
+  return goc ? goc + r.xl * 60000 : 0;
+}
 function donSapXep(o) { return Object.keys(o).map(function (k) { return o[k]; }).sort(function (a, b) { return (b.tc || b.b || 0) - (a.tc || a.b || 0); }); }
 function htmlDonHomNay(now, tatCa) {
   const ds = donSapXep(donDocNgay(tatCa, ngayVN(now)));
   return '<h3>Đơn hoả tốc hôm nay (' + ds.length + ') · <a class="nut" href="' + urlApp() + '?xem=don">Lịch sử 30 ngày</a></h3>'
-    + '<table class="don">' + DON_DAU + (ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm nay chưa có đơn hoả tốc nào.</td></tr>') + '</table>'
+    + '<table class="don">' + DON_DAU + (ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=9 class="xam">Hôm nay chưa có đơn hoả tốc nào.</td></tr>') + '</table>'
     + htmlDonHomQua_(now, tatCa);
 }
 // 1.2.9: bảng "hôm qua" (anh Cao 26/12: đơn 18h–24h tối qua sáng vào làm không thấy). Giờ đặt = tc, không có thì giờ báo / tín hiệu đầu.
@@ -2545,7 +2570,7 @@ function htmlDonHomQua_(now, tatCa) {
   const q = donHomQuaTom_(now, tatCa), ngay = q.ng.slice(8) + '/' + q.ng.slice(5, 7);
   const tom = q.ds.length ? q.ds.length + ' đơn · từ 18:00: ' + q.tu18 + ' · chưa thấy xử lý: ' + q.chuaXl + (q.huy ? ' · huỷ: ' + q.huy : '') : '';
   return '<h3>Đơn hoả tốc hôm qua ' + ngay + ' (' + q.ds.length + ')</h3>' + (tom ? '<p>' + tom + '</p>' : '')
-    + '<table class="don">' + DON_DAU + (q.ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm qua không có đơn hoả tốc nào.</td></tr>') + '</table>';
+    + '<table class="don">' + DON_DAU + (q.ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=9 class="xam">Hôm qua không có đơn hoả tốc nào.</td></tr>') + '</table>';
 }
 // 1.2.4: tải bảng đơn 30 ngày dạng chữ (mỗi dòng: ngày, mã, JSON bản ghi) – cùng dữ liệu trang "Lịch sử 30 ngày", để đối chiếu từng đơn.
 function taiDon_(tatCa) {
