@@ -411,7 +411,10 @@
     d.viec = viec.join('\n'); return d.viec || d.thu ? d : null;
   }
   // khách/Shop có hỏi mua, chốt đơn mới sau thời điểm t?
-  const coMuaSau = (msgs, t) => (msgs || []).some((m) => tsOf(m.t) > t && m.text && ((m.k && BUY_RX.test(m.text)) || (!m.k && (isOrderBlock(m.text) || isChotShop(m.text)))));
+  const laMua = (m) => m.text && ((m.k && BUY_RX.test(m.text)) || (!m.k && (isOrderBlock(m.text) || isChotShop(m.text))));
+  const coMuaSau = (msgs, t) => (msgs || []).some((m) => tsOf(m.t) > t && laMua(m));
+  // giờ tin hỏi mua/chốt ĐẦU TIÊN sau thời điểm t (0 = không có)
+  const muaDauSau = (msgs, t) => { const m = (msgs || []).find((x) => tsOf(x.t) > t && laMua(x)); return m ? tsOf(m.t) : 0; };
   // đầu phiên chat hiện tại: sau khoảng lặng ≥ 3 ngày gần nhất trong các tin đã tải
   function dauPhien(msgs) { const ts = (msgs || []).map((m) => tsOf(m.t)).filter(Boolean); for (let i = ts.length - 1; i > 0; i--) if (ts[i] - ts[i - 1] >= 3 * 864e5) return ts[i]; return 0; } // chỉ khi thấy khoảng lặng thật
   function mocOf(A) {
@@ -430,7 +433,9 @@
     (msgs || []).forEach((m) => { if (!m.text) return; if (isOrderBlock(m.text)) blocks.push({ src: m.k ? 'khách' : 'Shop', t: m.text, at: tsOf(m.t) }); else if (!m.k && isChotShop(m.text)) blocks.push({ src: 'tin chốt Shop', t: m.text, at: tsOf(m.t), chot: true }); });
     blocks.sort((a, b) => b.at - a.at);
     const mt = (moc && moc.t) || 0; const phien = dauPhien(msgs);
-    const daXong = (b) => (mt && b.at < mt && coMuaSau(msgs, mt)) || (phien && b.at && b.at < phien && coMuaSau(msgs, phien));
+    // khối viết TRƯỚC lần hỏi mua đầu tiên sau mốc đơn xong = thuộc đơn cũ (kể cả ghi chú bot ghi sau lúc gửi Lark)
+    const fe = mt ? muaDauSau(msgs, mt) : 0; const fp = phien ? muaDauSau(msgs, phien) : 0;
+    const daXong = (b) => (fe && b.at < fe) || (fp && b.at < phien);
     for (const b of blocks) {
       const d = b.chot ? parseChot(b.t) : parseOrderBlock(b.t); if (!d) continue;
       const cu = daXong(b); const keys = cu ? ['ten', 'sdt', 'dc'] : Object.keys(d);
@@ -1252,7 +1257,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     return out;
   }
   // ghi chú đơn có thuộc đơn hiện tại? (tạo sau mốc đơn xong, hoặc chính là bản bot vừa soạn)
-  function noteHienTai(A, note) { if (!note) return false; const mc = mocOf(A).t; const ph = dauPhien(A.msgs); const nt = tsOf(note.at); const cu = (mc && nt < mc && coMuaSau(A.msgs, mc)) || (ph && nt && nt < ph && coMuaSau(A.msgs, ph)); if (!cu) return true; const sg = S.sg[A.convId]; return !!(sg && sg.don && norm(note.msg) === norm(noteTextOf(sg.don, A))); }
+  function noteHienTai(A, note) { if (!note) return false; const mc = mocOf(A).t; const ph = dauPhien(A.msgs); const nt = tsOf(note.at); const fe = mc ? muaDauSau(A.msgs, mc) : 0; const cu = (fe && nt < fe) || (ph && nt && nt < ph && muaDauSau(A.msgs, ph)); if (!cu) return true; const sg = S.sg[A.convId]; return !!(sg && sg.don && norm(note.msg) === norm(noteTextOf(sg.don, A))); }
   function orderText(d, page, A) {
     const san = d.ma ? (RX_TIKTOK.test(d.ma) ? 'tiktok' : RX_SHOPEE.test(d.ma) ? 'shopee' : '') : '';
     const L = [d.ma ? `${d.ma} ${page.short.toLowerCase()}${san ? ' ' + san : ''}` : `ZALO ${page.short}`, d.ten || '⚠ THIẾU TÊN', d.sdt || '⚠ THIẾU SĐT', d.dc || '⚠ THIẾU ĐỊA CHỈ', d.viec || '⚠ THIẾU SẢN PHẨM'];
