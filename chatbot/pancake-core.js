@@ -1240,19 +1240,18 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   // trả về [{lv:'do'|'vang'|'xanh', t}] – đỏ: phải bấm "Vẫn gửi" lần 2
   function kiemTin(text, A) {
     const out = []; const t = String(text || ''); const d = parseOrderBlock(t) || {}; const sg = A && S.sg[A.convId]; const k = (sg && sg.kiem) || {};
-    const thieu = [['ten', 'tên'], ['sdt', 'SĐT'], ['dc', 'địa chỉ'], ['viec', 'sản phẩm']].filter(([f]) => !String(d[f] || '').trim()).map((x) => x[1]);
-    if (/⚠\s*THIẾU/i.test(t) || thieu.length) out.push({ lv: 'do', t: 'Thiếu ' + (thieu.join(', ') || 'thông tin (còn dòng ⚠ THIẾU)') });
+    const thieu = (t.match(/⚠\s*THIẾU\s*([^\n]*)/gi) || []).map((x) => x.replace(/⚠\s*THIẾU\s*/i, '').toLowerCase()); if (!phonesIn(t).length && !thieu.includes('sđt')) thieu.push('SĐT');
+    if (thieu.length) out.push({ lv: 'do', t: 'Thiếu ' + thieu.join(', ') }); // 1.4.5: chỉ báo đỏ khi còn dòng ⚠ THIẾU hoặc không có SĐT (đo trên 811 tin thật: kiểu khác báo nhầm nhiều)
     if (k.cu) out.push({ lv: 'vang', t: 'Địa chỉ ' + k.cu.replace(/^địa chỉ /, '') + ' – hỏi lại khách nếu khách chưa xác nhận' });
-    const thu = moneyOf((String(t).match(/(thu cod|thu hộ|tổng(?: cod| tiền)?|cod)\s*[:：]?\s*([^\n]*)/i) || [])[2] || '');
+    const tongM = [...t.matchAll(/(?:tổng(?: cod| tiền)?|thu cod|thu hộ|cod)\s*[:：]?\s*(\d+\s*(?:tr|triệu)\s*\d{0,3}k?|[\d.,]+\s*(?:k|đ|tr|triệu)?)/gi)]; const tongT = tongM.filter((m) => /^tổng/i.test(m[0])).pop() || tongM[0]; const thu = tongT ? moneyOf(tongT[1]) : 0; // tổng cuối cùng nếu có
     const ai = k.ai || {};
     if (ai.viec && d.viec) { const a = toks(ai.viec), b = toks(d.viec); const A1 = new Set(a), B1 = new Set(b); const ab = a.length ? a.filter((x) => B1.has(x)).length / a.length : 1, ba = b.length ? b.filter((x) => A1.has(x)).length / b.length : 1; if (ab < 0.5 && ba < 0.5) out.push({ lv: 'do', t: 'Sản phẩm khác với chat (AI đọc chat ra: ' + ai.viec.replace(/\n/g, ' / ').slice(0, 90) + ')' }); }
     if (ai.thu && thu && moneyOf(ai.thu) && Math.abs(moneyOf(ai.thu) - thu) >= 1000) out.push({ lv: 'do', t: 'Tổng tiền khác chat: tin ghi ' + fmtVnd(thu) + ', AI tính ' + fmtVnd(moneyOf(ai.thu)) });
     if (thu && d.viec && !/(giảm|bớt|khuyến mãi|voucher|đã (ck|chuyển)|cọc|trừ)/i.test(t)) {
       const L = d.viec.split('\n').map((x) => x.trim()).filter(Boolean); const g = L.map(tienDong);
-      if (L.length && g.every((x) => x)) { let sum = g.reduce((a, b) => a + b, 0); const sh = t.match(/(?:\+|phí ship|ship)\s*(\d+)\s*k/i); if (sh && !/miễn phí ship|free ?ship/i.test(t)) sum += Number(sh[1]) * 1000; if (Math.abs(sum - thu) >= 1000) out.push({ lv: 'do', t: 'Cộng giá từng dòng ra ' + fmtVnd(sum) + ' nhưng tổng ghi ' + fmtVnd(thu) }); }
+      if (L.length && g.every((x) => x) && !L.some((x) => /\/\s*(bó|hộp|kg|cái|vòng)|\btr\b|\dtr/i.test(x))) { let sum = g.reduce((a, b) => a + b, 0); const sh = t.match(/(?:\+|phí ship|ship)\s*(\d+)\s*k/i); if (sh && !/miễn phí ship|free ?ship/i.test(t)) sum += Number(sh[1]) * 1000; if (Math.abs(sum - thu) >= 1000 && Math.abs(sum - thu) !== 20000 && Math.abs(sum - thu) !== 18000) out.push({ lv: 'vang', t: 'Cộng giá từng dòng ra ' + fmtVnd(sum) + ' nhưng tổng ghi ' + fmtVnd(thu) + ' – xem lại' }); }
     }
     if (A && thu) { const from = (A.info && A.info.srcAt) || 0; const last = (A.msgs || []).filter((m) => !m.k && m.text && tsOf(m.t) > from && /tổng/i.test(m.text)).map((m) => (m.text.match(/tổng(?: đơn| cộng| tiền| cod)?(?: của (?:bạn|anh|chị|mình))?(?: là| hết| còn)?\s*[:：]?\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ)?)/i) || [])[1]).filter(Boolean).pop(); if (last && moneyOf(last) >= 10000 && Math.abs(moneyOf(last) - thu) >= 1000) out.push({ lv: 'vang', t: 'Shop báo khách tổng ' + fmtVnd(moneyOf(last)) + ' trong chat, tin đang ghi ' + fmtVnd(thu) }); }
-    if (/(^|\n)\s*(đổi|cần đổi)\b/i.test(d.viec || '') && !(/gửi đi/i.test(t) && /thu hồi/i.test(t))) out.push({ lv: 'vang', t: 'Đơn đổi: nên ghi 2 dòng "Gửi đi: …" và "Thu hồi: …"' });
     if (sg && sg.don && sg.don.ten0 && sg.don.ten0.length) out.push({ lv: 'xanh', t: 'Đã đổi tên chuẩn: ' + sg.don.ten0.join('; ') });
     return out;
   }
