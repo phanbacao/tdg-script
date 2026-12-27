@@ -2,7 +2,7 @@
 // @name         TDG-pancake
 // @namespace    smh.pancake
 // @version      1.4.5
-// @whatsnew    Chống gửi trùng số shipper và ghi chú trùng; gọi mạng có giới hạn thời gian (không còn đứng); thêm nhật ký tại máy (gõ tdgNhatKy_pancake() trong Console)
+// @whatsnew    Không lấy nhầm đơn cũ khi soạn tin Gửi Lark; tự kiểm trước khi gửi (thiếu, khác chat, đơn cũ); tên chuẩn theo bảng PANCAKE – TÊN SP; Claude dự phòng khi Gemini lỗi (nhập khoá ở ⚙)
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
