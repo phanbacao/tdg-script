@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG-pancake
 // @namespace    smh.pancake
-// @version      1.4.4
+// @version      1.4.5
 // @whatsnew    Chống gửi trùng số shipper và ghi chú trùng; gọi mạng có giới hạn thời gian (không còn đứng); thêm nhật ký tại máy (gõ tdgNhatKy_pancake() trong Console)
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
@@ -18,7 +18,7 @@
   window.__TDGP_LOADED = true;
 
   // ===================== ⑦ CẤU HÌNH =====================
-  const VERSION = '1.4.4';
+  const VERSION = '1.4.5';
   const KIEM_TIEN = false; // 1.4.3: tạm tắt tự kiểm nhóm Lark "Tiền vào" (anh Cao 19/12) – nhân viên tự kiểm; bật lại = true
   const CORE_URL = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake-core.js';
   const RAW_DIR = 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/';
@@ -194,7 +194,7 @@
   function parseCSV(text) { const rows = []; let row = [], cell = '', q = false; for (let i = 0; i < text.length; i++) { const ch = text[i]; if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; } else if (ch === '"') q = true; else if (ch === ',') { row.push(cell); cell = ''; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; } else cell += ch; } if (cell.length || row.length) { row.push(cell); rows.push(row); } return rows; }
   function rowsToObjects(rows) { if (!rows.length) return []; const h = rows[0].map((x) => norm(x)); return rows.slice(1).filter((r) => r.some((c) => c && c.trim())).map((r) => { const o = {}; h.forEach((k, i) => { o[k] = (r[i] || '').trim(); }); return o; }); }
   const col = (o, ...names) => { for (const n of names) { const nn = norm(n); const keys = Object.keys(o); const k = keys.find((x) => x === nn) || keys.find((x) => x.startsWith(nn)); if (k) return o[k]; } return ''; };
-  const WANT = ['SHOP', 'GIỌNG ĐIỆU', 'CHÍNH SÁCH', 'NHÓM SẢN PHẨM', 'SẢN PHẨM', 'HỎI–ĐÁP', 'KHUYẾN MÃI', 'PANCAKE – CHÍNH SÁCH', 'PANCAKE – GIỌNG ĐIỆU', 'PANCAKE – HỎI–ĐÁP', 'PANCAKE – GIÁ'];
+  const WANT = ['SHOP', 'GIỌNG ĐIỆU', 'CHÍNH SÁCH', 'NHÓM SẢN PHẨM', 'SẢN PHẨM', 'HỎI–ĐÁP', 'KHUYẾN MÃI', 'PANCAKE – CHÍNH SÁCH', 'PANCAKE – GIỌNG ĐIỆU', 'PANCAKE – HỎI–ĐÁP', 'PANCAKE – GIÁ', 'PANCAKE – TÊN SP'];
   const KB_KEY = 'tdgp_kb_v1';
   let kbLoading = null; // 1.4.4: 1 lượt tải kho cùng lúc (trước đây mạng treo thì lượt 5 phút sau chồng lên)
   function loadKB(force) {
@@ -231,6 +231,7 @@
       kb.groups = (tabs['NHÓM SẢN PHẨM'] || []).map((o) => ({ th: col(o, 'thương hiệu'), nhom: col(o, 'nhóm'), mota: col(o, 'mô tả nhóm'), thanhphan: col(o, 'thành phần'), quycach: col(o, 'kích thước'), cachdung: col(o, 'cách dùng'), baoquan: col(o, 'bảo quản') })).filter((g) => g.nhom);
       kb.products = (tabs['SẢN PHẨM'] || []).map((o) => ({ th: col(o, 'thương hiệu'), nhom: col(o, 'nhóm'), ten: col(o, 'tên đầy đủ'), tenngan: col(o, 'tên ngắn'), gia: col(o, 'khoảng giá'), phanloai: col(o, 'phân loại'), diemrieng: col(o, 'điểm riêng') })).filter((p) => p.ten);
       kb.faq = (tabs['HỎI–ĐÁP'] || []).concat(tabs['PANCAKE – HỎI–ĐÁP'] || []).map((o) => ({ th: col(o, 'thương hiệu'), hoi: col(o, 'câu hỏi', 'khách hỏi'), dap: col(o, 'câu trả lời', 'shop trả lời') })).filter((q) => q.hoi && q.dap);
+      kb.names = (tabs['PANCAKE – TÊN SP'] || []).map((o) => ({ goi: col(o, 'gọi là', 'khách gọi'), chuan: col(o, 'tên chuẩn') })).filter((x) => x.goi && x.chuan); // 1.4.5
       kb.prices = (tabs['PANCAKE – GIÁ'] || []).map((o) => ({ th: col(o, 'thương hiệu'), sp: col(o, 'sản phẩm'), gia: col(o, 'giá'), ghichu: col(o, 'ghi chú') })).filter((p) => p.sp);
       kb.web = await giaWeb(force);
       kb.promos = (tabs['KHUYẾN MÃI'] || []).filter((o) => col(o, 'đang chạy')).map((o) => ({ th: col(o, 'thương hiệu'), ct: col(o, 'chương trình'), ad: col(o, 'áp dụng') }));
@@ -389,14 +390,55 @@
     if (isShopAddr(d.dc)) d.dc = '';
     return d;
   }
-  // Đọc thông tin từ toàn bộ hội thoại + ghi chú (không cần AI)
-  function extractInfo(msgs, notes) {
-    const out = { ten: '', sdt: '', dc: '', viec: '', qua: '', thu: '', ma: '', track: '', from: [] };
+  // ===================== 1.4.5: ĐƠN HIỆN TẠI (không lấy nhầm đơn cũ) =====================
+  // Mốc "đơn đã xong" = mới nhất trong: lần Gửi Lark, Shop gửi mã vận đơn trong chat, đơn SPX gửi đi được tạo.
+  // Khối tạo đơn / ghi chú / tin chốt TRƯỚC mốc mà SAU mốc khách lại hỏi mua → đơn cũ: chỉ lấy tên/SĐT/địa chỉ, không lấy sản phẩm/quà/tiền.
+  const tsOf = (v) => { if (typeof v === 'number' || /^\d+$/.test(String(v || ''))) { const x = Number(v); return x < 1e12 ? x * 1000 : x; } const t = String(v || ''); return Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z') || 0; };
+  const BUY_RX = /\b(lấy|đặt|mua|chốt|order|gửi (cho|về) (mình|em|chị|anh|tôi))\b|\b(thêm|bớt)\b.{0,20}(\d|vòng|hộp|nhang|nụ|bịch|kg)|\d+\s*(x\s*)?(kg|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn)\b/i;
+  const MONEY_RX = /\d+([.,]\d+)?\s*(k|tr|triệu|đ|nghìn)\b|\d{2,3}\.\d{3}\b/i;
+  // tin chốt Shop KHÔNG có SĐT: "Dạ đơn của anh 3kg … 180x3=540k …"
+  const isChotShop = (t) => { const x = String(t || ''); return !phonesIn(x).length && x.length < 1200 && MONEY_RX.test(x) && /(=|tổng|thu cod|thu hộ|cod\b|\*\s*\d|\d\s*[x×]\s*\d)/i.test(x) && /(\d+\s*(x\s*)?(kg|g|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn|chuỗi|mặt|hạt)\b|vòng|nhang|nụ|trầm|lư|thác)/i.test(x) && !/(tham khảo|bảng giá|giá (bên|của) shop|ưu đãi)/i.test(x); };
+  function parseChot(t) {
+    const L = String(t || '').replace(/^(dạ|vâng)[,\s]*/i, '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
+    const d = { ten: '', sdt: '', dc: '', viec: '', qua: '', thu: '', ma: '' }; const viec = [];
+    L.forEach((x) => {
+      const y = x.replace(/^(dạ\s*)?(đơn (hàng )?(của )?(mình|anh|chị|bạn|em|cô|chú)( gồm| là| có)?|shop (lên|chốt) đơn( cho)?( mình| anh| chị| bạn)?( gồm| là)?)\s*[:：]?\s*/i, '');
+      if (/^(tặng|gửi tặng|kèm)(\s|$)/i.test(y)) d.qua = d.qua ? d.qua + ', ' + y : y;
+      else if (/^(tổng|thu cod|thu hộ|cod\b|phí ship|miễn phí ship|freeship)/i.test(y)) d.thu = d.thu ? d.thu + ' ' + y : y;
+      else if (/\d+\s*(x\s*)?(kg|g|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn|chuỗi|mặt|hạt)\b|vòng|nhang|nụ|trầm|lư|thác/i.test(y)) viec.push(y);
+    });
+    if (!d.thu) { const m = String(t).match(/(?:=|tổng(?: (?:đơn|cộng|tiền|cod))?(?: là| hết)?)\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ)?)/i); if (m) d.thu = 'Thu cod: ' + m[1].trim(); }
+    d.viec = viec.join('\n'); return d.viec ? d : null;
+  }
+  // khách/Shop có hỏi mua, chốt đơn mới sau thời điểm t?
+  const coMuaSau = (msgs, t) => (msgs || []).some((m) => tsOf(m.t) > t && m.text && ((m.k && BUY_RX.test(m.text)) || (!m.k && (isOrderBlock(m.text) || isChotShop(m.text)))));
+  // đầu phiên chat hiện tại: sau khoảng lặng ≥ 3 ngày gần nhất (không có thì tin đầu tiên đã tải)
+  function dauPhien(msgs) { const ts = (msgs || []).map((m) => tsOf(m.t)).filter(Boolean); for (let i = ts.length - 1; i > 0; i--) if (ts[i] - ts[i - 1] >= 3 * 864e5) return ts[i]; return ts[0] || 0; }
+  function mocOf(A) {
+    let t = 0, why = ''; const set = (x, w) => { if (x && x > t) { t = x; why = w; } };
+    if (!A) return { t, why };
+    const pf = typeof PROF !== 'undefined' && PROF[A.convId]; if (pf && pf.lark && pf.lark.at) set(Number(pf.lark.at), 'đã Gửi Lark lúc ' + fmtAt(pf.lark.at));
+    (A.msgs || []).forEach((m) => { if (!m.k && m.text && RX_TRACK.test(m.text) && !isOrderBlock(m.text)) set(tsOf(m.t), 'Shop đã gửi mã vận đơn lúc ' + fmtAt(tsOf(m.t))); });
+    const c = typeof SPXD !== 'undefined' && SPXD[A.convId]; ((c && c.don) || []).forEach((x) => { if (x.chieu !== 'thu hồi') set(tsOf(x.ngay), 'đơn SPX tạo ' + new Date(tsOf(x.ngay)).toLocaleDateString('vi-VN')); });
+    return { t, why };
+  }
+  // Đọc thông tin từ toàn bộ hội thoại + ghi chú (không cần AI). 1.4.5: moc = mocOf(A) – khối trước mốc là đơn cũ
+  function extractInfo(msgs, notes, moc) {
+    const out = { ten: '', sdt: '', dc: '', viec: '', qua: '', thu: '', ma: '', track: '', from: [], cu: '', srcAt: 0, srcKind: '' };
     const blocks = [];
-    (notes || []).forEach((n) => { if (isOrderBlock(n.msg)) blocks.push({ src: 'ghi chú', t: n.msg, at: n.at || 0 }); });
-    (msgs || []).forEach((m) => { if (m.text && isOrderBlock(m.text)) blocks.push({ src: m.k ? 'khách' : 'Shop', t: m.text, at: Date.parse(m.t + 'Z') || 0 }); });
+    (notes || []).forEach((n) => { if (isOrderBlock(n.msg)) blocks.push({ src: 'ghi chú', t: n.msg, at: tsOf(n.at) }); });
+    (msgs || []).forEach((m) => { if (!m.text) return; if (isOrderBlock(m.text)) blocks.push({ src: m.k ? 'khách' : 'Shop', t: m.text, at: tsOf(m.t) }); else if (!m.k && isChotShop(m.text)) blocks.push({ src: 'tin chốt Shop', t: m.text, at: tsOf(m.t), chot: true }); });
     blocks.sort((a, b) => b.at - a.at);
-    for (const b of blocks) { const d = parseOrderBlock(b.t); if (!d) continue; Object.keys(d).forEach((k) => { if (!out[k] && d[k]) out[k] = d[k]; }); out.from.push('tin tạo đơn (' + b.src + ')'); if (out.ten && out.sdt && out.dc && out.viec) break; }
+    const mt = (moc && moc.t) || 0; const phien = dauPhien(msgs);
+    const daXong = (b) => (mt && b.at < mt && coMuaSau(msgs, mt)) || (phien && b.at && b.at < phien && coMuaSau(msgs, phien));
+    for (const b of blocks) {
+      const d = b.chot ? parseChot(b.t) : parseOrderBlock(b.t); if (!d) continue;
+      const cu = daXong(b); const keys = cu ? ['ten', 'sdt', 'dc'] : Object.keys(d);
+      let got = false; keys.forEach((k) => { if (!out[k] && d[k]) { out[k] = d[k]; got = true; if (cu && k === 'dc') out.cu = 'địa chỉ lấy từ đơn cũ ' + new Date(b.at).toLocaleDateString('vi-VN'); } });
+      if (!cu && !out.srcAt && (d.viec || d.thu)) { out.srcAt = b.at; out.srcKind = b.chot ? 'chot' : 'full'; }
+      if (got) out.from.push((cu ? 'đơn cũ – chỉ lấy tên/SĐT/địa chỉ (' : 'tin tạo đơn (') + b.src + ')');
+      if (out.ten && out.sdt && out.dc && out.viec) break;
+    }
     const custText = (msgs || []).filter((m) => m.k).map((m) => m.text).join('\n');
     const allText = (msgs || []).map((m) => m.text).join('\n') + '\n' + (notes || []).map((n) => n.msg).join('\n');
     const c = findCodes(custText); if (c.order && !out.ma) out.ma = c.order; if (c.track) out.track = c.track;
