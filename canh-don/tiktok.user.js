@@ -39,6 +39,7 @@
    BẢN 1.2.7 (27/12/2026) — CÔNG TẮC TIN QUÁ HẠN / CÒN 15 PHÚT (anh Cao 27/12 10:42–10:44, nơi tổng 1.3.1): máy đọc cai.qh / cai.gap
      trong mọi trả lời của nơi tổng, nhớ ở GM 'cai_noi_tong'. Chưa nhận lần nào: quá hạn TẮT, còn 15 phút BẬT. Tắt thì tin không vào
      nhóm (cả đường gửi thẳng Lark), máy báo im nơi tổng "CÔNG TẮC TẮT: (GẤP) …" để trang tổng vẫn ghi.
+     Ngày nghỉ lễ/Tết anh nhập ở trang tổng (cai.nghi, nơi tổng 1.3.2): hạn rơi ngày đó bỏ GẤP/QUÁ HẠN như Chủ nhật.
    BẢN 1.2.7 (26/12/2026) — DẤU ✖ BÁO NHẦM (anh Cao 26/12 19:10 "Dấu này tôi thấy từ lâu rồi ấy, check xem"):
      - Tab phụ không gửi tin nên trước đây chỉ đếm "tin chưa gửi" 1 lần lúc mở -> mở đúng lúc còn tin chờ thì ✖ mãi.
        Nay tab phụ đếm lại mỗi nhịp, và chỉ ghi "tab chính còn N tin chờ gửi" (dấu ⏸), không hiện ✖ thay tab chính.
@@ -1442,7 +1443,7 @@
         onload: function (r) {
           let j = null; try { j = JSON.parse(r.responseText); } catch (e) {}
           if (j && j.kt) { HUB.kt = Number(j.kt); kiemNoiTong(); }
-          if (j && j.cai && typeof j.cai === 'object') { try { const cu = GM_getValue('cai_noi_tong', ''), moi = JSON.stringify({ qh: Number(j.cai.qh) === 1 ? 1 : 0, gap: Number(j.cai.gap) === 0 ? 0 : 1 }); if (cu !== moi) { GM_setValue('cai_noi_tong', moi); log('công tắc nơi tổng: ' + moi); } } catch (e) {} }   // 1.2.7
+          if (j && j.cai && typeof j.cai === 'object') { try { const cu = GM_getValue('cai_noi_tong', ''), moi = JSON.stringify({ qh: Number(j.cai.qh) === 1 ? 1 : 0, gap: Number(j.cai.gap) === 0 ? 0 : 1, nghi: Array.isArray(j.cai.nghi) ? j.cai.nghi.filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x); }).slice(0, 60) : [] }); if (cu !== moi) { GM_setValue('cai_noi_tong', moi); log('công tắc nơi tổng: ' + moi); } } catch (e) {} }   // 1.2.7
           if (j) HUB.loiTu = 0; else hubKhongTraLoi();
           if (j && j.loi === 'can_dang_ky') { HUB.token = ''; GM_setValue('hub_token', ''); }
           ket(j);
@@ -2311,7 +2312,10 @@
     const d = new Date(hanMs);
     if (CAU_HINH.BO_GAP_KHI_HAN_CHU_NHAT && d.getDay() === 0) return true;
     const nhan = hai(d.getDate()) + '/' + hai(d.getMonth() + 1);
-    return (CAU_HINH.NGAY_NGHI || []).indexOf(nhan) !== -1;
+    if ((CAU_HINH.NGAY_NGHI || []).indexOf(nhan) !== -1) return true;
+    // 1.2.7: ngày nghỉ lễ/Tết anh Cao nhập ở trang tổng (nơi tổng 1.3.2 trả cai.nghi, máy nhớ lần gần nhất)
+    try { const c = JSON.parse(GM_getValue('cai_noi_tong', '') || '{}'); if (c && Array.isArray(c.nghi) && c.nghi.indexOf(d.getFullYear() + '-' + hai(d.getMonth() + 1) + '-' + hai(d.getDate())) !== -1) return true; } catch (e) {}
+    return false;
   }
 
   function kiemTraGap(state) {
