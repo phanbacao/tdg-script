@@ -1247,11 +1247,13 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   }
   const tienDong = (x) => { const m = String(x || '').match(/(\d+(?:[.,]\d+)?)\s*k\s*[*x×]\s*(\d+)|(\d+)\s*[*x×]\s*(\d+(?:[.,]\d+)?)\s*k|(\d+(?:[.,]\d+)?)\s*k\b/i); if (!m) return null; if (m[1]) return Number(m[1].replace(',', '.')) * 1000 * Number(m[2]); if (m[3]) return Number(m[3]) * Number(m[4].replace(',', '.')) * 1000; return Number(m[5].replace(',', '.')) * 1000; };
   // 1.4.5: PHÂN LOẠI (anh Cao 28/12: báo đỏ thiếu loại cho MỌI nhóm hàng có nhiều loại, kể cả vòng 108; giữ nguyên mọi tên loại, không tự điền)
+  // tên loại dùng chung (SMH: phổ thông, cao cấp, đặc biệt; THHX: tiêu chuẩn, VIP) + cách viết tắt/sai chính tả hay gặp trong nhóm (pt, đặt biệt, đặc)
+  const LOAI_CHUNG = /phổ\s*thông|(?<![\p{L}])pt(?![\p{L}])|cao\s*cấp|(?<![\p{L}])cc(?![\p{L}])|đặ[ct]\s*biệt|(?<![\p{L}])đặc(?![\p{L}])|tiêu\s*chuẩn|(?<![\p{L}])vip(?![\p{L}])/iu;
   const LOAI_SP = [
-    { ten: 'nhang không tăm', rx: /nhang\s*(không|ko|k)\s*tăm/iu, loai: /phổ\s*thông|cao\s*cấp|đặc\s*biệt|vip/iu, ds: 'phổ thông / đặc biệt / VIP' },
-    { ten: 'nhang cây', rx: /nhang\s*(cây|que|thanh)|(?<![\p{L}])bó\s+nhang|(?<![\p{L}\d])\d+([.,]\d+)?\s*kg\s+nhang(?!\s*(không|ko|k)\s*tăm|\s*khoanh|\s*vòng)/iu, loai: /phổ\s*thông|cao\s*cấp|đặc\s*biệt|tiêu\s*chuẩn|vip|chung\s*cư|đàn\s*hương/iu, ds: 'phổ thông / cao cấp / đặc biệt / tiêu chuẩn / VIP / chung cư / mix đàn hương' },
-    { ten: 'nụ', rx: /(?<![\p{L}])nụ(?![\p{L}])/iu, loai: /cao\s*cấp|đặc\s*biệt|vip|bách\s*xanh|(?<![\p{L}])sen(?![\p{L}])|phổ\s*thông|ngãi\s*cứu|đàn\s*hương|tháp|mũi\s*đạn|trầm\s*chìm|tốc\s*kiến/iu, ds: 'cao cấp / đặc biệt / VIP / bách xanh / sen / phổ thông / ngãi cứu / đàn hương' },
-    { ten: 'vân mây', rx: /vân\s*mây/iu, loai: /cao\s*cấp|đặc\s*biệt|mini/iu, ds: 'cao cấp / đặc biệt / mini' },
+    { ten: 'nhang không tăm', rx: /nhang\s*(không|ko|k)\s*tăm/iu, bo: /ống\s*gỗ|óng\s*gỗ|ống\s*nhựa|máng|hồ\s*lô|đựng|đốt|(?<![\p{L}])bộ(?![\p{L}])/iu, loai: LOAI_CHUNG, ds: 'phổ thông / đặc biệt / VIP' },
+    { ten: 'nhang cây', rx: /nhang\s*(cây|que|thanh)|(?<![\p{L}])bó\s+nhang|(?<![\p{L}\d])\d+([.,]\d+)?\s*kg\s+nhang(?!\s*(không|ko|k)\s*tăm|\s*khoanh|\s*vòng)/iu, bo: /đựng|ống\s*đỏ|lư|đế/iu, loai: new RegExp(LOAI_CHUNG.source + '|chung\\s*cư|đàn\\s*hương', 'iu'), ds: 'phổ thông / cao cấp / đặc biệt / tiêu chuẩn / VIP / chung cư / mix đàn hương' },
+    { ten: 'nụ', rx: /(?<![\p{L}])nụ(?![\p{L}])/iu, loai: new RegExp(LOAI_CHUNG.source + '|bách\\s*xanh|(?<![\\p{L}])(bx|sen|trơn)(?![\\p{L}])|ng[ãả]i\\s*cứu|đàn\\s*hương|tháp|mũi\\s*đạn|trầm\\s*chìm|tốc\\s*kiến', 'iu'), ds: 'cao cấp / đặc biệt / VIP / bách xanh / sen / phổ thông / ngãi cứu / đàn hương' },
+    { ten: 'vân mây', rx: /vân\s*mây/iu, loai: new RegExp(LOAI_CHUNG.source + '|mini', 'iu'), ds: 'cao cấp / đặc biệt / tiêu chuẩn / VIP / mini' },
   ];
   const BO_DAU = (x) => String(x || '').replace(/^\s*(gửi đi|thu hồi|lấy về|gửi bù|gửi lại|gửi thêm|bù)\s*[:：]?\s*/iu, '');
   const DV_RX = /(?<![\p{L}\d])\d+([.,]\d+)?\s*(x\s*)?(kg|g|gr|gram|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|mặt|hạt|đốt|lọ|gói|chuỗi|miếng|thác|đế|lư|bình|chai|set|cặp|que|thẻ|ống|cuộn|khoanh|lách|trụ|charm|dây|cái|chiếc)(?![\p{L}])/giu;
@@ -1259,8 +1261,8 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   const phanTen = (x) => BO_DAU(x).replace(DV_RX, ' ').replace(/\d+([.,]\d+)?\s*(li|ly|mm|cm|tấc|g|gr|kg)(?![\p{L}])/giu, ' ').replace(/\d+([.,]\d+)?\s*(k|tr|triệu|đ|nghìn)(?![\p{L}])|[*x×=+]\s*\d+/giu, ' ').replace(/(?<![\p{L}])(smh|thhx|size|cỡ|loại|mẫu (cũ|mới)|cho bé|nam|nữ|tặng|khách|của|và|có|bi|kèm)(?![\p{L}])/giu, ' ').replace(/[^\p{L}]+/gu, ' ').trim();
   const laDongSp = (x) => /^\s*\d/.test(BO_DAU(x)) || /^\s*(gửi đi|thu hồi|lấy về|gửi bù)/iu.test(x) || /(?<![\d])108(?![\d])/.test(x);
   function thieuLoai(x) {
-    const l = String(x || ''); if (!l.trim()) return '';
-    for (const g of LOAI_SP) if (g.rx.test(l)) { if (g.loai.test(l)) return ''; let goiY = ''; if (g.ten === 'nhang cây') { const kg = l.match(/(\d+(?:[.,]\d+)?)\s*kg/i); const tong = tienDong(l); if (kg && tong) { const perKg = Math.round(tong / Number(kg[1].replace(',', '.'))); const hit = NC_GIA.filter(([, gg]) => gg.includes(perKg)); if (hit.length === 1) goiY = ' – giá ' + fmtVnd(perKg) + '/kg khớp loại "' + hit[0][0] + '", kiểm lại với khách'; } } return 'Thiếu loại ' + g.ten + ' (' + g.ds + ') ở dòng "' + l.slice(0, 60) + '"' + goiY; }
+    const l = String(x || ''); if (!l.trim() || /^\s*\(/.test(l) || !laDongSp(l)) return ''; // chỉ xét dòng sản phẩm (mở đầu bằng số lượng / Gửi đi / Thu hồi / 108), bỏ dòng ghi chú trong ngoặc
+    for (const g of LOAI_SP) if (g.rx.test(l)) { if (g.loai.test(l) || (g.bo && g.bo.test(l))) return ''; let goiY = ''; if (g.ten === 'nhang cây') { const kg = l.match(/(\d+(?:[.,]\d+)?)\s*kg/i); const tong = tienDong(l); if (kg && tong) { const perKg = Math.round(tong / Number(kg[1].replace(',', '.'))); const hit = NC_GIA.filter(([, gg]) => gg.includes(perKg)); if (hit.length === 1) goiY = ' – giá ' + fmtVnd(perKg) + '/kg khớp loại "' + hit[0][0] + '", kiểm lại với khách'; } } return 'Thiếu loại ' + g.ten + ' (' + g.ds + ') ở dòng "' + l.slice(0, 60) + '"' + goiY; }
     // vòng / chuỗi / 108: chỉ có size → thiếu loại (trầm chuẩn, bách xanh, tốc kiến…)
     if (/(?<![\d])108(?![\d])|(?<![\p{L}])(vòng|chuỗi)(?![\p{L}])/iu.test(l) && !/(lư|thác|máng|đế|nhang|nụ|than|dăm|bột)/iu.test(l)) { const r = phanTen(l).replace(/(?<![\p{L}])(vòng|chuỗi|tròn|đơn|tay|đeo|hạt|trầm)(?![\p{L}])/giu, ' ').trim(); if (!r) return 'Vòng chưa ghi loại (trầm chuẩn / bách xanh / tốc kiến…) ở dòng "' + l.slice(0, 60) + '"'; }
     return '';
@@ -1306,7 +1308,8 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     }
     if (A && thu) { const from = (A.info && A.info.srcAt) || 0; const last = (A.msgs || []).filter((m) => !m.k && m.text && tsOf(m.t) > from && /tổng/i.test(m.text)).map((m) => (m.text.match(/tổng(?: đơn| cộng| tiền| cod)?(?: của (?:bạn|anh|chị|mình))?(?: là| hết| còn)?\s*[:：]?\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ)?)/i) || [])[1]).filter(Boolean).pop(); if (last && moneyOf(last) >= 10000 && Math.abs(moneyOf(last) - thu) >= 1000) out.push({ lv: 'vang', t: 'Shop báo khách tổng ' + fmtVnd(moneyOf(last)) + ' trong chat, tin đang ghi ' + fmtVnd(thu) }); }
     (d.viec || '').split('\n').forEach((x) => { // 1.4.5: từng dòng sản phẩm
-      if (/^\s*(khách\s+)?(cần\s+)?đổi(?![\p{L}])/iu.test(x)) { out.push({ lv: 'do', t: 'Đơn đổi chưa tách 2 dòng "Gửi đi: …" / "Thu hồi: …" có đủ tên sản phẩm: "' + x.slice(0, 60) + '"' }); return; }
+      if (/^\s*(gửi đi|thu hồi|lấy về)\s*[:：]?\s*$/iu.test(x)) return; // dòng tiêu đề, sản phẩm ở dòng sau
+      if (/^\s*(khách\s+)?(cần\s+)?đổi(?![\p{L}])/iu.test(x)) { const dc1 = doiChuan(x, ''); if (dc1.sua.length) out.push({ lv: 'vang', t: 'Đơn đổi nên viết 2 dòng: ' + dc1.viec.replace(/\n/g, ' / ').slice(0, 90) }); else out.push({ lv: 'do', t: 'Đơn đổi chưa có tên sản phẩm, chưa tách được "Gửi đi: …" / "Thu hồi: …": "' + x.slice(0, 60) + '"' }); return; }
       if (laDongSp(x) && !phanTen(x)) { out.push({ lv: 'do', t: 'Dòng chưa có tên sản phẩm: "' + x.slice(0, 60) + '"' }); return; }
       const tl = thieuLoai(x); if (tl) out.push({ lv: 'do', t: tl });
     });
