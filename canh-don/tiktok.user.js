@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.2.7
+// @version      1.2.8
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -361,7 +361,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.7'; // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.2.8'; // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -3691,7 +3691,18 @@
     const dich = trangCanhDich();   // 1.2.5: tab ẩn -> trang nhẹ
     log('TẢI LẠI TRANG — ' + lyDo + (dich === TRANG_NHE_URL ? ' (về trang nhẹ)' : ''));
     nkLuu();
-    location.href = dich;
+    // 1.2.8: tab đang ở đúng trang đích (chỉ khác/cùng phần #…, vd đã ở trang nhẹ robots.txt#canh-don) thì gán
+    // location.href KHÔNG tải lại trang -> khoá dangTaiLai kẹt mãi, mọi lần tải lại sau (kể cả nạp nhanh bản mới) bị bỏ
+    // im (28/12: kẹt từ 14:25, 1.2.7 không vào). Cùng trang thì gọi location.reload().
+    let cungTrang = false;
+    try { const a = new URL(dich, location.href), b = new URL(location.href); cungTrang = a.origin === b.origin && a.pathname === b.pathname && a.search === b.search; } catch (e) {}
+    if (cungTrang) location.reload(); else location.href = dich;
+    // phương án B: 60 giây sau vẫn còn ở trang này (trình duyệt không tải lại) -> ghi nhật ký, mở khoá, thử reload() thêm 1 lần
+    setTimeout(function () {
+      dangTaiLai = false;
+      log('tải lại chưa xảy ra sau 60 giây (' + lyDo + ') — mở khoá để lần sau thử lại, thử location.reload()');
+      try { location.reload(); } catch (e) {}
+    }, 60000);
     return true;
   }
 
