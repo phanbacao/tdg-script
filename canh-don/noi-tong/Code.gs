@@ -10,6 +10,10 @@
                               "Ngày nghỉ · không tính", không "(quá giờ hạn)", GẤP dự phòng của nơi tổng bỏ. Máy 1.2.7 nhận danh
                               sách trong cai.nghi của mọi trả lời, bỏ GẤP/QUÁ HẠN như Chủ nhật; mất kết nối dùng danh sách lần trước.
                             - Tin đơn mới, ĐÃ XỬ LÝ, huỷ, tin hệ thống không đổi. Quay lại: Apps Script phiên bản 31 (= 1.3).
+                            - Sửa (anh Cao 28/12 10:33, đơn TikTok SMH 588068535257760930 đặt 00:32): 7:41 nơi tổng báo thay
+                              bằng tin dự phòng chỉ có mã đơn vì tưởng máy TikTok mất tín hiệu (máy chỉ đọc vòng đầu lúc 7:42–7:44).
+                              Nay 15 phút đầu ca, máy còn gửi tín hiệu "ngoài giờ" đều thì coi là đang canh: chờ máy báo
+                              (Shopee 5, TikTok 8 phút) như giờ thường; máy không báo kịp thì dự phòng vẫn báo thay.
    Bản 1.3.1 (27/12/2026) — HẠN CHỦ NHẬT + CỘT "GIỜ IN" (anh Cao 27/12 10:38: đơn 588052034919499599 "phát sinh vào ngày chủ nhật,
                             nên không tính hạn nhé, nên cũng không bị quá hạn"; "cần hiển thị thêm 1 cột là: Giờ in: hh:mm ... nằm
                             giữa cột "Báo nhóm" và cột "Hạn""):
@@ -1030,7 +1034,11 @@ function mayDangCanh_(tatCa, now, san, shop) {
     const a = k.split('|');                                          // S|san|shop|nguon|token
     if (a[0] !== 'S' || a[1] !== san || a[2] !== shop || a[3] === 'nhanh') return false;
     let v; try { v = JSON.parse(tatCa[k]); } catch (e) { return false; }
-    return !!v && dangCanh(now)(v);
+    if (!v) return false;
+    if (dangCanh(now)(v)) return true;
+    // 1.3.2 (đơn 588068535257760930 sáng 28/12): 15 phút đầu ca, máy còn gửi tín hiệu "ngoài giờ" đều = máy đang vào ca
+    // (TikTok đọc vòng đầu lúc 7:42–7:44) -> coi là còn canh, chờ máy báo (TikTok 8 phút) thay vì báo thay sau 1 phút.
+    return v.tt === 'ngoai_gio' && now - v.t <= cuaSo(v.ck) && now >= dauCaHomNay(now) && now < dauCaHomNay(now) + 15 * 60000;
   });
 }
 
