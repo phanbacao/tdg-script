@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         Giu dang nhap Lazada
 // @namespace    tdg-script
-// @version      1.0.6
-// @description  Giữ đăng nhập Lazada Seller Center: chạy ngầm giữ phiên (không F5, gõ cửa được cả từ tab Duoke/Pancake), nghe ngóng phát hiện văng tức thì, bị văng thì đi thẳng trang đăng nhập, xin Chrome tài khoản đã lưu rồi tự đăng nhập lại, Lazada hỏi OTP thì tự lấy mã trong Gmail, cần người thì báo Lark "Cao hệ thống". Tự cập nhật qua GitHub.
+// @version      1.0.7
+// @description  Giữ đăng nhập Lazada Seller Center: chạy ngầm giữ phiên (không F5, gõ cửa được cả từ tab Duoke/Pancake/Lark), nghe ngóng phát hiện văng tức thì, bị văng thì đi thẳng trang đăng nhập, xin Chrome tài khoản đã lưu rồi tự đăng nhập lại, Lazada hỏi OTP thì tự lấy mã trong Gmail, cần người thì báo Lark "Cao hệ thống". Tự cập nhật qua GitHub.
 // @match        https://sellercenter.lazada.vn/*
 // @match        https://mail.google.com/*
 // @match        https://ai.duoke.com/*
 // @match        https://pancake.vn/*
+// @match        https://zgml41unmm8.sg.larksuite.com/*
 // @noframes
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -28,6 +29,11 @@
 
 /* ============================================================================
    GIỮ ĐĂNG NHẬP LAZADA SELLER CENTER — cài trên Chrome Quatang (máy CAO PC)
+   Bản 1.0.7 (28/12/2026) — CHẠY KÉ TAB LARK (anh Cao 28/12 10:44: "đôi khi tôi tắt duoke pancake đi cho nhẹ máy, khi nào dùng tôi
+     mới bật chúng lên" → "có thể dùng link https://zgml41unmm8.sg.larksuite.com/ để mượn đăng nhập ké"). 28/12 9:41–10:43 nhóm Cao hệ thống
+     báo "Giữ đăng nhập Lazada im lặng" vì không còn tab Lazada/Duoke/Pancake nào để chạy. Nay tab Lark (Chrome Quatang) cũng gõ cửa
+     giữ phiên + gửi tín hiệu sống như tab Duoke/Pancake. Chỉ chạy ngầm (GM_xmlhttpRequest), không làm hiện tab Lark, không gõ gì vào
+     Lark. Bị văng thì vẫn mở tab Lazada chạy nền (không lên trước) để tự đăng nhập như cũ.
    Bản 1.0.6 (24/12/2026, tổng kiểm tra đêm): máy CAOPC đã lên 1.0.5 lúc 23:33 nhưng CHƯA ghép nơi tổng (anh Cao chưa đồng ý ghép)
      → tin lỗi không tới Lark, chỉ hiện thông báo trên máy. Sửa:
    - Không tự ghép nơi tổng nữa: chỉ ghép khi có ô "Cho nối nơi tổng" được đánh dấu hoặc nhập mã ghép (trước đây máy Main mở ghép
@@ -75,7 +81,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.6';
+  const PHIEN_BAN = '1.0.7';
   const TEN_SCRIPT = 'Giu dang nhap Lazada ' + PHIEN_BAN;
   const TK_MAC_DINH = 'sonmochuong22@gmail.com';
   // 1.0.5: không còn link Lark trong mã. Tin đi qua nơi tổng canh đơn (link /exec đã có trong các script canh đơn).
@@ -448,6 +454,7 @@
   if (location.host === 'mail.google.com') { chayGmail(); return; }
   if (location.host === 'ai.duoke.com') { chayTabKhac('Duoke'); return; }
   if (location.host === 'pancake.vn') { chayTabKhac('Pancake'); return; }
+  if (location.host === 'zgml41unmm8.sg.larksuite.com') { chayTabKhac('Lark'); return; }   // 1.0.7: anh Cao hay tắt Duoke/Pancake cho nhẹ máy -> chạy ké tab Lark
 
   // ===================== PHẦN CHẠY TRÊN LAZADA =====================
 
