@@ -2,7 +2,7 @@
 // @name         TDG-pancake
 // @namespace    smh.pancake
 // @version      1.4.5
-// @whatsnew    Không lấy nhầm đơn cũ khi soạn tin Gửi Lark; tự kiểm trước khi gửi (thiếu, khác chat, đơn cũ); tên chuẩn theo bảng PANCAKE – TÊN SP; Claude dự phòng khi Gemini lỗi (nhập khoá ở ⚙)
+// @whatsnew    Không lấy nhầm đơn cũ; tự kiểm trước khi Gửi Lark: báo đỏ dòng thiếu loại (nhang cây, nụ, vân mây, nhang không tăm, vòng 108), thiếu tên sản phẩm, đơn đổi chưa tách Gửi đi/Thu hồi, tổng tiền khác chat; "3 tấc" chỉ đổi thành 30cm; đơn đổi size lấy tên từ đơn cũ; Claude dự phòng khi Gemini lỗi
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -360,6 +360,8 @@
   }
   function phonesIn(text, keepShop) { return [...String(text || '').matchAll(RX_PHONE)].map((m) => m[0].replace(/[^\d+]/g, '')).map((p) => p.replace(/^\+?84/, '0')).filter((p) => /^0\d{9}$/.test(p) && (keepShop || !SHOP_PHONES.includes(p))); }
   const isOrderBlock = (t) => { const L = String(t || '').split('\n').filter((x) => x.trim()); return L.length >= 4 && phonesIn(t).length > 0 && /thu cod|thu hộ|tổng|ship|đổi|gửi|tặng|thu hồi|\d+\s*(hộp|vòng|sợi|kg|bịch|túi|cây|bộ|mặt|hạt|đốt)/i.test(t); };
+  // 1.4.5: câu chat lẫn vào dòng sản phẩm ("Để Shop lên đơn thu hồi…", "nhờ … giúp ạ") – không mở đầu bằng số lượng
+  const laCauChat = (x) => !/^\d/.test(x) && /(?<![\p{L}])(ạ|nhé|nha|giúp|giùm|shop|bạn|anh|chị|em|mình|để|nhờ|cảm ơn|vui lòng|hẹn)(?![\p{L}])/iu.test(x);
   // Tách tin tạo đơn (nhân viên hay chép lại trong chat / ghi chú) thành từng phần
   function parseOrderBlock(t) {
     const L = String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -385,7 +387,7 @@
     while (rest[i] && !isThu(rest[i]) && !isQua(rest[i]) && !isProd(rest[i]) && !CHAT_LINE_RX.test(rest[i]) && dcL.length < 3) { dcL.push(rest[i].replace(/^(địa chỉ|đ\/c|dc)\s*[:：]?\s*/i, '')); i++; }
     d.dc = dcL.join(', ');
     const viec = [];
-    for (; i < rest.length; i++) { const x = rest[i]; if (/^(đóng gói|khách dặn)\s*[:：]/i.test(x)) { d.dong = x.replace(/^(đóng gói|khách dặn)\s*[:：]\s*/i, ''); continue; } if (isThu(x)) d.thu = d.thu ? d.thu + ' ' + x : x; else if (isQua(x)) d.qua = d.qua ? d.qua + ', ' + x : x; else if (CHAT_LINE_RX.test(x) && !isProd(x)) continue; else viec.push(x); }
+    for (; i < rest.length; i++) { const x = rest[i]; if (/^(đóng gói|khách dặn)\s*[:：]/i.test(x)) { d.dong = x.replace(/^(đóng gói|khách dặn)\s*[:：]\s*/i, ''); continue; } if (isThu(x)) d.thu = d.thu ? d.thu + ' ' + x : x; else if (isQua(x)) d.qua = d.qua ? d.qua + ', ' + x : x; else if (CHAT_LINE_RX.test(x) && !isProd(x)) continue; else if (!isProd(x) && laCauChat(x)) { d.ghi = d.ghi ? d.ghi + ' / ' + x : x; continue; } else viec.push(x); } // 1.4.5: câu chat không phải sản phẩm → ghi chú
     d.viec = viec.join('\n');
     if (isShopAddr(d.dc)) d.dc = '';
     return d;
@@ -396,6 +398,9 @@
   const tsOf = (v) => { if (typeof v === 'number' || /^\d+$/.test(String(v || ''))) { const x = Number(v); return x < 1e12 ? x * 1000 : x; } const t = String(v || ''); return Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z') || 0; };
   const BUY_RX = /\b(lấy|đặt|mua|order)\s+(thêm|luôn|\d|một|hai|ba|cho (mình|em|chị|anh|tôi)|cái|hộp|vòng|bịch|nhang|nụ)|\bchốt\b|\bgửi (cho|về) (mình|em|chị|anh|tôi)\b|\b(thêm|bớt)\b.{0,20}(\d|vòng|hộp|nhang|nụ|bịch|kg)|\d+\s*(x\s*)?(kg|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn)\b/i;
   const MONEY_RX = /\d+([.,]\d+)?\s*(k|tr|triệu|đ|nghìn)\b|\d{2,3}\.\d{3}\b/i;
+  // 1.4.5: số tiền CUỐI sau còn / tổng / = / thu cod / thu hộ ("Tổng 3270k, chiết khấu còn 2779k" → 2779k; "Thu cod 140k + 15k ship Tổng 155k" → 155k)
+  const TONG_RX = /(?:còn(?: lại)?|tổng(?:\s*(?:cộng|tiền|cod|đơn|thanh toán))?|thu\s*cod|thu\s*hộ|\bcod|=)\s*(?:là|hết|lại)?\s*[:：]?\s*(\d+\s*(?:tr|triệu)\s*\d{1,3}\s*k?(?![\d])|\d[\d.,]*\s*(?:k|đ|vnđ|tr|triệu|nghìn)?)/gi;
+  const tongCuoiM = (t) => { const ms = [...String(t || '').matchAll(TONG_RX)]; return ms.length ? ms[ms.length - 1][1] : ''; };
   // tin chốt Shop KHÔNG có SĐT: "Dạ đơn của anh 3kg … 180x3=540k …"
   const isChotShop = (t) => { const x = String(t || ''); return !phonesIn(x).length && x.length < 1200 && MONEY_RX.test(x) && /(=|tổng|thu cod|thu hộ|cod\b|\*\s*\d|\d\s*[x×]\s*\d)/i.test(x) && /(\d+\s*(x\s*)?(kg|g|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn|chuỗi|mặt|hạt)\b|vòng|nhang|nụ|trầm|lư|thác)/i.test(x) && !/(tham khảo|bảng giá|giá (bên|của) shop|ưu đãi)/i.test(x); };
   function parseChot(t) {
@@ -407,7 +412,7 @@
       else if (/^(tổng|thu cod|thu hộ|cod\b|phí ship|miễn phí ship|freeship)/i.test(y)) d.thu = d.thu ? d.thu + ' ' + y : y;
       else if (/^\d+([.,]\d+)?\s*(x\s*)?(kg|g|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|lọ|gói|ống|cuộn|chuỗi|mặt|hạt)\s+\S/i.test(y) && y.length < 70 && !/(=|tổng|ạ\b|nhé|nha\b|shop|anh|chị|bạn)/i.test(y)) viec.push(y); // chỉ nhận dòng đúng dạng "3 hộp nụ cao cấp" – câu chat để AI đọc
     });
-    if (!d.thu) { const m = String(t).match(/(?:=|tổng(?: (?:đơn|cộng|tiền|cod))?(?: là| hết)?)\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ)?)/i); if (m) d.thu = 'Thu cod: ' + m[1].trim(); }
+    if (!d.thu) { const m = tongCuoiM(t); if (m) d.thu = 'Thu cod: ' + m.trim(); } // 1.4.5: lấy tổng CUỐI ("còn 2779k", "TỔNG 110k")
     d.viec = viec.join('\n'); return d.viec || d.thu ? d : null;
   }
   // khách/Shop có hỏi mua, chốt đơn mới sau thời điểm t?
@@ -427,7 +432,7 @@
   }
   // Đọc thông tin từ toàn bộ hội thoại + ghi chú (không cần AI). 1.4.5: moc = mocOf(A) – khối trước mốc là đơn cũ
   function extractInfo(msgs, notes, moc) {
-    const out = { ten: '', sdt: '', dc: '', viec: '', qua: '', thu: '', ma: '', track: '', from: [], cu: '', srcAt: 0, srcKind: '' };
+    const out = { ten: '', sdt: '', dc: '', viec: '', qua: '', thu: '', ma: '', track: '', from: [], cu: '', srcAt: 0, srcKind: '', viecCu: '' };
     const blocks = [];
     (notes || []).forEach((n) => { if (isOrderBlock(n.msg)) blocks.push({ src: 'ghi chú', t: n.msg, at: tsOf(n.at) }); });
     (msgs || []).forEach((m) => { if (!m.text) return; if (isOrderBlock(m.text)) blocks.push({ src: m.k ? 'khách' : 'Shop', t: m.text, at: tsOf(m.t) }); else if (!m.k && isChotShop(m.text)) blocks.push({ src: 'tin chốt Shop', t: m.text, at: tsOf(m.t), chot: true }); });
@@ -438,12 +443,13 @@
     const daXong = (b) => (fe && b.at < fe) || (fp && b.at < phien);
     for (const b of blocks) {
       const d = b.chot ? parseChot(b.t) : parseOrderBlock(b.t); if (!d) continue;
-      const cu = daXong(b); const keys = cu ? ['ten', 'sdt', 'dc'] : Object.keys(d);
+      const cu = daXong(b); const keys = cu ? ['ten', 'sdt', 'dc'] : Object.keys(d); if (cu && d.viec && !out.viecCu) out.viecCu = d.viec; // 1.4.5: sản phẩm đơn cũ – chỉ dùng lấy tên khi đổi size
       let got = false; keys.forEach((k) => { if (!out[k] && d[k]) { out[k] = d[k]; got = true; if (cu && k === 'dc') out.cu = 'địa chỉ lấy từ đơn cũ ' + new Date(b.at).toLocaleDateString('vi-VN'); } });
       if (!cu && !out.srcAt && (d.viec || d.thu)) { out.srcAt = b.at; out.srcKind = b.chot ? 'chot' : 'full'; }
       if (got || (!cu && b.chot)) out.from.push(cu ? 'đơn cũ – chỉ lấy tên/SĐT/địa chỉ (' + b.src + ')' : b.chot ? 'tin chốt Shop (không SĐT)' : 'tin tạo đơn (' + b.src + ')');
       if (out.ten && out.sdt && out.dc && out.viec) break;
     }
+    if (!out.viecCu) { const b2 = blocks.find((b) => b.at < (out.srcAt || Infinity) && b.at !== out.srcAt); const d2 = b2 && (b2.chot ? parseChot(b2.t) : parseOrderBlock(b2.t)); if (d2 && d2.viec) out.viecCu = d2.viec; } // 1.4.5: đơn trước đơn hiện tại – lấy tên khi đổi size
     const custText = (msgs || []).filter((m) => m.k).map((m) => m.text).join('\n');
     const allText = (msgs || []).map((m) => m.text).join('\n') + '\n' + (notes || []).map((n) => n.msg).join('\n');
     const c = findCodes(custText); if (c.order && !out.ma) out.ma = c.order; if (c.track) out.track = c.track;
@@ -644,6 +650,7 @@ CHỈ lấy thông tin KHÁCH đã gửi (hoặc Shop đã chép lại thành ti
 don_viec / don_qua / don_thu: CHỈ điền khi khách ĐÃ CHỐT (đồng ý lấy, đã gửi tên/SĐT/địa chỉ, hoặc đang đổi trả có mã đơn). Đang tư vấn, khách chưa quyết (vd "để anh xem") → để trống, KHÔNG đoán. Khách thêm/bớt món sau khi chốt → don_viec ghi ĐỦ các món mới nhất, don_thu là TỔNG MỚI (cộng giá các món theo PANCAKE – GIÁ / giá Shop đã báo), câu trả lời có nói tổng tiền thì phải khớp don_thu; số tiền viết kiểu nhân viên: 149k, 1tr280, 2tr920. don_dia_chi chỉ có địa chỉ, KHÔNG kèm tên sản phẩm.
 don_ten (tên người nhận), don_sdt, don_dia_chi (đầy đủ), don_ma_san (mã đơn sàn nếu là khách sàn), don_viec, don_qua (quà Shop đã hứa), don_thu (vd "Thu cod: 700k, miễn phí ship ạ").
 don_viec = CHỈ các món bên đóng gói phải gửi đi, tên ngắn kiểu nhân viên, mỗi món 1 dòng (vd "108 bách xanh 6li", "5 hộp nụ cao cấp THHX 140k*5"). TUYỆT ĐỐI KHÔNG ghi mô tả ưu đãi/chính sách (sai: "Mua vòng mới giá ưu đãi 35k miễn phí ship"); tiền chỉ ghi ở don_thu. Mua mới giá ưu đãi khi không vừa size → don_viec "108 bách xanh 6li", don_thu "Thu cod: 35k, miễn phí ship ạ". Gửi bù hàng bể vỡ → don_viec "Gửi bù 1 HỘP VÂN MÂY CAO CẤP SMH", don_thu "Miễn phí ship ạ". Đổi có thu hồi → 2 dòng "Gửi đi: 108 trầm chuẩn 7li" và "Thu hồi: 108 trầm chuẩn 6li".
+Mỗi dòng sản phẩm phải có ĐỦ tên + loại: nhang cây (phổ thông, cao cấp, đặc biệt, tiêu chuẩn, VIP, chung cư, mix đàn hương), nụ (cao cấp, đặc biệt, VIP, bách xanh, sen, phổ thông, ngãi cứu, đàn hương), vân mây (cao cấp, đặc biệt, mini), nhang không tăm (phổ thông, đặc biệt, VIP), vòng/108 (trầm chuẩn, bách xanh, tốc kiến, sánh chìm, mix sen…). Chỉ ghi loại khi khách hoặc Shop đã nói rõ trong chat; chưa rõ thì để nguyên, KHÔNG tự đoán loại. "N tấc" là chiều dài (3 tấc = 30cm), không phải loại. Đổi size/đổi hàng: KHÔNG ghi "đổi size từ 7li lên 8li" – lấy tên sản phẩm đầy đủ từ đơn cũ/ảnh đơn rồi ghi 2 dòng "Gửi đi: 108 trầm chuẩn 8li" và "Thu hồi: 108 trầm chuẩn 7li"; không biết tên thì ghi đúng như khách nói.
 mo_the_don=true khi khách hỏi bảo hành/đổi trả/lỗi hàng hoặc đã gửi thông tin nhận hàng. bao_hanh_tom_tat: 1 dòng nếu khách báo lỗi/bảo hành (vd "báo vỡ 2 hạt, đã xin ảnh"), không thì để trống. mo_ta_anh: mô tả ngắn ảnh khách gửi.
 
 ## LOẠI HỘI THOẠI
@@ -1179,6 +1186,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     const don = { ten: pick(out.don_ten, info.ten), sdt: info.sdt || aiPhone || A.sysPhone || '', dc: info.cu ? (aiDc || info.dc) : pick(aiDc, info.dc), ma: info.ma || out.don_ma_san || '', viec: pickOrd(aiOrd(out.don_viec), info.viec), qua: pickOrd(aiOrd(out.don_qua), info.qua), thu: pickOrd(aiOrd(out.don_thu), info.thu) };
     if (don.viec && !/\n/.test(don.viec)) don.viec = don.viec.replace(/,\s+(?=\d+([.,]\d+)?\s*\p{L})/gu, '\n');
     if (changed) log('Khách thêm/bớt món sau tin tạo đơn → cập nhật sản phẩm + tổng tiền theo tin mới', '', false);
+    { const dc0 = doiChuan(don.viec, [info.viecCu, out.anh_san_pham_cu].filter(Boolean).join('\n')); if (dc0.sua.length) { don.viec = dc0.viec; log('Đơn đổi → Gửi đi / Thu hồi: ' + dc0.sua.join('; '), '', false); } } // 1.4.5
     don.ten0 = tenChuan(don); // 1.4.5: tên gọi khác → tên chuẩn (bảng PANCAKE – TÊN SP)
     const aiDon = { viec: String(out.don_viec || '').trim(), thu: String(out.don_thu || '').trim() }; // 1.4.5: giữ bản AI để tự kiểm trước khi Gửi Lark
     const kiem = { cu: info.cu || '', moc: mocOf(A).why, nguon: (info.from || []).join(', '), ai: aiDon };
@@ -1230,28 +1238,78 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
   }
   // ===================== 1.4.5: TÊN CHUẨN + TỰ KIỂM TRƯỚC KHI GỬI LARK =====================
   // Tên gọi khác → tên chuẩn: sẵn 1 dòng anh Cao sửa 27/12 + bảng Sheet "PANCAKE – TÊN SP" (cột: Gọi là | Tên chuẩn)
-  const TEN_SAN = [{ goi: 'nhang cây 3 tấc', chuan: 'nhang cây phổ thông 30cm' }];
+  const TEN_SAN = []; // 1.4.5: "N tấc" = N×10cm (anh Cao 27/12: 3 tấc là 30cm, KHÔNG tự thêm phân loại); tên khác lấy ở bảng Sheet
   function tenChuan(d) {
     if (!d || !d.viec) return []; const done = []; const L = TEN_SAN.concat((S.kb && S.kb.names) || []);
-    L.forEach((x) => { const goi = String(x.goi || '').trim(), chuan = String(x.chuan || '').trim(); if (!goi || !chuan || norm(goi) === norm(chuan)) return; const rx = new RegExp(goi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\d])(?!\\s+phổ thông)', 'giu'); if (rx.test(d.viec) && !norm(d.viec).includes(norm(chuan))) { d.viec = d.viec.replace(rx, chuan); done.push(goi + ' → ' + chuan); } });
+    const tac = /(?<![\p{L}\d])(\d+)\s*tấc(?![\p{L}])/giu; if (tac.test(d.viec)) { d.viec = d.viec.replace(tac, (m, n) => { done.push(m + ' → ' + n + '0cm'); return n + '0cm'; }); }
+    L.forEach((x) => { const goi = String(x.goi || '').trim(), chuan = String(x.chuan || '').trim(); if (!goi || !chuan || norm(goi) === norm(chuan)) return; const rx = new RegExp('(?<![\\p{L}\\d])' + goi.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\d])', 'giu'); if (rx.test(d.viec) && !norm(d.viec).includes(norm(chuan))) { d.viec = d.viec.replace(rx, chuan); done.push(goi + ' → ' + chuan); } });
     return done;
   }
   const tienDong = (x) => { const m = String(x || '').match(/(\d+(?:[.,]\d+)?)\s*k\s*[*x×]\s*(\d+)|(\d+)\s*[*x×]\s*(\d+(?:[.,]\d+)?)\s*k|(\d+(?:[.,]\d+)?)\s*k\b/i); if (!m) return null; if (m[1]) return Number(m[1].replace(',', '.')) * 1000 * Number(m[2]); if (m[3]) return Number(m[3]) * Number(m[4].replace(',', '.')) * 1000; return Number(m[5].replace(',', '.')) * 1000; };
+  // 1.4.5: PHÂN LOẠI (anh Cao 28/12: báo đỏ thiếu loại cho MỌI nhóm hàng có nhiều loại, kể cả vòng 108; giữ nguyên mọi tên loại, không tự điền)
+  const LOAI_SP = [
+    { ten: 'nhang không tăm', rx: /nhang\s*(không|ko|k)\s*tăm/iu, loai: /phổ\s*thông|cao\s*cấp|đặc\s*biệt|vip/iu, ds: 'phổ thông / đặc biệt / VIP' },
+    { ten: 'nhang cây', rx: /nhang\s*(cây|que|thanh)|(?<![\p{L}])bó\s+nhang|(?<![\p{L}\d])\d+([.,]\d+)?\s*kg\s+nhang(?!\s*(không|ko|k)\s*tăm|\s*khoanh|\s*vòng)/iu, loai: /phổ\s*thông|cao\s*cấp|đặc\s*biệt|tiêu\s*chuẩn|vip|chung\s*cư|đàn\s*hương/iu, ds: 'phổ thông / cao cấp / đặc biệt / tiêu chuẩn / VIP / chung cư / mix đàn hương' },
+    { ten: 'nụ', rx: /(?<![\p{L}])nụ(?![\p{L}])/iu, loai: /cao\s*cấp|đặc\s*biệt|vip|bách\s*xanh|(?<![\p{L}])sen(?![\p{L}])|phổ\s*thông|ngãi\s*cứu|đàn\s*hương|tháp|mũi\s*đạn|trầm\s*chìm|tốc\s*kiến/iu, ds: 'cao cấp / đặc biệt / VIP / bách xanh / sen / phổ thông / ngãi cứu / đàn hương' },
+    { ten: 'vân mây', rx: /vân\s*mây/iu, loai: /cao\s*cấp|đặc\s*biệt|mini/iu, ds: 'cao cấp / đặc biệt / mini' },
+  ];
+  const BO_DAU = (x) => String(x || '').replace(/^\s*(gửi đi|thu hồi|lấy về|gửi bù|gửi lại|gửi thêm|bù)\s*[:：]?\s*/iu, '');
+  const DV_RX = /(?<![\p{L}\d])\d+([.,]\d+)?\s*(x\s*)?(kg|g|gr|gram|hộp|vòng|sợi|bịch|túi|bó|cây|bộ|mặt|hạt|đốt|lọ|gói|chuỗi|miếng|thác|đế|lư|bình|chai|set|cặp|que|thẻ|ống|cuộn|khoanh|lách|trụ|charm|dây|cái|chiếc)(?![\p{L}])/giu;
+  // phần chữ còn lại sau khi bỏ số lượng, size, giá, thương hiệu → rỗng = dòng chưa có tên/loại
+  const phanTen = (x) => BO_DAU(x).replace(DV_RX, ' ').replace(/\d+([.,]\d+)?\s*(li|ly|mm|cm|tấc|g|gr|kg)(?![\p{L}])/giu, ' ').replace(/\d+([.,]\d+)?\s*(k|tr|triệu|đ|nghìn)(?![\p{L}])|[*x×=+]\s*\d+/giu, ' ').replace(/(?<![\p{L}])(smh|thhx|size|cỡ|loại|mẫu (cũ|mới)|cho bé|nam|nữ|tặng|khách|của|và|có|bi|kèm)(?![\p{L}])/giu, ' ').replace(/[^\p{L}]+/gu, ' ').trim();
+  const laDongSp = (x) => /^\s*\d/.test(BO_DAU(x)) || /^\s*(gửi đi|thu hồi|lấy về|gửi bù)/iu.test(x) || /(?<![\d])108(?![\d])/.test(x);
+  function thieuLoai(x) {
+    const l = String(x || ''); if (!l.trim()) return '';
+    for (const g of LOAI_SP) if (g.rx.test(l)) { if (g.loai.test(l)) return ''; let goiY = ''; if (g.ten === 'nhang cây') { const kg = l.match(/(\d+(?:[.,]\d+)?)\s*kg/i); const tong = tienDong(l); if (kg && tong) { const perKg = Math.round(tong / Number(kg[1].replace(',', '.'))); const hit = NC_GIA.filter(([, gg]) => gg.includes(perKg)); if (hit.length === 1) goiY = ' – giá ' + fmtVnd(perKg) + '/kg khớp loại "' + hit[0][0] + '", kiểm lại với khách'; } } return 'Thiếu loại ' + g.ten + ' (' + g.ds + ') ở dòng "' + l.slice(0, 60) + '"' + goiY; }
+    // vòng / chuỗi / 108: chỉ có size → thiếu loại (trầm chuẩn, bách xanh, tốc kiến…)
+    if (/(?<![\d])108(?![\d])|(?<![\p{L}])(vòng|chuỗi)(?![\p{L}])/iu.test(l) && !/(lư|thác|máng|đế|nhang|nụ|than|dăm|bột)/iu.test(l)) { const r = phanTen(l).replace(/(?<![\p{L}])(vòng|chuỗi|tròn|đơn|tay|đeo|hạt|trầm)(?![\p{L}])/giu, ' ').trim(); if (!r) return 'Vòng chưa ghi loại (trầm chuẩn / bách xanh / tốc kiến…) ở dòng "' + l.slice(0, 60) + '"'; }
+    return '';
+  }
+  const NC_GIA = [['phổ thông', [240000]], ['cao cấp', [440000, 880000]], ['đặc biệt', [1760000]]]; // giá/kg nhang cây SMH – chỉ để GỢI Ý, không tự điền
+  // 1.4.5: ĐƠN ĐỔI → 2 dòng "Gửi đi: …" / "Thu hồi: …" (anh Cao 28/12). Đổi chỉ có size ("đổi size từ 7li lên 8li") → lấy tên từ đơn cũ; không có tên thì để nguyên (kiemTin báo đỏ)
+  const SIZE_RX = /(\d+(?:[.,]\d+)?)\s*(li|ly|mm)(?![\p{L}])/iu;
+  const chiSize = (x) => !phanTen(x).replace(/(?<![\p{L}])(size|cỡ)(?![\p{L}])/giu, '').trim() && SIZE_RX.test(x);
+  function tenTuDonCu(cu, size) { // dòng vòng trong đơn cũ (ưu tiên đúng size cũ) → tên bỏ số lượng + size
+    const L = String(cu || '').split('\n').map(BO_DAU).filter((x) => SIZE_RX.test(x) && phanTen(x));
+    const z = size && L.find((x) => (x.match(SIZE_RX) || [])[1] === size); const x = z || (L.length === 1 ? L[0] : ''); if (!x) return '';
+    return x.replace(/^\s*\d+([.,]\d+)?\s*(x\s*)?(vòng|sợi|chuỗi|cái|chiếc)?\s*/iu, '').trim();
+  }
+  const datSize = (ten, sz) => (SIZE_RX.test(ten) ? ten.replace(SIZE_RX, sz) : ten + ' ' + sz);
+  function doiChuan(viec, cu) {
+    if (!viec) return { viec, sua: [] }; const sua = []; const out = [];
+    String(viec).split('\n').forEach((x0) => {
+      let x = x0.trim(); if (!x) return;
+      if (/^lấy về\s*[:：]?/iu.test(x)) { const y = x.replace(/^lấy về\s*[:：]?\s*/iu, 'Thu hồi: '); sua.push('"' + x + '" → "' + y + '"'); out.push(y); return; }
+      const m = x.match(/^(?:khách\s+)?(?:cần\s+)?đổi\s+(?:size\s+|hàng\s+)?(?:từ\s+)?(.+?)\s+(?:sang|lên|xuống|thành|qua|->|→)\s+(?:size\s+)?(.+?)[\s.,!]*(?:ạ|nhé|nha)?$/iu);
+      if (!m) { out.push(x); return; }
+      let A = m[1].trim(), B = m[2].trim();
+      if (chiSize(A) && chiSize(B)) { const sa = A.match(SIZE_RX)[0], sb = B.match(SIZE_RX)[0]; const ten = tenTuDonCu(cu, A.match(SIZE_RX)[1]); if (!ten) { out.push(x); return; } A = datSize(ten, sa); B = datSize(ten, sb); }
+      else if (chiSize(A)) A = datSize(B, A.match(SIZE_RX)[0]);
+      else if (chiSize(B)) B = datSize(A, B.match(SIZE_RX)[0]);
+      const g = 'Gửi đi: ' + B, t = 'Thu hồi: ' + A; sua.push('"' + x + '" → "' + g + ' / ' + t + '"'); out.push(g, t);
+    });
+    return { viec: out.join('\n'), sua };
+  }
   // trả về [{lv:'do'|'vang'|'xanh', t}] – đỏ: phải bấm "Vẫn gửi" lần 2
   function kiemTin(text, A) {
     const out = []; const t = String(text || ''); const d = parseOrderBlock(t) || {}; const sg = A && S.sg[A.convId]; const k = (sg && sg.kiem) || {};
     const thieu = (t.match(/⚠\s*THIẾU\s*([^\n]*)/gi) || []).map((x) => x.replace(/⚠\s*THIẾU\s*/i, '').toLowerCase()); if (!phonesIn(t).length && !thieu.includes('sđt')) thieu.push('SĐT');
     if (thieu.length) out.push({ lv: 'do', t: 'Thiếu ' + thieu.join(', ') }); // 1.4.5: chỉ báo đỏ khi còn dòng ⚠ THIẾU hoặc không có SĐT (đo trên 811 tin thật: kiểu khác báo nhầm nhiều)
     if (k.cu) out.push({ lv: 'vang', t: 'Địa chỉ ' + k.cu.replace(/^địa chỉ /, '') + ' – hỏi lại khách nếu khách chưa xác nhận' });
-    const tongM = [...t.matchAll(/(?:tổng(?: cod| tiền)?|thu cod|thu hộ|cod)\s*[:：]?\s*(\d+\s*(?:tr|triệu)\s*\d{0,3}k?|[\d.,]+\s*(?:k|đ|tr|triệu)?)/gi)]; const tongT = tongM.filter((m) => /^tổng/i.test(m[0])).pop() || tongM[0]; const thu = tongT ? moneyOf(tongT[1]) : 0; // tổng cuối cùng nếu có
+    const thu = moneyOf(tongCuoiM(t)); // 1.4.5: tổng CUỐI của tin (còn / tổng / = / thu cod)
     const ai = k.ai || {};
     if (ai.viec && d.viec) { const a = toks(ai.viec), b = toks(d.viec); const A1 = new Set(a), B1 = new Set(b); const ab = a.length ? a.filter((x) => B1.has(x)).length / a.length : 1, ba = b.length ? b.filter((x) => A1.has(x)).length / b.length : 1; if (ab < 0.5 && ba < 0.5) out.push({ lv: 'do', t: 'Sản phẩm khác với chat (AI đọc chat ra: ' + ai.viec.replace(/\n/g, ' / ').slice(0, 90) + ')' }); }
-    if (ai.thu && thu && moneyOf(ai.thu) && Math.abs(moneyOf(ai.thu) - thu) >= 1000) out.push({ lv: 'do', t: 'Tổng tiền khác chat: tin ghi ' + fmtVnd(thu) + ', AI tính ' + fmtVnd(moneyOf(ai.thu)) });
+    const aiThu = moneyOf(tongCuoiM(ai.thu) || ai.thu); if (ai.thu && thu && aiThu && Math.abs(aiThu - thu) >= 1000) out.push({ lv: 'do', t: 'Tổng tiền khác chat: tin ghi ' + fmtVnd(thu) + ', AI tính ' + fmtVnd(aiThu) }); // 1.4.5: so tổng CUỐI cả 2 bên
     if (thu && d.viec && !/(giảm|bớt|khuyến mãi|voucher|đã (ck|chuyển)|cọc|trừ)/i.test(t)) {
       const L = d.viec.split('\n').map((x) => x.trim()).filter(Boolean); const g = L.map(tienDong);
       if (L.length && g.every((x) => x) && !L.some((x) => /\/\s*(bó|hộp|kg|cái|vòng)|\btr\b|\dtr/i.test(x))) { let sum = g.reduce((a, b) => a + b, 0); const sh = t.match(/(?:\+|phí ship|ship)\s*(\d+)\s*k/i); if (sh && !/miễn phí ship|free ?ship/i.test(t)) sum += Number(sh[1]) * 1000; if (Math.abs(sum - thu) >= 1000 && Math.abs(sum - thu) !== 20000 && Math.abs(sum - thu) !== 18000) out.push({ lv: 'vang', t: 'Cộng giá từng dòng ra ' + fmtVnd(sum) + ' nhưng tổng ghi ' + fmtVnd(thu) + ' – xem lại' }); }
     }
     if (A && thu) { const from = (A.info && A.info.srcAt) || 0; const last = (A.msgs || []).filter((m) => !m.k && m.text && tsOf(m.t) > from && /tổng/i.test(m.text)).map((m) => (m.text.match(/tổng(?: đơn| cộng| tiền| cod)?(?: của (?:bạn|anh|chị|mình))?(?: là| hết| còn)?\s*[:：]?\s*([\d.,]+\s*(?:k|tr\d*|triệu|đ)?)/i) || [])[1]).filter(Boolean).pop(); if (last && moneyOf(last) >= 10000 && Math.abs(moneyOf(last) - thu) >= 1000) out.push({ lv: 'vang', t: 'Shop báo khách tổng ' + fmtVnd(moneyOf(last)) + ' trong chat, tin đang ghi ' + fmtVnd(thu) }); }
+    (d.viec || '').split('\n').forEach((x) => { // 1.4.5: từng dòng sản phẩm
+      if (/^\s*(khách\s+)?(cần\s+)?đổi(?![\p{L}])/iu.test(x)) { out.push({ lv: 'do', t: 'Đơn đổi chưa tách 2 dòng "Gửi đi: …" / "Thu hồi: …" có đủ tên sản phẩm: "' + x.slice(0, 60) + '"' }); return; }
+      if (laDongSp(x) && !phanTen(x)) { out.push({ lv: 'do', t: 'Dòng chưa có tên sản phẩm: "' + x.slice(0, 60) + '"' }); return; }
+      const tl = thieuLoai(x); if (tl) out.push({ lv: 'do', t: tl });
+    });
     if (sg && sg.don && sg.don.ten0 && sg.don.ten0.length) out.push({ lv: 'xanh', t: 'Đã đổi tên chuẩn: ' + sg.don.ten0.join('; ') });
     return out;
   }
