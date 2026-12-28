@@ -2,7 +2,7 @@
 // @name         TDG-pancake
 // @namespace    smh.pancake
 // @version      1.4.5
-// @whatsnew    Không lấy nhầm đơn cũ; tự kiểm trước khi Gửi Lark: báo đỏ dòng thiếu loại (nhang cây, nụ, vân mây, nhang không tăm, vòng 108), thiếu tên sản phẩm, đơn đổi chưa tách Gửi đi/Thu hồi, tổng tiền khác chat; "3 tấc" chỉ đổi thành 30cm; đơn đổi size lấy tên từ đơn cũ; Claude dự phòng khi Gemini lỗi
+// @whatsnew    Không lấy nhầm đơn cũ; tự kiểm trước khi Gửi Lark: báo đỏ dòng thiếu loại (nhang cây, nụ, vân mây, nhang không tăm, vòng 108), thiếu tên sản phẩm, đơn đổi chưa tách Gửi đi/Thu hồi, tổng tiền khác chat; "3 tấc" chỉ đổi thành 30cm; đơn đổi size lấy tên từ đơn cũ; Gemini hết tiền hoặc khoá lỗi thì tự chuyển sang Claude 30 phút (có khoá Claude ở ⚙), báo rõ khi khoá Claude sai, hết tiền hoặc gần hết lượt
 // @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/chatbot/pancake.user.js
 // @description  Bot gợi ý 3 phương án trả lời khách Zalo (Sơn Mộc Hương & Trầm Hương Hà Xá) trên Pancake – tự học từ nhân viên, tự rà soát mỗi đêm, nghe tin thoại, đọc ảnh, 1 ghi chú/khách, cào hội thoại về Sheet bộ não
@@ -544,29 +544,53 @@
   const toJS = (sc) => { if (!sc || typeof sc !== 'object') return sc; const o = {}; Object.keys(sc).forEach((k) => { const v = sc[k]; if (k === 'type') o.type = String(v).toLowerCase(); else if (k === 'properties') { o.properties = {}; Object.keys(v).forEach((p) => { o.properties[p] = toJS(v[p]); }); } else if (k === 'items') o.items = toJS(v); else o[k] = v; }); return o; };
   async function callClaude(systemText, userText, images, schema, maxTok) {
     if (!cfg.claudeKey) throw new Error('chưa có khoá Claude (⚙)');
-    const tran = Number(cfg.claudeMax); if (claudeDem() >= (isNaN(tran) ? DEFAULTS.claudeMax : tran)) throw new Error('hết lượt Claude hôm nay (' + cfg.claudeMax + ' lượt/máy)');
+    const tran = Number(cfg.claudeMax); if (claudeDem() >= (isNaN(tran) ? DEFAULTS.claudeMax : tran)) throw new Error('Hết lượt Claude hôm nay (' + cfg.claudeMax + ' lượt/máy) – bot ngừng soạn tới mai, tăng trần ở ⚙ nếu cần');
     const imgs = (images || []).map((p) => { const d = p.inline_data || p.inlineData; const mt = d && (d.mime_type || d.mimeType); return d && /^image\/(jpeg|png|gif|webp)$/.test(mt) ? { type: 'image', source: { type: 'base64', media_type: mt, data: d.data } } : null; }).filter(Boolean);
     const t0 = Date.now(); let r, j;
     try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: hetGio(60000), headers: { 'content-type': 'application/json', 'x-api-key': cfg.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: cfg.claudeModel || DEFAULTS.claudeModel, max_tokens: maxTok || 2000, system: systemText, messages: [{ role: 'user', content: imgs.concat([{ type: 'text', text: userText }]) }], tools: [{ name: 'tra_loi', description: 'Trả kết quả đúng cấu trúc yêu cầu', input_schema: toJS(schema) }], tool_choice: { type: 'tool', name: 'tra_loi' } }) }); j = await r.json().catch(() => ({})); }
     catch (e) { nk('claude', 'loi', { loi: e.message, pa: 'B', ms: Date.now() - t0 }); throw new Error('không gọi được Claude: ' + e.message); }
     claudeDem(1);
-    if (!r.ok) { const m = (j.error && j.error.message) || 'HTTP ' + r.status; nk('claude', 'loi', { loi: m, pa: 'B', ms: Date.now() - t0 }); throw new Error('Claude lỗi: ' + m); }
-    const tu = (j.content || []).find((c) => c.type === 'tool_use'); if (!tu || !tu.input) throw new Error('Claude không trả kết quả');
+    if (!r.ok) { const m = (j.error && j.error.message) || 'HTTP ' + r.status; nk('claude', 'loi', { loi: m.slice(0, 120), pa: 'B', ms: Date.now() - t0 }); throw new Error(claudeLoi(m, r.status)); }
+    if (j.stop_reason === 'refusal') { nk('claude', 'loi', { loi: 'refusal ' + ((j.stop_details && j.stop_details.category) || ''), pa: 'B', ms: Date.now() - t0 }); throw new Error('Claude từ chối soạn tin này (bộ lọc an toàn) – nhân viên tự soạn'); }
+    const tu = (j.content || []).find((c) => c.type === 'tool_use'); if (!tu || !tu.input) throw new Error(j.stop_reason === 'max_tokens' ? 'Claude trả thiếu (hết độ dài)' : 'Claude không trả kết quả');
     nk('claude', 'ok', { pa: 'B', ms: Date.now() - t0 }); return tu.input;
   }
-  async function callAI(systemText, userText, images, onModel) {
-    try { return await callGemini(systemText, userText, images, onModel); }
-    catch (e) {
-      if (!cfg.claudeKey) throw e;
-      log('Gemini lỗi → dùng Claude dự phòng (' + String(e.message).slice(0, 80) + ')', 'warn', false);
-      const out = await callClaude(systemText, userText, images, OUT_SCHEMA, 2000);
-      if (!String(out.reply_1 || '').trim()) throw new Error('Claude trả câu rỗng');
-      out._model = 'Claude ' + (cfg.claudeModel || DEFAULTS.claudeModel); if (onModel) onModel(out._model); S.duPhong = Date.now(); return out;
-    }
+  // 1.4.5: Gemini hết tiền / hết hạn mức / khoá hỏng → nhớ 30 phút, các lượt sau dùng thẳng Claude; hết 30 phút thử lại Gemini 1 lần (anh Cao 28/12: "hãy dùng khoá của claude")
+  const GD_KEY = 'tdgp_gem_down';
+  const gemHong = (m) => /prepayment|credit|billing|quota|exhausted|RESOURCE_EXHAUSTED|API key not valid|API_KEY_INVALID|permission denied|PERMISSION_DENIED|Chưa nhập key Gemini/i.test(String(m || ''));
+  const gemDown = () => { const o = jp(GD_KEY, null); return o && Date.now() - Number(o.at || 0) < 30 * 60e3 ? o : null; };
+  function claudeTinh() { const tran = Number(cfg.claudeMax); const max = isNaN(tran) ? DEFAULTS.claudeMax : tran; const n = claudeDem(); return { n, max, con: Math.max(0, max - n) }; }
+  function claudeCanh() { // gần chạm trần lượt Claude trong ngày → báo 1 lần/ngày
+    const c = claudeTinh(); const d = new Date().toDateString(); if (c.n >= c.max * 0.8 && localStorage.getItem('tdgp_claude_canh') !== d) { try { localStorage.setItem('tdgp_claude_canh', d); } catch (e) { } log('⚠ Claude đã dùng ' + c.n + '/' + c.max + ' lượt hôm nay trên máy này – hết trần thì bot ngừng soạn tới mai (tăng trần ở ⚙)', 'warn'); nk('claude', 'canh', { loi: c.n + '/' + c.max, pa: 'B' }); }
   }
-  async function aiJSON(schema, sys, user, images) {
-    try { if (!cfg.geminiKey) throw new Error('chưa có key Gemini'); return await geminiJSON(schema, sys, user, images); }
-    catch (e) { if (!cfg.claudeKey) throw e; log('Gemini lỗi (hồ sơ) → dùng Claude dự phòng', 'warn', false); return callClaude(sys, user, images, schema, 1800); }
+  // lời báo dễ hiểu cho lỗi khoá Claude
+  function claudeLoi(m, st) {
+    m = String(m || '');
+    if (st === 401 || /invalid x-api-key|authentication/i.test(m)) return 'Khoá Claude sai hoặc đã bị thu hồi – nhập lại ở ⚙';
+    if (/credit balance|billing|purchase credits/i.test(m)) return 'Tài khoản Claude hết tiền – cần nạp thêm';
+    if (st === 429 || /rate.?limit/i.test(m)) return 'Claude đang giới hạn lượt gọi, thử lại sau ít phút';
+    if (st === 529 || /overloaded/i.test(m)) return 'Claude đang quá tải, thử lại sau ít phút';
+    return 'Claude lỗi: ' + m.slice(0, 120);
+  }
+  async function callAI(systemText, userText, images, onModel) {
+    const gd = gemDown(); const coGem = !!cfg.geminiKey;
+    if (coGem && !(gd && cfg.claudeKey)) {
+      try { const out = await callGemini(systemText, userText, images, onModel); if (jp(GD_KEY, null)) { try { localStorage.removeItem(GD_KEY); } catch (e) { } log('Gemini dùng lại được', '', false); } return out; }
+      catch (e) {
+        if (gemHong(e.message)) { try { localStorage.setItem(GD_KEY, JSON.stringify({ at: Date.now(), why: String(e.message).slice(0, 160) })); } catch (x) { } nk('gemini', 'loi', { loi: String(e.message).slice(0, 120), pa: 'A' }); log('⚠ Gemini hết tiền / hết hạn mức / khoá lỗi → ' + (cfg.claudeKey ? 'dùng Claude 30 phút rồi thử lại Gemini' : 'máy này CHƯA có khoá Claude ở ⚙ nên bot không soạn được'), 'warn'); }
+        if (!cfg.claudeKey) throw new Error(gemHong(e.message) ? 'Gemini hết tiền hoặc khoá lỗi, máy này chưa có khoá Claude dự phòng (⚙)' : e.message);
+        log('Gemini lỗi → dùng Claude dự phòng (' + String(e.message).slice(0, 80) + ')', 'warn', false);
+      }
+    } else if (!coGem && !cfg.claudeKey) throw new Error('Chưa nhập khoá Gemini hoặc khoá Claude (⚙)');
+    const out = await callClaude(systemText, userText, images, OUT_SCHEMA, 2000);
+    if (!String(out.reply_1 || '').trim()) throw new Error('Claude trả câu rỗng');
+    out._model = 'Claude ' + (cfg.claudeModel || DEFAULTS.claudeModel); if (onModel) onModel(out._model); S.duPhong = Date.now(); claudeCanh(); return out;
+  }
+  async function aiJSON(schema, sys, user, images) { // hồ sơ khách: không quan trọng bằng soạn tin → Claude chỉ dùng khi còn trên nửa trần lượt trong ngày
+    const claudeOk = () => { const c = claudeTinh(); return cfg.claudeKey && c.n < c.max / 2; };
+    if (!cfg.geminiKey || (gemDown() && claudeOk())) { if (!claudeOk()) throw new Error('bỏ hồ sơ: giữ lượt Claude cho soạn tin'); return callClaude(sys, user, images, schema, 1800); }
+    try { return await geminiJSON(schema, sys, user, images); }
+    catch (e) { if (gemHong(e.message)) { try { localStorage.setItem(GD_KEY, JSON.stringify({ at: Date.now(), why: String(e.message).slice(0, 160) })); } catch (x) { } } if (!claudeOk()) throw e; log('Gemini lỗi (hồ sơ) → dùng Claude dự phòng', 'warn', false); return callClaude(sys, user, images, schema, 1800); }
   }
 
   // ===================== ② PROMPT =====================
@@ -2703,7 +2727,7 @@ position:fixed;right:14px;bottom:10px;z-index:999998;width:470px;max-width:calc(
     const sg = curSg(); const busy = aiBusyHere(); const secs = Math.round((Date.now() - S.busyAt) / 1000);
     els.zone.className = 'zone ' + (busy ? 'ai' : sg ? '' : 'idle');
     els.redo.disabled = busy || !S.active || !S.active.page;
-    if (busy) els.zst.className = 'zst ai', els.zst.innerHTML = `<span class="dt"></span>${S.stage === 'nghe thoại' ? 'ĐANG NGHE TIN THOẠI' : 'AI ĐANG SOẠN 3 PHƯƠNG ÁN'}${S.aiModel && S.aiModel !== cfg.model ? ' (dự phòng)' : ''}<span class="sec">${secs}s</span>`;
+    if (busy) els.zst.className = 'zst ai', els.zst.innerHTML = `<span class="dt"></span>${S.stage === 'nghe thoại' ? 'ĐANG NGHE TIN THOẠI' : 'AI ĐANG SOẠN 3 PHƯƠNG ÁN'}${/^Claude/.test(S.aiModel || '') ? ' (Claude dự phòng · ' + claudeTinh().n + '/' + claudeTinh().max + ' lượt hôm nay)' : S.aiModel && S.aiModel !== cfg.model ? ' (dự phòng)' : ''}<span class="sec">${secs}s</span>`;
     else if (!S.active) els.zst.className = 'zst', els.zst.innerHTML = 'Mở một khách Zalo bên trái (hoặc bấm "Khách chờ tiếp") để bắt đầu';
     else if (!S.active.page) els.zst.className = 'zst', els.zst.innerHTML = 'Hội thoại này không phải Zalo SMH/THHX';
     else if (notCust[S.active.convId] && !S.force[S.active.convId]) els.zst.className = 'zst', els.zst.innerHTML = isAdConv(S.active.convId) ? `🚫 CHÀO MỜI DỊCH VỤ / QUẢNG CÁO<span class="h">câu từ chối: "${esc(DECLINE_AD)}" · bấm nút bên dưới để điền vào ô chat</span>` : `🚫 KHÔNG PHẢI KHÁCH MUA HÀNG<span class="h">${esc(notCust[S.active.convId])} · bot không soạn, không tính khách chờ</span>`;
