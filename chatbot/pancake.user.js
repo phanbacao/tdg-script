@@ -387,7 +387,7 @@
     while (rest[i] && !isThu(rest[i]) && !isQua(rest[i]) && !isProd(rest[i]) && !CHAT_LINE_RX.test(rest[i]) && dcL.length < 3) { dcL.push(rest[i].replace(/^(địa chỉ|đ\/c|dc)\s*[:：]?\s*/i, '')); i++; }
     d.dc = dcL.join(', ');
     const viec = [];
-    for (; i < rest.length; i++) { const x = rest[i]; if (/^(đóng gói|khách dặn)\s*[:：]/i.test(x)) { d.dong = x.replace(/^(đóng gói|khách dặn)\s*[:：]\s*/i, ''); continue; } if (isThu(x)) d.thu = d.thu ? d.thu + ' ' + x : x; else if (isQua(x)) d.qua = d.qua ? d.qua + ', ' + x : x; else if (CHAT_LINE_RX.test(x) && !isProd(x)) continue; else if (!isProd(x) && laCauChat(x)) { d.ghi = d.ghi ? d.ghi + ' / ' + x : x; continue; } else viec.push(x); } // 1.4.5: câu chat không phải sản phẩm → ghi chú
+    for (; i < rest.length; i++) { const x = rest[i]; if (/^(đóng gói|khách dặn)\s*[:：]/i.test(x)) { d.dong = x.replace(/^(đóng gói|khách dặn)\s*[:：]\s*/i, ''); continue; } if (isThu(x)) d.thu = d.thu ? d.thu + ' ' + x : x; else if (isQua(x)) d.qua = d.qua ? d.qua + ', ' + x : x; else if (CHAT_LINE_RX.test(x) && !isProd(x)) continue; else if (!isProd(x) && laCauChat(x)) { d.ghi = d.ghi ? d.ghi + ' / ' + x : x; continue; } else { const mc = x.match(/^([^:：\d]{3,40})[:：]\s*(\S.*)$/u); viec.push(mc && laCauChat(mc[1]) && !/^(gửi|thu hồi|lấy về|tặng|bù)/iu.test(mc[1]) ? mc[2] : x); } } // 1.4.5: "Shop sẽ giao bạn: 108 …" → bỏ phần câu chat trước dấu : // 1.4.5: câu chat không phải sản phẩm → ghi chú
     d.viec = viec.join('\n');
     if (isShopAddr(d.dc)) d.dc = '';
     return d;
@@ -1310,6 +1310,7 @@ Nếu tin khách vừa nhắn là HẸN sẽ làm việc gì sau (vd "chiều m�
     (d.viec || '').split('\n').forEach((x) => { // 1.4.5: từng dòng sản phẩm
       if (/^\s*(gửi đi|thu hồi|lấy về)\s*[:：]?\s*$/iu.test(x)) return; // dòng tiêu đề, sản phẩm ở dòng sau
       if (/^\s*(khách\s+)?(cần\s+)?đổi(?![\p{L}])/iu.test(x)) { const dc1 = doiChuan(x, ''); if (dc1.sua.length) out.push({ lv: 'vang', t: 'Đơn đổi nên viết 2 dòng: ' + dc1.viec.replace(/\n/g, ' / ').slice(0, 90) }); else out.push({ lv: 'do', t: 'Đơn đổi chưa có tên sản phẩm, chưa tách được "Gửi đi: …" / "Thu hồi: …": "' + x.slice(0, 60) + '"' }); return; }
+      if (/^\s*[\d.,]+\s*(k|đ|vnđ|tr|triệu|nghìn)?\s*$/iu.test(x)) return; // dòng chỉ có số tiền
       if (laDongSp(x) && !phanTen(x)) { out.push({ lv: 'do', t: 'Dòng chưa có tên sản phẩm: "' + x.slice(0, 60) + '"' }); return; }
       const tl = thieuLoai(x); if (tl) out.push({ lv: 'do', t: tl });
     });
