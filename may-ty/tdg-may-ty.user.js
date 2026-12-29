@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TDG máy Ty — canh đơn hoả tốc + Note fulfillment
 // @namespace    sonmochuong.mayty
-// @version      1.0
+// @version      1.0.1
 // @description  1 script cho cả Shopee và TikTok: canh đơn hoả tốc (báo nhóm Lark qua nơi tổng) + Note fulfillment (banner, tô màu, Note trên trang đơn). Chỉ phần của sàn đang mở mới chạy; mỗi phần chạy riêng, phần này lỗi không kéo phần kia. Tự lấy phần mới từ GitHub ~10 phút/lần. Tự tải lại trang khi Tampermonkey mất kết nối.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -27,7 +27,7 @@
 // @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/may-ty/tdg-may-ty.user.js
 // ==/UserScript==
 
-/* TDG máy Ty 1.0 (29/12/2026) — anh Cao 29/12: "B nhé" (1 script cho cả Shopee và TikTok) + "hãy viết".
+/* TDG máy Ty 1.0.1 (29/12/2026) — anh Cao 29/12: "B nhé" (1 script cho cả Shopee và TikTok) + "hãy viết".
    File này do may-ty/build.js ghép từ 4 script gốc; KHÔNG sửa tay phần giữa, sửa script gốc rồi chạy lại build.js.
    - Vỏ (phần này): chọn phần chạy theo trang, chạy mỗi phần trong khung riêng (try/catch, kho GM riêng tiền tố
      "m:<tên phần>:"), lấy bản mới của từng phần từ GitHub, canh "còn sống" của Tampermonkey.
@@ -46,7 +46,7 @@
 
 (function () {
   'use strict';
-  const VO_BAN = '1.0';
+  const VO_BAN = '1.0.1';
   const HOST = location.host;
   const SAN = /(^|\.)shopee\.vn$/.test(HOST) ? 'shopee' : HOST === 'seller-vn.tiktok.com' ? 'tiktok' : '';
   if (!SAN) return;
@@ -103,12 +103,12 @@
 
   const MOD = {};
 
-  // ======================= PHẦN canh-shopee: canh-don/shopee.user.js 1.2.8 (đóng sẵn) =======================
-  MOD["canh-shopee"] = { name: "Canh đơn Shopee 🟠", ban: "1.2.8", san: "shopee", duong: "canh-don/shopee.user.js", note: false, meta: "// ==UserScript==\n// @name         Canh đơn Shopee 🟠\n// @namespace    sonmochuong\n// @version      1.2.8\n// @description  1 bản cho cả 2 shop Shopee (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn + chưa in nhãn → nơi tổng → Lark. Tab Shopee đóng/treo thì chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.\n// @match        https://banhang.shopee.vn/*\n// @match        https://accounts.shopee.vn/*\n// @match        https://seller-vn.tiktok.com/*\n// @match        https://ai.duoke.com/*\n// @match        https://pancake.vn/*\n// @match        https://nhanh.vn/*\n// @match        https://sellercenter.lazada.vn/*\n// @match        https://www.facebook.com/*\n// @match        https://mail.google.com/*\n// @grant        GM_xmlhttpRequest\n// @grant        GM_setValue\n// @grant        GM_getValue\n// @grant        GM_deleteValue\n// @grant        GM_openInTab\n// @grant        GM_cookie\n// @grant        GM_registerMenuCommand\n// @connect      banhang.shopee.vn\n// @connect      open.larksuite.com\n// @connect      hc-ping.com\n// @connect      raw.githubusercontent.com\n// @connect      script.google.com\n// @connect      script.googleusercontent.com\n// @run-at       document-idle\n// @noframes\n// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js\n// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js\n// ==/UserScript==",
+  // ======================= PHẦN canh-shopee: canh-don/shopee.user.js 1.3 (đóng sẵn) =======================
+  MOD["canh-shopee"] = { name: "Canh đơn Shopee 🟠", ban: "1.3", san: "shopee", duong: "canh-don/shopee.user.js", note: false, meta: "// ==UserScript==\n// @name         Canh đơn Shopee 🟠\n// @namespace    sonmochuong\n// @version      1.3\n// @description  1 bản cho cả 2 shop Shopee (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn + chưa in nhãn → nơi tổng → Lark. Tab Shopee đóng/treo thì chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.\n// @match        https://banhang.shopee.vn/*\n// @match        https://accounts.shopee.vn/*\n// @match        https://seller-vn.tiktok.com/*\n// @match        https://ai.duoke.com/*\n// @match        https://pancake.vn/*\n// @match        https://nhanh.vn/*\n// @match        https://sellercenter.lazada.vn/*\n// @match        https://www.facebook.com/*\n// @match        https://mail.google.com/*\n// @grant        GM_xmlhttpRequest\n// @grant        GM_setValue\n// @grant        GM_getValue\n// @grant        GM_deleteValue\n// @grant        GM_openInTab\n// @grant        GM_cookie\n// @grant        GM_registerMenuCommand\n// @connect      banhang.shopee.vn\n// @connect      open.larksuite.com\n// @connect      hc-ping.com\n// @connect      raw.githubusercontent.com\n// @connect      script.google.com\n// @connect      script.googleusercontent.com\n// @run-at       document-idle\n// @noframes\n// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js\n// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/shopee.user.js\n// ==/UserScript==",
     chay: function (s, W, __TDG_NAP_CHA__) {
       const GM_getValue = s.GM_getValue, GM_setValue = s.GM_setValue, GM_deleteValue = s.GM_deleteValue, GM_xmlhttpRequest = s.GM_xmlhttpRequest, GM_openInTab = s.GM_openInTab, GM_cookie = s.GM_cookie, GM_registerMenuCommand = s.GM_registerMenuCommand, GM_info = s.GM_info;
 const unsafeWindow = W;
-// (khối ==UserScript== của canh-don/shopee.user.js 1.2.8 đã bỏ, xem MOD.meta)
+// (khối ==UserScript== của canh-don/shopee.user.js 1.3 đã bỏ, xem MOD.meta)
 
 /* ============================================================================
    CANH ĐƠN SHOPEE — 1 BẢN CHO CẢ 2 SHOP (Sơn Mộc Hương = SMH, Trầm Hương Hà Xá = THHX)
@@ -400,7 +400,7 @@ const unsafeWindow = W;
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.8'; // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48). // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.3'; // 1.3 (29/12): đơn "Mua 2 giảm" (combo) ghi đúng tên phân loại + SKU + số món thật (trước ghi tên sản phẩm x1); tên tab ghép một nơi với Note fulfillment (cùng trang không còn dài dần); nút Lưu bảng tên máy ép màu đọc được. // 1.2.9 (29/12): NHỊP DÀY — có đơn hoả tốc cần theo dõi (chưa giao shipper) thì đọc 10 giây/lần, sổ theo dõi tra 10 giây; vòng lỗi thì tự lùi 60 giây trong 30 phút, lỗi tiếp thì về nhịp thường tới hết ngày + báo nhóm hệ thống. // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48). // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -932,6 +932,63 @@ const unsafeWindow = W;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' 🟠';   // bản 9.0: tên ngắn trong tin Lark và ô trạng thái
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#f60;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 9.3: kèm nhật ký 7 ngày
+  // 1.2.9 (29/12, anh Cao: "Shopee 10s, tiktok 10s và phần này chỉ check sau khi có đơn hoả tốc cần theo dõi (nghĩa là
+  // phát sinh đơn mới và chưa chuyển trạng thái là đang đi giao, tức chưa đưa cho shipper)", chọn "thử 10s 1 ngày rồi xem").
+  // NHỊP DÀY: có đơn cần theo dõi (đơn trong danh sách chờ, hoặc đơn đã báo nhóm đã xử lý mà ĐVVC chưa lấy) -> vòng kiểm
+  // 10 giây/lần, sổ theo dõi tra mỗi đơn 10 giây/lần. Hết đơn -> về nhịp cũ.
+  // Tự lùi (phương án B): đang dày mà vòng lỗi (sàn lỗi, bắt xác minh, đăng xuất, mạng) -> lùi 60 giây trong 30 phút; lỗi tiếp
+  // trong lúc lùi -> tắt nhịp dày tới hết ngày + 1 tin nhóm hệ thống. Nhật ký ghi lúc bật / tắt nhịp dày kèm số vòng.
+  const NHIP_DAY = (function () {
+    const C = { BAT: true, GIAY: 10, LUI_GIAY: 60, LUI_PHUT: 30 };
+    const K = KEY + '_nhipday';
+    function doc() { try { return JSON.parse(KHO.getItem(K) || '{}') || {}; } catch (e) { return {}; } }
+    function ghi(x) { try { KHO.setItem(K, JSON.stringify(x)); } catch (e) {} }
+    function homNay() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+    function soDon() {
+      try {
+        const st = docState(); let n = st && st.hoSo ? Object.keys(st.hoSo).length : 0;
+        const td = (st && st.theoDoi) || {}; for (const k in td) { if (td[k] && !td[k].giao) n++; }
+        return n;
+      } catch (e) { return 0; }
+    }
+    function muc() {   // 0 = nhịp thường, 1 = dày 10 giây, 2 = đang lùi 60 giây
+      if (!C.BAT) return 0;
+      const x = doc();
+      if (x.tat === homNay()) return 0;
+      if (!soDon()) return 0;
+      if (x.luiDen && Date.now() < x.luiDen) return 2;
+      return 1;
+    }
+    let mucTruoc = 0, vong = 0, tu = 0;
+    return {
+      C: C,
+      muc: muc,
+      // giây tới vòng sau (gọi mỗi lần hẹn vòng); ghi nhật ký lúc đổi mức
+      giay: function (thuong) {
+        const m = muc();
+        if (m !== mucTruoc) {
+          if (m && !mucTruoc) { tu = Date.now(); vong = 0; log('nhịp dày: BẬT (' + soDon() + ' đơn cần theo dõi) -> ' + (m === 1 ? C.GIAY : C.LUI_GIAY) + ' giây/vòng'); }
+          else if (!m) log('nhịp dày: TẮT sau ' + vong + ' vòng / ' + Math.max(1, Math.round((Date.now() - tu) / 60000)) + ' phút -> về ' + Math.round(thuong) + ' giây/vòng');
+          else log('nhịp dày: đổi sang ' + (m === 1 ? C.GIAY : C.LUI_GIAY) + ' giây/vòng');
+          mucTruoc = m;
+        }
+        if (m) vong++;
+        return m === 1 ? C.GIAY : m === 2 ? Math.min(thuong, C.LUI_GIAY) : thuong;
+      },
+      nhipToiThieu: function (thuong) { const m = muc(); return m === 1 ? Math.min(thuong, C.GIAY - 2) : m === 2 ? Math.min(thuong, C.LUI_GIAY - 5) : thuong; },
+      traMs: function (thuong) { return muc() === 1 ? C.GIAY * 1000 : thuong; },
+      loi: function (ket) {
+        try {
+          const m = muc(); if (!m) return;
+          const x = doc(), now = Date.now(), ly = String((ket && (ket.chiTiet || ket.loi)) || '?').slice(0, 120);
+          if (m === 1) { x.luiDen = now + C.LUI_PHUT * 60000; x.lui = (x.lui || 0) + 1; ghi(x); log('nhịp dày: vòng lỗi (' + ly + ') -> lùi ' + C.LUI_GIAY + ' giây/vòng trong ' + C.LUI_PHUT + ' phút'); return; }
+          x.tat = homNay(); x.luiDen = 0; ghi(x);
+          log('nhịp dày: lỗi tiếp khi đang lùi (' + ly + ') -> tắt nhịp dày tới hết hôm nay');
+          tinHeThong('⚠ nhịp dày 10 giây: sàn báo lỗi khi đang đọc dày (' + ly + '), máy đã tự về nhịp thường tới hết hôm nay');
+        } catch (e) {}
+      },
+    };
+  })();
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
   const hai = (n) => (n < 10 ? '0' : '') + n;
 
@@ -1654,6 +1711,8 @@ const unsafeWindow = W;
         + '<button id="__m_dong" style="' + nut + 'background:#fff">Đóng</button></div>'
         + '<div id="__m_kq" style="margin-top:10px;font-weight:700"></div>';
       document.body.appendChild(p);
+      // 1.3: trang/script khác có thể đè màu nút (Lưu chữ trắng nền trắng) -> ép màu bằng !important
+      try { p.querySelectorAll('button').forEach((b) => { const den = b.id === '__m_luu'; b.style.setProperty('background', den ? '#151311' : '#fff', 'important'); b.style.setProperty('color', den ? '#fff' : '#151311', 'important'); b.style.setProperty('opacity', '1', 'important'); }); } catch (e) {}
       const $ = function (id) { return document.getElementById(id); };
       $('__m_ten').value = MAY.ten || '';
       $('__m_cao').checked = !!MAY.cao;
@@ -2032,22 +2091,36 @@ const unsafeWindow = W;
 
   // Tên tab: thêm 🟢/🔴/🟡/🔥/⚪ ở đầu để nhìn thanh tab là biết, kể cả khi trang bị che
   const DAU_TAB = ['✔', '✖', '⚠', '🔥', '⏸', '🟢', '🔴', '🟡', '⚪'];   // bản 9.1/6.1: bộ ký hiệu mới (vẫn gỡ được dấu cũ)
+  // 1.3 (29/12): TÊN TAB GHÉP MỘT NƠI — canh đơn và Note fulfillment cùng chạy một trang (bản gộp máy Ty, hoặc cài
+  // riêng 2 script) thì mỗi bên chỉ ghi phần của mình vào <html data-...>, tên tab = dấu canh + phần Note + tên gốc;
+  // tên gốc gỡ HẾT dấu cũ của cả hai ở bất kỳ chỗ nào (trước chỉ gỡ ở đầu nên tên dài dần).
+  const TDG_DAU_CANH = ['✔', '✖', '⚠', '🔥', '⏸', '🟢', '🔴', '🟡', '⚪'];
+  function tdgGocTenTab(t) {
+    let s = String(t || '');
+    for (let lap = 0; lap < 30; lap++) {
+      const cu = s;
+      s = s.replace(/\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*/g, '');
+      for (const d of TDG_DAU_CANH) s = s.split(d + ' ').join('').split(' ' + d).join('');
+      s = s.trim();
+      if (TDG_DAU_CANH.indexOf(s) >= 0) s = '';
+      if (s === cu) break;
+    }
+    return s.trim();
+  }
+  function tdgGhepTenTab(phan, giaTri, macDinh) {
+    try {
+      const h = document.documentElement;
+      if (!h) return;
+      h.setAttribute('data-tdg-tab-' + phan, giaTri || '');
+      const canh = h.getAttribute('data-tdg-tab-canh') || '', note = h.getAttribute('data-tdg-tab-note') || '';
+      const goc = tdgGocTenTab(document.title) || macDinh || '';
+      const moi = ((canh ? canh + ' ' : '') + note + goc).trim();
+      if (moi && document.title !== moi) document.title = moi;
+    } catch (e) {}
+  }
   function datTenTab(dau) {
     if (KE) return;
-    try {
-      let t = String(document.title || '').trim();
-      // 1.2.7: gỡ HẾT dấu cũ ở đầu (trang nhẹ không có tên; Chrome cắt dấu cách cuối nên "✔ " thành "✔" và dấu cũ dồn lại)
-      for (let lap = 0; lap < 20; lap++) {
-        let go = false;
-        for (const d of DAU_TAB) {
-          if (t === d) { t = ''; go = true; break; }
-          if (t.indexOf(d + ' ') === 0) { t = t.slice(d.length + 1).trim(); go = true; break; }
-        }
-        if (!go) break;
-      }
-      const moi = t ? dau + ' ' + t : dau;
-      if (document.title !== moi) document.title = moi;
-    } catch (e) {}
+    tdgGhepTenTab('canh', dau, '');
   }
 
   // trangThai: 'ok' | 'canh_bao' | 'cho' | 'loi' | 'ngoai_gio'
@@ -2457,10 +2530,48 @@ const unsafeWindow = W;
     return chiTietTuDon(j.data || {});
   }
   // 1.2: đọc chi tiết (hàng, mã, giờ, ĐVVC) từ dữ liệu get_one_order — dùng chung cho sổ theo dõi
+  // Đơn "Mua 2 giảm" / combo (bundle_deal_id, 29/12): item_model rỗng, amount = số SUẤT, order_price = giá 1 suất.
+  // Tên + SKU thật ở bundle_deal_model[] (khớp model_id), số món thật ở item_list[].amount (đã đọc thật đơn
+  // 2612296GQN5T1T: 2 dòng x 1 suất x 2 món = 100 VIÊN THAN x4). Trả mảng {ten, sku, sl, gia (giá 1 món)}
+  // hoặc null = không phải đơn suất / thiếu dữ liệu -> nơi gọi đọc theo cách cũ (dự phòng).
+  function moRongSuat(it) {
+    try {
+      if (!it || !it.bundle_deal_id || !Array.isArray(it.item_list) || !it.item_list.length) return null;
+      const im = it.item_model || {};
+      if (String(im.sku || '').trim() || String(im.name || '').trim()) return null;   // sàn đã ghi phân loại -> cách cũ
+      const bdm = Array.isArray(it.bundle_deal_model) ? it.bundle_deal_model : [];
+      const suat = parseInt(it.amount, 10) || 1;
+      let tongMon = 0;
+      const ra = [];
+      for (const x of it.item_list) {
+        const m = bdm.find((b) => String(b.model_id) === String(x.model_id));
+        const sku = String((m && m.sku) || '').trim(), ten = String((m && m.name) || '').trim();
+        const mon = parseInt(x.amount, 10) || 0;
+        if (!m || (!sku && !ten) || mon <= 0) return null;
+        tongMon += mon;
+        ra.push({ ten: ten || sku, sku: sku, sl: mon * suat, gia: null });
+      }
+      const coGia = it.order_price !== undefined && it.order_price !== null && String(it.order_price).trim() !== '';
+      const g = Number(it.order_price);
+      if (coGia && isFinite(g) && tongMon > 0) ra.forEach((r) => { r.gia = Math.round(g / tongMon); });
+      return ra;
+    } catch (e) { return null; }
+  }
+  // gộp các dòng trùng phân loại (2 suất cùng món thành 1 dòng x4)
+  function gopDongTrung(ds) {
+    const ra = [];
+    for (const h of ds) {
+      const k = ra.find((r) => r.ten === h.ten && r.sku === h.sku && r.gia === h.gia);
+      if (k) k.sl += h.sl; else ra.push(Object.assign({}, h));
+    }
+    return ra;
+  }
   function chiTietTuDon(d) {
     const items = d.order_items || [];
-    const ra = [];
+    let ra = [], coSuat = false;
     for (const it of items) {
+      const sx = moRongSuat(it);
+      if (sx) { coSuat = true; sx.forEach((h) => ra.push({ ten: h.sku || h.ten, sl: h.sl, gia: h.gia })); continue; }
       const im = it.item_model || {};
       const pr = it.product || {};
       let ten = String(im.sku || '').trim();          // SKU phân loại
@@ -2470,6 +2581,7 @@ const unsafeWindow = W;
       const g = Number(it.order_price);
       ra.push({ ten: ten, sl: it.amount || 1, gia: isNaN(g) ? null : g });
     }
+    if (coSuat) ra = gopDongTrung(ra.map((h) => Object.assign({ sku: '' }, h))).map((h) => ({ ten: h.ten, sl: h.sl, gia: h.gia }));
     // dvvc: tên ĐVVC sàn gán cho đơn (cùng trường bảng In Đơn dùng để chia nút in)
     return { hang: ra, ma: String(d.order_sn || '').trim(), tao: d.create_time, tt: Number(d.shipping_confirm_time) || 0,   // tt = giờ thanh toán xong (đã kiểm thật 09/12: đơn 261209E1Q90Q45)
       dvvc: String(d.fulfillment_carrier_name || '').trim() };
@@ -2634,7 +2746,7 @@ const unsafeWindow = W;
       log('sổ theo dõi: vừa gián đoạn / mới mở máy -> tra lại toàn bộ ' + ds.length + ' đơn');
     }
     state.lanTheoDoi = now;
-    const den = ds.filter(function (k) { return now - (Number(td[k].traCuoi) || 0) >= TD.NHIP_TRA_MS - 5000; })
+    const den = ds.filter(function (k) { return now - (Number(td[k].traCuoi) || 0) >= NHIP_DAY.traMs(TD.NHIP_TRA_MS) - 5000; })   // 1.2.9: nhịp dày tra 10 giây
       .sort(function (a, b) { return (Number(td[a].traCuoi) || 0) - (Number(td[b].traCuoi) || 0); });
     const dong = den.filter(function (k) { return !Number(td[k].traCuoi); }).length;
     const toiDa = Math.min(TD.TOI_DA_TOAN_BO, Math.max(TD.TOI_DA_MOI_VONG, dong));
@@ -3038,6 +3150,7 @@ const unsafeWindow = W;
   // ---------- xử lý lỗi ----------
 
   function xuLyLoi(state, ket) {
+    NHIP_DAY.loi(ket);   // 1.2.9: đang đọc dày mà lỗi -> tự lùi
     const now = Date.now();
     state.loiLienTiep += 1;
     if (!state.lanLoiDau) state.lanLoiDau = now;
@@ -3121,7 +3234,7 @@ const unsafeWindow = W;
       return;
     }
     if (dangChay) { log('vòng trước chưa xong, bỏ qua nhịp này'); return; }
-    if (Date.now() - lanChayCuoi < CAU_HINH.NHIP_TOI_THIEU_GIAY * 1000) {
+    if (Date.now() - lanChayCuoi < NHIP_DAY.nhipToiThieu(CAU_HINH.NHIP_TOI_THIEU_GIAY) * 1000) {   // 1.2.9
       log('vừa kiểm tra xong, bỏ qua lượt gọi thêm này');
       return;
     }
@@ -4155,8 +4268,17 @@ const unsafeWindow = W;
     // Nhịp xê dịch ngẫu nhiên cho đỡ giống máy quét đều tăm tắp
     (function hen() {
       const dao = CAU_HINH.CHU_KY_DAO_DONG_GIAY || 0;
-      const giay = CAU_HINH.CHU_KY_GIAY + (Math.random() * 2 - 1) * dao;
-      setTimeout(function () { motVong(); hen(); }, Math.max(20, giay) * 1000);
+      const giay = NHIP_DAY.giay(CAU_HINH.CHU_KY_GIAY + (Math.random() * 2 - 1) * dao);   // 1.2.9: nhịp dày khi có đơn cần theo dõi
+      const den = Date.now() + Math.max(giay < 20 ? 8 : 20, giay) * 1000;
+      // 1.2.9: không ngủ liền một mạch tới vòng sau — cứ 5 giây xem lại: vừa có đơn cần theo dõi (nhịp dày) thì chạy ngay khi
+      // đủ 10 giây từ vòng trước, không phải chờ hết nhịp thường (TikTok 4–6 phút).
+      // Luôn chờ qua setTimeout (không gọi lồng ngay) và không chen khi vòng trước chưa xong.
+      setTimeout(function cho() {
+        if (dangChay) { setTimeout(cho, 2000); return; }
+        let can = 0; try { const m = NHIP_DAY.muc(); can = m === 1 ? NHIP_DAY.C.GIAY : m === 2 ? NHIP_DAY.C.LUI_GIAY : 0; } catch (e) {}
+        if (Date.now() >= den || (can && Date.now() - lanChayCuoi >= can * 1000)) { motVong(); hen(); return; }
+        setTimeout(cho, 5000);
+      }, Math.max(1000, Math.min(5000, den - Date.now())));
     })();
 
     henLamMoi();
@@ -4443,6 +4565,8 @@ const unsafeWindow = W;
     const d = j.data || {};
     const mon = [];
     for (const it of (d.order_items || [])) {
+      const sx = moRongSuat(it);
+      if (sx) { sx.forEach((h) => { const pl = h.sku + ' ' + h.ten; if (nsKhop(pl, pl)) mon.push((h.sku || h.ten) + ' x' + h.sl); }); continue; }
       const im = it.item_model || {}, pr = it.product || {};
       const pl = String(im.sku || '') + ' ' + String(im.name || '');
       if (nsKhop(pl, pl + ' ' + String(pr.name || ''))) mon.push((String(im.sku || im.name || '').trim() || 'vòng 108 hạt 8li') + ' x' + (it.amount || 1));
@@ -4650,12 +4774,12 @@ const unsafeWindow = W;
 
     } };
 
-  // ======================= PHẦN note-shopee: note-fulfillment/shopee.user.js 1.0.2 (đóng sẵn) =======================
-  MOD["note-shopee"] = { name: "Note fulfillment shopee", ban: "1.0.2", san: "shopee", duong: "note-fulfillment/shopee.user.js", note: true, meta: "// ==UserScript==\n// @name         Note fulfillment shopee\n// @namespace    sonmochuong.notefulfillment\n// @version      1.0.2\n// @description  PC in đơn (đóng gói/in đơn): banner nhỏ gọn giữa-trên màn hình báo đơn hoả tốc, đơn có Note, đơn có mã số lượng ≥10, đơn giá trị ≥3 triệu + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab. Có tự kiểm tra để không bỏ sót.\n// @match        https://banhang.shopee.vn/*\n// @run-at       document-idle\n// @noframes\n// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/shopee.user.js\n// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/shopee.user.js\n// @grant        none\n// ==/UserScript==",
+  // ======================= PHẦN note-shopee: note-fulfillment/shopee.user.js 1.0.3 (đóng sẵn) =======================
+  MOD["note-shopee"] = { name: "Note fulfillment shopee", ban: "1.0.3", san: "shopee", duong: "note-fulfillment/shopee.user.js", note: true, meta: "// ==UserScript==\n// @name         Note fulfillment shopee\n// @namespace    sonmochuong.notefulfillment\n// @version      1.0.3\n// @description  PC in đơn (đóng gói/in đơn): banner nhỏ gọn giữa-trên màn hình báo đơn hoả tốc, đơn có Note, đơn có mã số lượng ≥10, đơn giá trị ≥3 triệu + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab. Có tự kiểm tra để không bỏ sót.\n// @match        https://banhang.shopee.vn/*\n// @run-at       document-idle\n// @noframes\n// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/shopee.user.js\n// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/shopee.user.js\n// @grant        none\n// ==/UserScript==",
     chay: function (s, W, __TDG_NAP_CHA__) {
       const GM_getValue = s.GM_getValue, GM_setValue = s.GM_setValue, GM_deleteValue = s.GM_deleteValue, GM_xmlhttpRequest = s.GM_xmlhttpRequest, GM_openInTab = s.GM_openInTab, GM_cookie = s.GM_cookie, GM_registerMenuCommand = s.GM_registerMenuCommand, GM_info = s.GM_info;
 return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch, localStorage) {
-// (khối ==UserScript== của note-fulfillment/shopee.user.js 1.0.2 đã bỏ, xem MOD.meta)
+// (khối ==UserScript== của note-fulfillment/shopee.user.js 1.0.3 đã bỏ, xem MOD.meta)
 
 /* Lưu ý cài đặt: tên script cố định "Note fulfillment shopee", Tampermonkey tự cập nhật qua GitHub.
    Nếu máy còn sót bản cũ tên khác ("Note fulfillment 3.x") thì bản khởi động sau sẽ tự tắt
@@ -4672,7 +4796,7 @@ return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch,
 (function () {
   'use strict';
 
-  const BAN_NAY = '1.0.2';   // phải trùng @version và PHIEN_BAN bên dưới
+  const BAN_NAY = '1.0.3';   // 1.0.3 (29/12): đơn "Mua 2 giảm" ghi đúng tên phân loại + số món (đọc lại đơn đã nhớ); tên tab ghép một nơi với canh đơn.
   if (window.__NOTE_FULFILLMENT) {
     const banKia = window.__NOTE_FULFILLMENT === true ? 'bản cũ' : 'bản ' + window.__NOTE_FULFILLMENT;
     console.log('%c[Note fulfillment ' + BAN_NAY + ']', 'color:#ee4d2d;font-weight:bold',
@@ -4707,7 +4831,9 @@ return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch,
   /* =================================================================== */
 
   // Bản 3.0 ghi hàng theo TÊN PHÂN LOẠI nên dùng khoá mới (bộ nhớ cũ ghi theo SKU)
-  const KEY_NHO = 'NTF_NHO_V4';   // nhớ chi tiết đơn đã đọc (note + hàng trong đơn), theo từng Shop
+  const KEY_NHO = 'NTF_NHO_V5';   // 1.0.3: đổi khoá để đọc lại đơn đã nhớ (tên hàng đơn "Mua 2 giảm" trước bị sai)
+  try { localStorage.removeItem('NTF_NHO_V4'); } catch (e) {}
+  // nhớ chi tiết đơn đã đọc (note + hàng trong đơn), theo từng Shop
   const TRANG_GHL = '/portal/sale/mass/ship';
   const HAN_NHO = 3 * 24 * 3600 * 1000;
 
@@ -4983,12 +5109,50 @@ return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch,
 
   // Chi tiết 1 đơn. Coi là THẤT BẠI nếu không có mã đơn (sàn trả rỗng / lỗi),
   // tuyệt đối không coi là "đơn không có note".
+  // Đơn "Mua 2 giảm" / combo (bundle_deal_id, 29/12): item_model rỗng, amount = số SUẤT, order_price = giá 1 suất.
+  // Tên + SKU thật ở bundle_deal_model[] (khớp model_id), số món thật ở item_list[].amount (đã đọc thật đơn
+  // 2612296GQN5T1T: 2 dòng x 1 suất x 2 món = 100 VIÊN THAN x4). Trả mảng {ten, sku, sl, gia (giá 1 món)}
+  // hoặc null = không phải đơn suất / thiếu dữ liệu -> nơi gọi đọc theo cách cũ (dự phòng).
+  function moRongSuat(it) {
+    try {
+      if (!it || !it.bundle_deal_id || !Array.isArray(it.item_list) || !it.item_list.length) return null;
+      const im = it.item_model || {};
+      if (String(im.sku || '').trim() || String(im.name || '').trim()) return null;   // sàn đã ghi phân loại -> cách cũ
+      const bdm = Array.isArray(it.bundle_deal_model) ? it.bundle_deal_model : [];
+      const suat = parseInt(it.amount, 10) || 1;
+      let tongMon = 0;
+      const ra = [];
+      for (const x of it.item_list) {
+        const m = bdm.find((b) => String(b.model_id) === String(x.model_id));
+        const sku = String((m && m.sku) || '').trim(), ten = String((m && m.name) || '').trim();
+        const mon = parseInt(x.amount, 10) || 0;
+        if (!m || (!sku && !ten) || mon <= 0) return null;
+        tongMon += mon;
+        ra.push({ ten: ten || sku, sku: sku, sl: mon * suat, gia: null });
+      }
+      const coGia = it.order_price !== undefined && it.order_price !== null && String(it.order_price).trim() !== '';
+      const g = Number(it.order_price);
+      if (coGia && isFinite(g) && tongMon > 0) ra.forEach((r) => { r.gia = Math.round(g / tongMon); });
+      return ra;
+    } catch (e) { return null; }
+  }
+  // gộp các dòng trùng phân loại (2 suất cùng món thành 1 dòng x4)
+  function gopDongTrung(ds) {
+    const ra = [];
+    for (const h of ds) {
+      const k = ra.find((r) => r.ten === h.ten && r.sku === h.sku && r.gia === h.gia);
+      if (k) k.sl += h.sl; else ra.push(Object.assign({}, h));
+    }
+    return ra;
+  }
   async function chiTiet1Don(id) {
     const j = await goi('/api/v3/order/get_one_order?order_id=' + encodeURIComponent(id));
     const d = j.data || {};
     if (!d.order_sn) throw new Error('sàn trả dữ liệu rỗng');
-    const hang = [];
+    let hang = [], coSuat = false;
     (d.order_items || []).forEach((it) => {
+      const sx = moRongSuat(it);
+      if (sx) { coSuat = true; sx.forEach((h) => hang.push({ ten: h.ten, sku: h.sku, sl: h.sl, gia: h.gia, qua: laQuaTang(h.ten, h.sku, h.gia) })); return; }
       const im = it.item_model || {}, pr = it.product || {};
       // Bản 3.0: ghi theo TÊN PHÂN LOẠI (ví dụ "1 HỘP NỤ TRẦM MIX BX"), không theo SKU
       const sku = String(im.sku || '').trim();
@@ -5000,6 +5164,7 @@ return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch,
       const gia = coGia && isFinite(g) ? g : null;
       hang.push({ ten: ten, sku: sku, sl: parseInt(it.amount, 10) || 1, gia: gia, qua: laQuaTang(ten, sku, gia) });
     });
+    if (coSuat) hang = gopDongTrung(hang);
     return {
       ma: String(d.order_sn).trim(),
       tn: String(d.remark || '').trim(),
@@ -5474,13 +5639,39 @@ return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch,
      để ở tab khác vẫn liếc thấy. */
   let demTab = null;   // { n, ht, tn } của lần đọc thành công gần nhất
   const TIEN_TO_TAB = /^\[\d+\](?: ⚡\d+)?(?: 💬\d+)? · /;
+  // 1.3 (29/12): TÊN TAB GHÉP MỘT NƠI — canh đơn và Note fulfillment cùng chạy một trang (bản gộp máy Ty, hoặc cài
+  // riêng 2 script) thì mỗi bên chỉ ghi phần của mình vào <html data-...>, tên tab = dấu canh + phần Note + tên gốc;
+  // tên gốc gỡ HẾT dấu cũ của cả hai ở bất kỳ chỗ nào (trước chỉ gỡ ở đầu nên tên dài dần).
+  const TDG_DAU_CANH = ['✔', '✖', '⚠', '🔥', '⏸', '🟢', '🔴', '🟡', '⚪'];
+  function tdgGocTenTab(t) {
+    let s = String(t || '');
+    for (let lap = 0; lap < 30; lap++) {
+      const cu = s;
+      s = s.replace(/\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*/g, '');
+      for (const d of TDG_DAU_CANH) s = s.split(d + ' ').join('').split(' ' + d).join('');
+      s = s.trim();
+      if (TDG_DAU_CANH.indexOf(s) >= 0) s = '';
+      if (s === cu) break;
+    }
+    return s.trim();
+  }
+  function tdgGhepTenTab(phan, giaTri, macDinh) {
+    try {
+      const h = document.documentElement;
+      if (!h) return;
+      h.setAttribute('data-tdg-tab-' + phan, giaTri || '');
+      const canh = h.getAttribute('data-tdg-tab-canh') || '', note = h.getAttribute('data-tdg-tab-note') || '';
+      const goc = tdgGocTenTab(document.title) || macDinh || '';
+      const moi = ((canh ? canh + ' ' : '') + note + goc).trim();
+      if (moi && document.title !== moi) document.title = moi;
+    } catch (e) {}
+  }
   function datTieuDe() {
     try {
       if (location.pathname.indexOf('/awbprint') === 0) return;
-      const goc = document.title.replace(TIEN_TO_TAB, '');
       const tien = demTab ? '[' + demTab.n + ']' + (demTab.ht ? ' ⚡' + demTab.ht : '') +
                             (demTab.tn ? ' 💬' + demTab.tn : '') + ' · ' : '';
-      if (document.title !== tien + goc) document.title = tien + goc;
+      tdgGhepTenTab('note', tien, '');
     } catch (e) {}
   }
 
@@ -6353,12 +6544,12 @@ return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch,
 })(W, W, W, W, W.XMLHttpRequest, W.fetch.bind(W), W.localStorage);
     } };
 
-  // ======================= PHẦN canh-tiktok: canh-don/tiktok.user.js 1.2.8 (đóng sẵn) =======================
-  MOD["canh-tiktok"] = { name: "Canh đơn TikTok ⚫", ban: "1.2.8", san: "tiktok", duong: "canh-don/tiktok.user.js", note: false, meta: "// ==UserScript==\n// @name         Canh đơn TikTok ⚫\n// @namespace    sonmochuong\n// @version      1.2.8\n// @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.\n// @match        https://seller-vn.tiktok.com/*\n// @match        https://banhang.shopee.vn/*\n// @match        https://ai.duoke.com/*\n// @match        https://pancake.vn/*\n// @match        https://nhanh.vn/*\n// @match        https://sellercenter.lazada.vn/*\n// @match        https://www.facebook.com/*\n// @match        https://mail.google.com/*\n// @grant        GM_xmlhttpRequest\n// @grant        GM_setValue\n// @grant        GM_getValue\n// @grant        GM_deleteValue\n// @grant        GM_openInTab\n// @grant        GM_registerMenuCommand\n// @grant        unsafeWindow\n// @connect      seller-vn.tiktok.com\n// @connect      open.larksuite.com\n// @connect      hc-ping.com\n// @connect      raw.githubusercontent.com\n// @connect      script.google.com\n// @connect      script.googleusercontent.com\n// @run-at       document-idle\n// @noframes\n// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok.user.js\n// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok.user.js\n// ==/UserScript==",
+  // ======================= PHẦN canh-tiktok: canh-don/tiktok.user.js 1.3 (đóng sẵn) =======================
+  MOD["canh-tiktok"] = { name: "Canh đơn TikTok ⚫", ban: "1.3", san: "tiktok", duong: "canh-don/tiktok.user.js", note: false, meta: "// ==UserScript==\n// @name         Canh đơn TikTok ⚫\n// @namespace    sonmochuong\n// @version      1.3\n// @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.\n// @match        https://seller-vn.tiktok.com/*\n// @match        https://banhang.shopee.vn/*\n// @match        https://ai.duoke.com/*\n// @match        https://pancake.vn/*\n// @match        https://nhanh.vn/*\n// @match        https://sellercenter.lazada.vn/*\n// @match        https://www.facebook.com/*\n// @match        https://mail.google.com/*\n// @grant        GM_xmlhttpRequest\n// @grant        GM_setValue\n// @grant        GM_getValue\n// @grant        GM_deleteValue\n// @grant        GM_openInTab\n// @grant        GM_registerMenuCommand\n// @grant        unsafeWindow\n// @connect      seller-vn.tiktok.com\n// @connect      open.larksuite.com\n// @connect      hc-ping.com\n// @connect      raw.githubusercontent.com\n// @connect      script.google.com\n// @connect      script.googleusercontent.com\n// @run-at       document-idle\n// @noframes\n// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok.user.js\n// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/tiktok.user.js\n// ==/UserScript==",
     chay: function (s, W, __TDG_NAP_CHA__) {
       const GM_getValue = s.GM_getValue, GM_setValue = s.GM_setValue, GM_deleteValue = s.GM_deleteValue, GM_xmlhttpRequest = s.GM_xmlhttpRequest, GM_openInTab = s.GM_openInTab, GM_cookie = s.GM_cookie, GM_registerMenuCommand = s.GM_registerMenuCommand, GM_info = s.GM_info;
 const unsafeWindow = W;
-// (khối ==UserScript== của canh-don/tiktok.user.js 1.2.8 đã bỏ, xem MOD.meta)
+// (khối ==UserScript== của canh-don/tiktok.user.js 1.3 đã bỏ, xem MOD.meta)
 
 /* ============================================================================
    CANH ĐƠN TIKTOK — 1 BẢN CHO CẢ 2 SHOP (Sơn Mộc Hương = SMH, Trầm Hương Hà Xá = THHX)
@@ -6691,7 +6882,7 @@ const unsafeWindow = W;
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.2.8'; // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.3'; // 1.3 (29/12): tên tab ghép một nơi với Note fulfillment (cùng trang không còn dài dần); nút Lưu bảng tên máy ép màu đọc được. // 1.2.9 (29/12): NHỊP DÀY — có đơn hoả tốc cần theo dõi (chưa giao shipper) thì đọc 10 giây/lần, sổ theo dõi tra 10 giây; vòng lỗi thì tự lùi 60 giây trong 30 phút, lỗi tiếp thì về nhịp thường tới hết ngày + báo nhóm hệ thống. // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -7283,6 +7474,63 @@ const unsafeWindow = W;
   const TEN_NGAN = CAU_HINH.VIET_TAT + ' ⚫';   // bản 6.0: tên ngắn trong tin Lark và ô trạng thái
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#0a8;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 6.3: kèm nhật ký 7 ngày
+  // 1.2.9 (29/12, anh Cao: "Shopee 10s, tiktok 10s và phần này chỉ check sau khi có đơn hoả tốc cần theo dõi (nghĩa là
+  // phát sinh đơn mới và chưa chuyển trạng thái là đang đi giao, tức chưa đưa cho shipper)", chọn "thử 10s 1 ngày rồi xem").
+  // NHỊP DÀY: có đơn cần theo dõi (đơn trong danh sách chờ, hoặc đơn đã báo nhóm đã xử lý mà ĐVVC chưa lấy) -> vòng kiểm
+  // 10 giây/lần, sổ theo dõi tra mỗi đơn 10 giây/lần. Hết đơn -> về nhịp cũ.
+  // Tự lùi (phương án B): đang dày mà vòng lỗi (sàn lỗi, bắt xác minh, đăng xuất, mạng) -> lùi 60 giây trong 30 phút; lỗi tiếp
+  // trong lúc lùi -> tắt nhịp dày tới hết ngày + 1 tin nhóm hệ thống. Nhật ký ghi lúc bật / tắt nhịp dày kèm số vòng.
+  const NHIP_DAY = (function () {
+    const C = { BAT: true, GIAY: 10, LUI_GIAY: 60, LUI_PHUT: 30 };
+    const K = KEY + '_nhipday';
+    function doc() { try { return JSON.parse(KHO.getItem(K) || '{}') || {}; } catch (e) { return {}; } }
+    function ghi(x) { try { KHO.setItem(K, JSON.stringify(x)); } catch (e) {} }
+    function homNay() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+    function soDon() {
+      try {
+        const st = docState(); let n = st && st.hoSo ? Object.keys(st.hoSo).length : 0;
+        const td = (st && st.theoDoi) || {}; for (const k in td) { if (td[k] && !td[k].giao) n++; }
+        return n;
+      } catch (e) { return 0; }
+    }
+    function muc() {   // 0 = nhịp thường, 1 = dày 10 giây, 2 = đang lùi 60 giây
+      if (!C.BAT) return 0;
+      const x = doc();
+      if (x.tat === homNay()) return 0;
+      if (!soDon()) return 0;
+      if (x.luiDen && Date.now() < x.luiDen) return 2;
+      return 1;
+    }
+    let mucTruoc = 0, vong = 0, tu = 0;
+    return {
+      C: C,
+      muc: muc,
+      // giây tới vòng sau (gọi mỗi lần hẹn vòng); ghi nhật ký lúc đổi mức
+      giay: function (thuong) {
+        const m = muc();
+        if (m !== mucTruoc) {
+          if (m && !mucTruoc) { tu = Date.now(); vong = 0; log('nhịp dày: BẬT (' + soDon() + ' đơn cần theo dõi) -> ' + (m === 1 ? C.GIAY : C.LUI_GIAY) + ' giây/vòng'); }
+          else if (!m) log('nhịp dày: TẮT sau ' + vong + ' vòng / ' + Math.max(1, Math.round((Date.now() - tu) / 60000)) + ' phút -> về ' + Math.round(thuong) + ' giây/vòng');
+          else log('nhịp dày: đổi sang ' + (m === 1 ? C.GIAY : C.LUI_GIAY) + ' giây/vòng');
+          mucTruoc = m;
+        }
+        if (m) vong++;
+        return m === 1 ? C.GIAY : m === 2 ? Math.min(thuong, C.LUI_GIAY) : thuong;
+      },
+      nhipToiThieu: function (thuong) { const m = muc(); return m === 1 ? Math.min(thuong, C.GIAY - 2) : m === 2 ? Math.min(thuong, C.LUI_GIAY - 5) : thuong; },
+      traMs: function (thuong) { return muc() === 1 ? C.GIAY * 1000 : thuong; },
+      loi: function (ket) {
+        try {
+          const m = muc(); if (!m) return;
+          const x = doc(), now = Date.now(), ly = String((ket && (ket.chiTiet || ket.loi)) || '?').slice(0, 120);
+          if (m === 1) { x.luiDen = now + C.LUI_PHUT * 60000; x.lui = (x.lui || 0) + 1; ghi(x); log('nhịp dày: vòng lỗi (' + ly + ') -> lùi ' + C.LUI_GIAY + ' giây/vòng trong ' + C.LUI_PHUT + ' phút'); return; }
+          x.tat = homNay(); x.luiDen = 0; ghi(x);
+          log('nhịp dày: lỗi tiếp khi đang lùi (' + ly + ') -> tắt nhịp dày tới hết hôm nay');
+          tinHeThong('⚠ nhịp dày 10 giây: sàn báo lỗi khi đang đọc dày (' + ly + '), máy đã tự về nhịp thường tới hết hôm nay');
+        } catch (e) {}
+      },
+    };
+  })();
   const nghi = (ms) => new Promise((r) => setTimeout(r, ms));
   const hai = (n) => (n < 10 ? '0' : '') + n;
 
@@ -7991,6 +8239,8 @@ const unsafeWindow = W;
         + '<button id="__m_dong" style="' + nut + 'background:#fff">Đóng</button></div>'
         + '<div id="__m_kq" style="margin-top:10px;font-weight:700"></div>';
       document.body.appendChild(p);
+      // 1.3: trang/script khác có thể đè màu nút (Lưu chữ trắng nền trắng) -> ép màu bằng !important
+      try { p.querySelectorAll('button').forEach((b) => { const den = b.id === '__m_luu'; b.style.setProperty('background', den ? '#151311' : '#fff', 'important'); b.style.setProperty('color', den ? '#fff' : '#151311', 'important'); b.style.setProperty('opacity', '1', 'important'); }); } catch (e) {}
       const $ = function (id) { return document.getElementById(id); };
       $('__m_ten').value = MAY.ten || '';
       $('__m_cao').checked = !!MAY.cao;
@@ -8369,22 +8619,36 @@ const unsafeWindow = W;
 
   // Tên tab: thêm 🟢/🔴/🟡/🔥/⚪ ở đầu để nhìn thanh tab là biết, kể cả khi trang bị che
   const DAU_TAB = ['✔', '✖', '⚠', '🔥', '⏸', '🟢', '🔴', '🟡', '⚪'];   // bản 9.1/6.1: bộ ký hiệu mới (vẫn gỡ được dấu cũ)
+  // 1.3 (29/12): TÊN TAB GHÉP MỘT NƠI — canh đơn và Note fulfillment cùng chạy một trang (bản gộp máy Ty, hoặc cài
+  // riêng 2 script) thì mỗi bên chỉ ghi phần của mình vào <html data-...>, tên tab = dấu canh + phần Note + tên gốc;
+  // tên gốc gỡ HẾT dấu cũ của cả hai ở bất kỳ chỗ nào (trước chỉ gỡ ở đầu nên tên dài dần).
+  const TDG_DAU_CANH = ['✔', '✖', '⚠', '🔥', '⏸', '🟢', '🔴', '🟡', '⚪'];
+  function tdgGocTenTab(t) {
+    let s = String(t || '');
+    for (let lap = 0; lap < 30; lap++) {
+      const cu = s;
+      s = s.replace(/\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*/g, '');
+      for (const d of TDG_DAU_CANH) s = s.split(d + ' ').join('').split(' ' + d).join('');
+      s = s.trim();
+      if (TDG_DAU_CANH.indexOf(s) >= 0) s = '';
+      if (s === cu) break;
+    }
+    return s.trim();
+  }
+  function tdgGhepTenTab(phan, giaTri, macDinh) {
+    try {
+      const h = document.documentElement;
+      if (!h) return;
+      h.setAttribute('data-tdg-tab-' + phan, giaTri || '');
+      const canh = h.getAttribute('data-tdg-tab-canh') || '', note = h.getAttribute('data-tdg-tab-note') || '';
+      const goc = tdgGocTenTab(document.title) || macDinh || '';
+      const moi = ((canh ? canh + ' ' : '') + note + goc).trim();
+      if (moi && document.title !== moi) document.title = moi;
+    } catch (e) {}
+  }
   function datTenTab(dau) {
     if (KE) return;
-    try {
-      let t = String(document.title || '').trim();
-      // 1.2.7: gỡ HẾT dấu cũ ở đầu (trang nhẹ không có tên; Chrome cắt dấu cách cuối nên "✔ " thành "✔" và dấu cũ dồn lại)
-      for (let lap = 0; lap < 20; lap++) {
-        let go = false;
-        for (const d of DAU_TAB) {
-          if (t === d) { t = ''; go = true; break; }
-          if (t.indexOf(d + ' ') === 0) { t = t.slice(d.length + 1).trim(); go = true; break; }
-        }
-        if (!go) break;
-      }
-      const moi = t ? dau + ' ' + t : dau;
-      if (document.title !== moi) document.title = moi;
-    } catch (e) {}
+    tdgGhepTenTab('canh', dau, '');
   }
 
   // trangThai: 'ok' | 'canh_bao' | 'cho' | 'loi' | 'ngoai_gio'
@@ -9444,6 +9708,7 @@ const unsafeWindow = W;
   // ---------- xử lý lỗi ----------
 
   function xuLyLoi(state, ket) {
+    NHIP_DAY.loi(ket);   // 1.2.9: đang đọc dày mà lỗi -> tự lùi
     const now = Date.now();
     state.loiLienTiep += 1;
     if (!state.lanLoiDau) state.lanLoiDau = now;
@@ -9583,7 +9848,7 @@ const unsafeWindow = W;
       return;
     }
     if (dangChay) { log('vòng trước chưa xong, bỏ qua nhịp này'); return; }
-    if (Date.now() - lanChayCuoi < CAU_HINH.NHIP_TOI_THIEU_GIAY * 1000) {
+    if (Date.now() - lanChayCuoi < NHIP_DAY.nhipToiThieu(CAU_HINH.NHIP_TOI_THIEU_GIAY) * 1000) {   // 1.2.9
       log('vừa kiểm tra xong, bỏ qua lượt gọi thêm này');
       return;
     }
@@ -10531,8 +10796,17 @@ const unsafeWindow = W;
     // Nhịp xê dịch ngẫu nhiên cho đỡ giống máy quét đều tăm tắp
     (function hen() {
       const dao = CAU_HINH.CHU_KY_DAO_DONG_GIAY || 0;
-      const giay = CAU_HINH.CHU_KY_GIAY + (Math.random() * 2 - 1) * dao;
-      setTimeout(function () { motVong(); hen(); }, Math.max(20, giay) * 1000);
+      const giay = NHIP_DAY.giay(CAU_HINH.CHU_KY_GIAY + (Math.random() * 2 - 1) * dao);   // 1.2.9: nhịp dày khi có đơn cần theo dõi
+      const den = Date.now() + Math.max(giay < 20 ? 8 : 20, giay) * 1000;
+      // 1.2.9: không ngủ liền một mạch tới vòng sau — cứ 5 giây xem lại: vừa có đơn cần theo dõi (nhịp dày) thì chạy ngay khi
+      // đủ 10 giây từ vòng trước, không phải chờ hết nhịp thường (TikTok 4–6 phút).
+      // Luôn chờ qua setTimeout (không gọi lồng ngay) và không chen khi vòng trước chưa xong.
+      setTimeout(function cho() {
+        if (dangChay) { setTimeout(cho, 2000); return; }
+        let can = 0; try { const m = NHIP_DAY.muc(); can = m === 1 ? NHIP_DAY.C.GIAY : m === 2 ? NHIP_DAY.C.LUI_GIAY : 0; } catch (e) {}
+        if (Date.now() >= den || (can && Date.now() - lanChayCuoi >= can * 1000)) { motVong(); hen(); return; }
+        setTimeout(cho, 5000);
+      }, Math.max(1000, Math.min(5000, den - Date.now())));
     })();
 
     henLamMoi();                            // tự làm mới trang định kỳ
@@ -11031,12 +11305,12 @@ const unsafeWindow = W;
 
     } };
 
-  // ======================= PHẦN note-tiktok: note-fulfillment/tiktok.user.js 1.0.1 (đóng sẵn) =======================
-  MOD["note-tiktok"] = { name: "Note fulfillment tiktok", ban: "1.0.1", san: "tiktok", duong: "note-fulfillment/tiktok.user.js", note: true, meta: "// ==UserScript==\n// @name         Note fulfillment tiktok\n// @namespace    sonmochuong.ntt\n// @version      1.0.1\n// @description  PC in đơn — TikTok Shop: banner cảnh báo giữa-trên màn hình (hoả tốc, Note khách, Note shop, SL nhiều, giá trị cao) + tô màu và dải Note trên bảng đơn + đèn trạng thái + số đơn trên tên tab. Không in, không có nút Báo lỗi.\n// @match        https://seller-vn.tiktok.com/*\n// @run-at       document-start\n// @noframes\n// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/tiktok.user.js\n// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/tiktok.user.js\n// @grant        none\n// ==/UserScript==",
+  // ======================= PHẦN note-tiktok: note-fulfillment/tiktok.user.js 1.0.2 (đóng sẵn) =======================
+  MOD["note-tiktok"] = { name: "Note fulfillment tiktok", ban: "1.0.2", san: "tiktok", duong: "note-fulfillment/tiktok.user.js", note: true, meta: "// ==UserScript==\n// @name         Note fulfillment tiktok\n// @namespace    sonmochuong.ntt\n// @version      1.0.2\n// @description  PC in đơn — TikTok Shop: banner cảnh báo giữa-trên màn hình (hoả tốc, Note khách, Note shop, SL nhiều, giá trị cao) + tô màu và dải Note trên bảng đơn + đèn trạng thái + số đơn trên tên tab. Không in, không có nút Báo lỗi.\n// @match        https://seller-vn.tiktok.com/*\n// @run-at       document-start\n// @noframes\n// @updateURL    https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/tiktok.user.js\n// @downloadURL  https://raw.githubusercontent.com/phanbacao/tdg-script/main/note-fulfillment/tiktok.user.js\n// @grant        none\n// ==/UserScript==",
     chay: function (s, W, __TDG_NAP_CHA__) {
       const GM_getValue = s.GM_getValue, GM_setValue = s.GM_setValue, GM_deleteValue = s.GM_deleteValue, GM_xmlhttpRequest = s.GM_xmlhttpRequest, GM_openInTab = s.GM_openInTab, GM_cookie = s.GM_cookie, GM_registerMenuCommand = s.GM_registerMenuCommand, GM_info = s.GM_info;
 return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch, localStorage) {
-// (khối ==UserScript== của note-fulfillment/tiktok.user.js 1.0.1 đã bỏ, xem MOD.meta)
+// (khối ==UserScript== của note-fulfillment/tiktok.user.js 1.0.2 đã bỏ, xem MOD.meta)
 
 /* Lưu ý cài đặt: tên script cố định "Note fulfillment tiktok", Tampermonkey tự cập nhật qua GitHub.
    Nếu máy còn sót bản cũ tên khác thì bản khởi động sau sẽ tự tắt và hiện dòng đỏ nhắc.
@@ -11048,7 +11322,7 @@ return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch,
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.1';
+  const PHIEN_BAN = '1.0.2';   // 1.0.2 (29/12): tên tab ghép một nơi với canh đơn (cùng trang không còn dài dần)
   const TEN_SCRIPT = 'Note fulfillment tiktok';
 
   if (window.__NOTE_FULFILLMENT_TIKTOK) {
@@ -11929,12 +12203,38 @@ return (function (window, self, globalThis, unsafeWindow, XMLHttpRequest, fetch,
   /* ---------- Số đơn trên tên tab: "[7] ⚡1 💬2 · …" ---------- */
   // Bóc HẾT các tiền tố cũ (kể cả khi Chrome đã cắt dấu cách cuối lúc tên tab trống)
   const TIEN_TO_TAB = /^(?:\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*)+/;
+  // 1.3 (29/12): TÊN TAB GHÉP MỘT NƠI — canh đơn và Note fulfillment cùng chạy một trang (bản gộp máy Ty, hoặc cài
+  // riêng 2 script) thì mỗi bên chỉ ghi phần của mình vào <html data-...>, tên tab = dấu canh + phần Note + tên gốc;
+  // tên gốc gỡ HẾT dấu cũ của cả hai ở bất kỳ chỗ nào (trước chỉ gỡ ở đầu nên tên dài dần).
+  const TDG_DAU_CANH = ['✔', '✖', '⚠', '🔥', '⏸', '🟢', '🔴', '🟡', '⚪'];
+  function tdgGocTenTab(t) {
+    let s = String(t || '');
+    for (let lap = 0; lap < 30; lap++) {
+      const cu = s;
+      s = s.replace(/\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*/g, '');
+      for (const d of TDG_DAU_CANH) s = s.split(d + ' ').join('').split(' ' + d).join('');
+      s = s.trim();
+      if (TDG_DAU_CANH.indexOf(s) >= 0) s = '';
+      if (s === cu) break;
+    }
+    return s.trim();
+  }
+  function tdgGhepTenTab(phan, giaTri, macDinh) {
+    try {
+      const h = document.documentElement;
+      if (!h) return;
+      h.setAttribute('data-tdg-tab-' + phan, giaTri || '');
+      const canh = h.getAttribute('data-tdg-tab-canh') || '', note = h.getAttribute('data-tdg-tab-note') || '';
+      const goc = tdgGocTenTab(document.title) || macDinh || '';
+      const moi = ((canh ? canh + ' ' : '') + note + goc).trim();
+      if (moi && document.title !== moi) document.title = moi;
+    } catch (e) {}
+  }
   function datTieuDe() {
     try {
-      const goc = document.title.replace(TIEN_TO_TAB, '').trim() || 'TikTok Shop';
       const tien = du && du._ts ? '[' + du.tongCho + ']' + (du.soHT ? ' ⚡' + du.soHT : '') +
                                   (du.soNote ? ' 💬' + du.soNote : '') + ' · ' : '';
-      if (document.title !== tien + goc) document.title = tien + goc;
+      tdgGhepTenTab('note', tien, 'TikTok Shop');
     } catch (e) {}
   }
 
