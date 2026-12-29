@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smh in don shopee
 // @namespace    sonmochuong.print
-// @version      1.0.2
+// @version      1.0.3
 // @description  Bảng in đơn Shopee (in hoả tốc riêng, ghi theo tên phân loại) + banner cảnh báo giữa-trên màn hình + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab + nút Báo lỗi
 // @match        https://banhang.shopee.vn/*
 // @run-at       document-idle
@@ -21,7 +21,7 @@
   // vòng đọc bị gỡ kẹt không còn ghi đè kết quả mới; khung ẩn dự phòng tự gỡ khi quá giờ;
   // thẻ đang ẩn không đọc trùng khi thẻ khác vừa đọc; bộ nhớ "nghe trang" không phình mãi;
   // giờ hiển thị theo giờ Việt Nam; thêm nhật ký tại máy (Console: tdgNhatKy_inDonShopee()).
-  const PHIEN_BAN   = '1.0.2';
+  const PHIEN_BAN   = '1.0.3';   // 1.0.3 (29/12): đơn "Mua 2 giảm" in đúng tên phân loại + số món
 
   // Chặn chạy nhiều bản cùng lúc: nếu lỡ cài 2 bản trong Tampermonkey,
   // bản thứ hai sẽ tự tắt thay vì nhân đôi mọi bộ đếm giờ và khung ẩn.
@@ -851,12 +851,50 @@
   //  - Sàn trả lỗi / trả rỗng (không có mã đơn) thì coi là THẤT BẠI, không bao giờ
   //    coi là "đơn không có Note". Mỗi đơn thử tối đa 3 lần.
   //  - Đơn đã đọc thành công (và đã có giờ xác nhận) thì nhớ lại trong phiên.
+  // Đơn "Mua 2 giảm" / combo (bundle_deal_id, 29/12): item_model rỗng, amount = số SUẤT, order_price = giá 1 suất.
+  // Tên + SKU thật ở bundle_deal_model[] (khớp model_id), số món thật ở item_list[].amount (đã đọc thật đơn
+  // 2612296GQN5T1T: 2 dòng x 1 suất x 2 món = 100 VIÊN THAN x4). Trả mảng {ten, sku, sl, gia (giá 1 món)}
+  // hoặc null = không phải đơn suất / thiếu dữ liệu -> nơi gọi đọc theo cách cũ (dự phòng).
+  function moRongSuat(it) {
+    try {
+      if (!it || !it.bundle_deal_id || !Array.isArray(it.item_list) || !it.item_list.length) return null;
+      const im = it.item_model || {};
+      if (String(im.sku || '').trim() || String(im.name || '').trim()) return null;   // sàn đã ghi phân loại -> cách cũ
+      const bdm = Array.isArray(it.bundle_deal_model) ? it.bundle_deal_model : [];
+      const suat = parseInt(it.amount, 10) || 1;
+      let tongMon = 0;
+      const ra = [];
+      for (const x of it.item_list) {
+        const m = bdm.find((b) => String(b.model_id) === String(x.model_id));
+        const sku = String((m && m.sku) || '').trim(), ten = String((m && m.name) || '').trim();
+        const mon = parseInt(x.amount, 10) || 0;
+        if (!m || (!sku && !ten) || mon <= 0) return null;
+        tongMon += mon;
+        ra.push({ ten: ten || sku, sku: sku, sl: mon * suat, gia: null });
+      }
+      const coGia = it.order_price !== undefined && it.order_price !== null && String(it.order_price).trim() !== '';
+      const g = Number(it.order_price);
+      if (coGia && isFinite(g) && tongMon > 0) ra.forEach((r) => { r.gia = Math.round(g / tongMon); });
+      return ra;
+    } catch (e) { return null; }
+  }
+  // gộp các dòng trùng phân loại (2 suất cùng món thành 1 dòng x4)
+  function gopDongTrung(ds) {
+    const ra = [];
+    for (const h of ds) {
+      const k = ra.find((r) => r.ten === h.ten && r.sku === h.sku && r.gia === h.gia);
+      if (k) k.sl += h.sl; else ra.push(Object.assign({}, h));
+    }
+    return ra;
+  }
   async function doc1Don(id) {
     const j = await goiAPI('/api/v3/order/get_one_order?order_id=' + encodeURIComponent(id));
     const d = j.data || {};
     if (!d.order_sn) throw new Error('sàn trả dữ liệu rỗng');
-    const hang = [];
+    let hang = [], coSuat = false;
     (d.order_items || []).forEach((it) => {
+      const sx = moRongSuat(it);
+      if (sx) { coSuat = true; sx.forEach((h) => hang.push({ ten: h.ten, sku: h.sku, sl: h.sl, gia: h.gia, qua: laQuaTang(h.ten, h.sku, h.gia) })); return; }
       const im = it.item_model || {}, pr = it.product || {};
       const sku = String(im.sku || '').trim();
       const ten = String(im.name || '').trim() || String(pr.name || '').trim().slice(0, 40) || sku;
@@ -867,6 +905,7 @@
       const sl = parseInt(it.amount, 10) || 1;
       hang.push({ ten: ten, sku: sku, sl: sl, gia: gia, qua: laQuaTang(ten, sku, gia) });
     });
+    if (coSuat) hang = gopDongTrung(hang);
     return {
       id: id,
       ma: String(d.order_sn),
