@@ -1,5 +1,45 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3.2 (27/12/2026) — NGÀY NGHỈ LỄ/TẾT + MẬT KHẨU ADMIN CUỐI TRANG (anh Cao 27/12 12:22: "hãy làm ngày nghỉ (có ô nhập mật
+                            khẩu admin ở cuối trang nhé)"; ý gốc 10:41: "điền ngày lễ tết vào ở trang tổng, thì script sẽ không báo"):
+                            - Khung Cài đặt ở cuối trang: xem 2 công tắc + danh sách ngày nghỉ. Ô "Mật khẩu admin" nằm cuối cùng;
+                              mở khoá xong (khoá lại khi tải lại trang hoặc sau 30 phút) mới bật/tắt công tắc, thêm/xoá ngày nghỉ.
+                              Trang chỉ giữ "vé" tạm do nơi tổng cấp (cache 30 phút), không giữ mật khẩu. Mật khẩu = mã 1.3.1.
+                            - Ngày nghỉ (Script Property NGAY_NGHI, danh sách yyyy-mm-dd): thêm 1 ngày hoặc từ–đến (tối đa 31 ngày/lần,
+                              tổng tối đa 100 ngày; ngày cũ hơn 40 ngày tự bỏ). Hạn rơi ngày nghỉ = như Chủ nhật: bảng ghi
+                              "Ngày nghỉ · không tính", không "(quá giờ hạn)", GẤP dự phòng của nơi tổng bỏ. Máy 1.2.7 nhận danh
+                              sách trong cai.nghi của mọi trả lời, bỏ GẤP/QUÁ HẠN như Chủ nhật; mất kết nối dùng danh sách lần trước.
+                            - Tin đơn mới, ĐÃ XỬ LÝ, huỷ, tin hệ thống không đổi. Quay lại: Apps Script phiên bản 31 (= 1.3).
+                            - Sửa (anh Cao 28/12 10:33, đơn TikTok SMH 588068535257760930 đặt 00:32): 7:41 nơi tổng báo thay
+                              bằng tin dự phòng chỉ có mã đơn vì tưởng máy TikTok mất tín hiệu (máy chỉ đọc vòng đầu lúc 7:42–7:44).
+                              Nay 15 phút đầu ca, máy còn gửi tín hiệu "ngoài giờ" đều thì coi là đang canh: chờ máy báo
+                              (Shopee 5, TikTok 8 phút) như giờ thường; máy không báo kịp thì dự phòng vẫn báo thay.
+   Bản 1.3.1 (27/12/2026) — HẠN CHỦ NHẬT + CỘT "GIỜ IN" (anh Cao 27/12 10:38: đơn 588052034919499599 "phát sinh vào ngày chủ nhật,
+                            nên không tính hạn nhé, nên cũng không bị quá hạn"; "cần hiển thị thêm 1 cột là: Giờ in: hh:mm ... nằm
+                            giữa cột "Báo nhóm" và cột "Hạn""):
+                            - Bảng đơn (hôm nay, hôm qua, lịch sử 30 ngày): hạn rơi Chủ nhật (giờ VN) thì cột Hạn ghi "CN · không
+                              tính" và KHÔNG hiện "(quá giờ hạn)". Cùng luật máy đang dùng để bỏ GẤP/QUÁ HẠN (BO_GAP_KHI_HAN_CHU_NHAT)
+                              và GẤP dự phòng của nơi tổng: đơn Chủ nhật 0:00–18:00 và đơn thứ Bảy từ 18:00 (hạn 9:30 Chủ nhật).
+                              Đơn Chủ nhật từ 18:00 vẫn hạn 9:30 thứ Hai như máy (chờ anh chốt).
+                            - Cột "Giờ in" (giữa Báo nhóm và Hạn) = lúc máy thấy đơn rời danh sách chờ xử lý trên sàn (đã xử lý/in
+                              phiếu). Có giờ nơi tổng nhận tin "ĐÃ XỬ LÝ" (xlt, ghi từ 1.3.1) thì dùng giờ đó; đơn cũ thì tính lại
+                              = mốc (giờ thanh toán trễ > 5 phút, không thì giờ đặt) + số phút xử lý (máy làm tròn lên). Sai lệch
+                              theo nhịp đọc của máy: Shopee ~30 giây, TikTok tới ~5–6 phút. Đơn chưa xử lý, xử lý trước 7:40 (tin
+                              gộp) hoặc chỉ biết qua Nhanh.vn thì để trống.
+                            - CÔNG TẮC TIN "ĐÃ QUÁ HẠN" (anh Cao 27/12 10:42: "mục tiêu là xử lý trước quá hạn chứ không phải bắt lỗi
+                              nhân sự... Còn phần đã bị quá hạn thì tôi cần 1 nút bật và tắt việc báo vào nhóm, chỉ báo ở nơi tổng"):
+                              khu "Cài đặt" trên trang tổng, MẶC ĐỊNH TẮT (Script Property CAI_QH_NHOM = '1' mới là bật). Tắt thì
+                              tin "(GẤP) MÃ … ĐÃ QUÁ HẠN" của máy (qua nơi tổng) và QUÁ HẠN dự phòng của nơi tổng KHÔNG vào nhóm:
+                              chỉ ghi bảng đơn (⛔ quá hạn) + nhật ký 'qua_han_im'. Mọi trả lời của nơi tổng cho máy kèm cai.qh để
+                              máy 1.2.7 tự chặn cả lúc gửi thẳng Lark (máy chưa nhận được thì coi là tắt). Tin đơn mới, tin còn
+                              15 phút, tin huỷ, tin hệ thống giữ nguyên. Đổi công tắc cần MÃ CÀI ĐẶT do anh tự đặt lần đầu trên
+                              trang (nơi tổng chỉ lưu bản băm SHA-256, không lưu mã).
+                            - CÔNG TẮC TIN "CÒN 15 PHÚT" (anh Cao 27/12 10:44 "phần 15 phút cũng có nút bật tắt nhé"): MẶC ĐỊNH BẬT
+                              (CAI_GAP_NHOM = '0' mới là tắt). Tắt thì tin "(GẤP) MÃ … chỉ còn N phút" của máy và GẤP dự phòng chỉ
+                              ghi bảng đơn (GẤP) + nhật ký 'gap_im'. Máy nhận cai.gap như cai.qh (chưa nhận được thì coi là bật).
+                            - Chỉ người có mã đổi được: chặn ở phía Apps Script (caiDatNoiTong kiểm mã), không chỉ giấu nút. Sai 5
+                              lần/giờ thì khoá 1 giờ. Quên mã: xoá Script Property CAI_MA (hàm tạm) rồi đặt lại trên trang.
+                            Quay lại: phiên bản 31 (= 1.3).
    Bản 1.3 (26/12/2026) — NHẬT KÝ MỖI NGÀY GHI ĐƯỢC NHIỀU HƠN: 26/12 nhật ký hôm nay đầy phần dòng thường từ ~12:10
                             (5 khúc × 8 KB, 2 khúc cuối chỉ nhận dòng quan trọng) nên từ đó dòng thường chỉ được đếm. Từ 1.2.8 ngày
                             cũ được nén (bộ nhớ 123/500 KB lúc 12:35) -> nâng lên 8 khúc (6 khúc nhận mọi dòng, 2 khúc cuối vẫn để dành
@@ -236,7 +276,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.3',
+  PHIEN_BAN: '1.3.2',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -305,6 +345,7 @@ function doPost(e) {
   } catch (err) { r = { ok: false, loi: 'ngoai_le: ' + err }; }
   r.kt = Number(P().getProperty('LAN_KT') || 0);   // lần kiểm gần nhất của nơi tổng (máy dùng để biết nơi tổng còn chạy)
   r.hub = CFG.PHIEN_BAN;
+  r.cai = { qh: baoQuaHanNhom_() ? 1 : 0, gap: baoGapNhom_() ? 1 : 0, nghi: nghiChoMay_() };   // 1.3.2: + ngày nghỉ        // 1.3.1: máy 1.2.7 đọc công tắc tin ĐÃ QUÁ HẠN từ mọi trả lời
   return traJson(r);
 }
 
@@ -591,6 +632,9 @@ function guiTin(may, d) {
   const url = hooks[dich] || hooks.don;
   if (!url) return { ok: false, loi: 'chua_co_hook' };
   let text = String(d.text || '');
+  // 1.3.1: công tắc tắt -> tin "(GẤP) MÃ … ĐÃ QUÁ HẠN" của máy không vào nhóm, chỉ ghi bảng đơn + nhật ký
+  if (dich === 'don' && /^\(GẤP\) \S+ .+?ĐÃ QUÁ HẠN/.test(text) && !baoQuaHanNhom_()) return quaHanIm_(may, text);
+  if (dich === 'don' && /^\(GẤP\) \S+ .+? chỉ còn \d+ phút/.test(text) && !baoGapNhom_()) return gapIm_(may, text);   // 1.3.1
   if (dich === 'he_thong') text = themTuKhoa_(text);                // 1.1.8: thiếu từ khoá thì Lark bỏ tin (19024)
   // 1.2.6 (anh Cao 26/12: bỏ báo cáo không cần thiết): máy vừa lên bản gửi 2 tin liền nhau mỗi shop ("🧪 bản X · Hệ thống OK"
   // rồi "✅ đã lên X"). Tin ✅ đã đủ (và chứng minh đường gửi nhóm vẫn thông) -> tin 🧪 lúc lên bản chỉ ghi nhật ký.
@@ -730,7 +774,25 @@ function danhDauDaGui_(may, dich, text, body) {
 //   "ĐÃ XỬ LÝ trong vòng N phút (…| MÃ …)" = đơn ĐÃ báo nhóm, nhân sự xử lý xong
 //   "ĐÃ HUỶ trước khi báo: MÃ"             = khách huỷ lúc đơn còn treo, chưa báo nhóm
 // Cả hai: đánh dấu máy sàn đã biết mã này (Nhanh.vn không báo thay) + ghi bảng đơn.
+function quaHanIm_(may, text) {
+  const c = CacheService.getScriptCache(), now = Date.now();
+  maDon(text).forEach(function (m) { c.put('GAP|' + m, '1', 21600); donSua(m, false, function (r) { if (!r.qh) r.qh = now; }); });
+  nk('qua_han_im', may.ten, maDon(text).join(','), 'công tắc tắt: không gửi nhóm · ' + sach(text, 120));
+  return { ok: true, im: true };
+}
+function gapIm_(may, text) {
+  const c = CacheService.getScriptCache(), p = /chỉ còn (\d+) phút/.exec(text);
+  maDon(text).forEach(function (m) { c.put('GAP|' + m, '1', 21600); donSua(m, false, function (r) { if (!r.gap) r.gap = Number(p && p[1]) || 1; }); });
+  nk('gap_im', may.ten, maDon(text).join(','), 'công tắc tắt: không gửi nhóm · ' + sach(text, 120));
+  return { ok: true, im: true };
+}
 function tinIm(may, text) {
+  // 1.3.1: máy 1.2.7 có công tắc tắt -> không gửi nhóm, báo im "CÔNG TẮC TẮT: (GẤP) …" (khác tin E4 "máy đã gửi thẳng" bên dưới)
+  if (/^CÔNG TẮC TẮT: /.test(text)) {
+    const goc = text.replace(/^CÔNG TẮC TẮT: /, '');
+    if (/^\(GẤP\) \S+ .+?ĐÃ QUÁ HẠN/.test(goc)) return quaHanIm_(may, goc);
+    if (/^\(GẤP\) \S+ .+? chỉ còn \d+ phút/.test(goc)) return gapIm_(may, goc);
+  }
   // 1.2 (E4): máy 1.2 vừa gửi THẲNG Lark 1 tin nhóm Hoả tốc (nơi tổng bận/không trả lời) rồi báo im cùng nội dung
   // -> ghi dấu như tin chính nơi tổng đã gửi (M|, DB|, HUY|, XH|, GAP|, bảng đơn) để dự phòng không báo trùng. Không gửi Lark.
   //    "ĐÃ HUỶ trước khi báo: MÃ" KHÔNG thuộc loại này (nhóm chưa thấy đơn) -> đi tiếp nhánh cũ bên dưới.
@@ -743,7 +805,7 @@ function tinIm(may, text) {
   ma.forEach(function (m) { c.put('M|' + m, '1', 21600); });
   let m;
   if (/^ĐÃ HUỶ /.test(text)) ma.forEach(function (x) { donSua(x, true, function (r) { r.huy = 1; donTinHieu(r, may.ten, 'h', Date.now()); }); });
-  else if ((m = /^ĐÃ XỬ LÝ trong vòng (?:khoảng )?(\d+) phút/.exec(text))) ma.forEach(function (x) { donSua(x, false, function (r) { r.xl = Number(m[1]) || -1; }); });
+  else if ((m = /^ĐÃ XỬ LÝ trong vòng (?:khoảng )?(\d+) phút/.exec(text))) ma.forEach(function (x) { donSua(x, false, function (r) { r.xl = Number(m[1]) || -1; if (r.xl > 0 && !r.xlt) r.xlt = Date.now(); }); });   // 1.3.1: xlt = giờ nơi tổng nhận tin (cột Giờ in)
   nk('tin_im', may.ten, ma.join(','), sach(text, 160));
   return { ok: true, im: true };
 }
@@ -972,12 +1034,128 @@ function mayDangCanh_(tatCa, now, san, shop) {
     const a = k.split('|');                                          // S|san|shop|nguon|token
     if (a[0] !== 'S' || a[1] !== san || a[2] !== shop || a[3] === 'nhanh') return false;
     let v; try { v = JSON.parse(tatCa[k]); } catch (e) { return false; }
-    return !!v && dangCanh(now)(v);
+    if (!v) return false;
+    if (dangCanh(now)(v)) return true;
+    // 1.3.2 (đơn 588068535257760930 sáng 28/12): 15 phút đầu ca, máy còn gửi tín hiệu "ngoài giờ" đều = máy đang vào ca
+    // (TikTok đọc vòng đầu lúc 7:42–7:44) -> coi là còn canh, chờ máy báo (TikTok 8 phút) thay vì báo thay sau 1 phút.
+    return v.tt === 'ngoai_gio' && now - v.t <= cuaSo(v.ck) && now >= dauCaHomNay(now) && now < dauCaHomNay(now) + 15 * 60000;
   });
 }
 
 // 1.2: hạn rơi Chủ nhật (giờ VN) -> máy bỏ GẤP (BO_GAP_KHI_HAN_CHU_NHAT), dự phòng cũng bỏ.
 function laChuNhat_(t) { return new Date(ngayVN(t) + 'T12:00:00+07:00').getUTCDay() === 0; }
+// 1.3.1: một chỗ chung "ngày không tính hạn" (nay = Chủ nhật; sau thêm ngày lễ/Tết vào đây là đủ cho bảng đơn).
+function hanMien_(han) { return !!han && (laChuNhat_(han) || laNgayNghi_(han)); }
+// 1.3.2: ngày nghỉ lễ/Tết anh Cao nhập ở trang (Script Property NGAY_NGHI = JSON ["yyyy-mm-dd", ...]).
+let NGHI_BO_NHO_ = null;
+function docNghi_(docLai) {                                             // docLai: đọc thẳng Script Property (khi sửa)
+  if (NGHI_BO_NHO_ && !docLai) return NGHI_BO_NHO_;
+  let a = []; try { a = JSON.parse(P().getProperty('NGAY_NGHI') || '[]'); } catch (e) { a = []; }
+  NGHI_BO_NHO_ = (Array.isArray(a) ? a : []).filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x); });
+  return NGHI_BO_NHO_;
+}
+function ghiNghi_(a) {
+  const bo = ngayVN(Date.now() - 40 * 86400000);
+  a = a.filter(function (x, i) { return /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= bo && a.indexOf(x) === i; }).sort().slice(-100);
+  P().setProperty('NGAY_NGHI', JSON.stringify(a)); NGHI_BO_NHO_ = a; return a;
+}
+function laNgayNghi_(t) { return docNghi_().indexOf(ngayVN(t)) !== -1; }
+function nghiChoMay_() { const tu = ngayVN(Date.now() - 2 * 86400000); return docNghi_().filter(function (x) { return x >= tu; }).slice(0, 60); }
+function chuNgay_(x) { const d = new Date(x + 'T12:00:00+07:00'); return x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4) + ' (' + ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][d.getUTCDay()] + ')'; }
+// 1.3.1: công tắc tin ĐÃ QUÁ HẠN vào nhóm (mặc định tắt) + mã cài đặt do anh Cao tự đặt (chỉ lưu bản băm).
+function baoGapNhom_() { try { return P().getProperty('CAI_GAP_NHOM') !== '0'; } catch (e) { return true; } }
+function baoQuaHanNhom_() { try { return P().getProperty('CAI_QH_NHOM') === '1'; } catch (e) { return false; } }
+function bamMaCai_(ma) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'tdg-noi-tong|' + String(ma), Utilities.Charset.UTF_8)); }
+// Gọi từ trang (google.script.run). viec: 'dat_ma' (lần đầu, chưa có mã) | 'qh' (giá trị 1/0). Sai mã 5 lần/giờ thì khoá 1 giờ.
+function caiDatNoiTong(viec, ma, giaTri) {
+  const p = P(), c = CacheService.getScriptCache(), sai = Number(c.get('CAI_SAI') || 0);
+  if (sai >= 5) return { ok: false, loi: 'Nhập sai mã quá 5 lần, thử lại sau 1 giờ.' };
+  ma = String(ma || '');
+  if (viec === 'dat_ma') {
+    if (p.getProperty('CAI_MA')) return { ok: false, loi: 'Đã có mật khẩu admin.' };
+    if (ma.length < 6) return { ok: false, loi: 'Mật khẩu cần ít nhất 6 ký tự.' };
+    p.setProperty('CAI_MA', bamMaCai_(ma)); nk('cai_dat', 'trang nơi tổng', 'mã cài đặt', 'đặt mã lần đầu');
+    return { ok: true, chu: 'Đã đặt mật khẩu admin. Nhập lại để mở khoá.', html: htmlCaiDatThan_(), datMa: 1 };
+  }
+  const bam = p.getProperty('CAI_MA');
+  if (!bam) return { ok: false, loi: 'Chưa có mật khẩu admin: đặt mật khẩu trước.' };
+  // 1.3.2: trang chỉ giữ vé tạm "tok:<uuid>" (cache 30 phút) sau khi mở khoá, không giữ mật khẩu.
+  if (/^tok:/.test(ma)) {
+    if (!c.get('CAI_TOK|' + ma.slice(4))) return { ok: false, loi: 'Hết phiên mở khoá, nhập lại mật khẩu admin.', khoa: 1 };
+    c.put('CAI_TOK|' + ma.slice(4), '1', 1800);
+  } else if (bamMaCai_(ma) !== bam) { c.put('CAI_SAI', String(sai + 1), 3600); nk('cai_dat', 'trang nơi tổng', 'sai mật khẩu', 'lần ' + (sai + 1)); return { ok: false, loi: 'Sai mật khẩu admin.' }; }
+  if (viec === 'mo_khoa') {
+    const tok = Utilities.getUuid(); c.put('CAI_TOK|' + tok, '1', 1800); nk('cai_dat', 'trang nơi tổng', 'mở khoá', '30 phút');
+    return { ok: true, chu: 'Đã mở khoá (30 phút, tải lại trang là khoá lại).', tok: 'tok:' + tok };
+  }
+  if (viec === 'nghi_them') {
+    const m2 = /^(\d{4}-\d{2}-\d{2})(?:\|(\d{4}-\d{2}-\d{2}))?$/.exec(String(giaTri || ''));
+    if (!m2) return { ok: false, loi: 'Ngày không hợp lệ.' };
+    const tu = m2[1], den = m2[2] || m2[1];
+    if (den < tu) return { ok: false, loi: '"Đến ngày" phải sau "Từ ngày".' };
+    const them = []; let t = new Date(tu + 'T12:00:00+07:00').getTime();
+    while (ngayVN(t) <= den && them.length < 32) { them.push(ngayVN(t)); t += 86400000; }
+    if (them.length > 31) return { ok: false, loi: 'Mỗi lần thêm tối đa 31 ngày.' };
+    const a = ghiNghi_(docNghi_(true).concat(them));
+    nk('cai_dat', 'trang nơi tổng', 'thêm ngày nghỉ', tu + (den !== tu ? ' → ' + den : ''));
+    return { ok: true, chu: 'Đã thêm ngày nghỉ ' + chuNgay_(tu) + (den !== tu ? ' → ' + chuNgay_(den) : '') + '. Máy nhận trong khoảng 1–5 phút.', html: htmlCaiDatThan_() };
+  }
+  if (viec === 'nghi_xoa') {
+    const x = String(giaTri || '');
+    if (docNghi_(true).indexOf(x) < 0) return { ok: false, loi: 'Không có ngày này.' };
+    ghiNghi_(docNghi_(true).filter(function (y) { return y !== x; }));
+    nk('cai_dat', 'trang nơi tổng', 'xoá ngày nghỉ', x);
+    return { ok: true, chu: 'Đã xoá ngày nghỉ ' + chuNgay_(x) + '.', html: htmlCaiDatThan_() };
+  }
+  if (viec === 'gap') {
+    const bat = String(giaTri) === '1';
+    if (bat) p.deleteProperty('CAI_GAP_NHOM'); else p.setProperty('CAI_GAP_NHOM', '0');
+    nk('cai_dat', 'trang nơi tổng', 'tin CÒN 15 PHÚT vào nhóm', bat ? 'BẬT' : 'TẮT');
+    return { ok: true, chu: 'Tin còn 15 phút vào nhóm: ' + (bat ? 'BẬT' : 'TẮT') + '. Máy nhận trong khoảng 1–5 phút.', gap: bat ? 1 : 0, html: htmlCaiDatThan_() };
+  }
+  if (viec === 'qh') {
+    const bat = String(giaTri) === '1';
+    if (bat) p.setProperty('CAI_QH_NHOM', '1'); else p.deleteProperty('CAI_QH_NHOM');
+    nk('cai_dat', 'trang nơi tổng', 'tin ĐÃ QUÁ HẠN vào nhóm', bat ? 'BẬT' : 'TẮT');
+    return { ok: true, chu: 'Tin ĐÃ QUÁ HẠN vào nhóm: ' + (bat ? 'BẬT' : 'TẮT') + '. Máy nhận trong khoảng 1–5 phút.', qh: bat ? 1 : 0, html: htmlCaiDatThan_() };
+  }
+  return { ok: false, loi: 'Việc lạ.' };
+}
+// 1.3.2: khung Cài đặt cuối trang. Thân (htmlCaiDatThan_) hiện trạng thái + nút (khoá tới khi mở bằng mật khẩu admin);
+// ô mật khẩu admin nằm cuối cùng của trang. Làm mới 20 giây/lần không đụng khung này (nằm ngoài #vung).
+function htmlCaiDatThan_() {
+  const qh = baoQuaHanNhom_(), gap = baoGapNhom_(), hn = ngayVN(Date.now() - 7 * 86400000);
+  const ds = docNghi_().filter(function (x) { return x >= hn; });
+  return '<p>Tin <b>ĐÃ QUÁ HẠN</b> vào nhóm Lark: <b class="' + (qh ? 'loi' : 'ok') + '">' + (qh ? 'BẬT' : 'TẮT (chỉ hiện ở nơi tổng)') + '</b>'
+    + ' <button class="cdk" disabled onclick="cdGui(\'qh\',' + (qh ? 0 : 1) + ')">' + (qh ? 'Tắt' : 'Bật') + '</button>'
+    + '<br>Tin <b>CÒN 15 PHÚT</b> tới hạn vào nhóm Lark: <b class="' + (gap ? 'ok' : 'loi') + '">' + (gap ? 'BẬT' : 'TẮT (chỉ hiện ở nơi tổng)') + '</b>'
+    + ' <button class="cdk" disabled onclick="cdGui(\'gap\',' + (gap ? 0 : 1) + ')">' + (gap ? 'Tắt' : 'Bật') + '</button>'
+    + '<br><small class="xam">Tin đơn mới, tin huỷ, tin hệ thống luôn gửi nhóm như cũ.</small></p>'
+    + '<p><b>Ngày nghỉ không tính hạn</b> <small class="xam">(hạn rơi ngày này hoặc Chủ nhật: không báo tin quá hạn / còn 15 phút, bảng ghi "không tính")</small><br>'
+    + (ds.length ? ds.map(function (x) { return '<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 6px;border:1px solid #ddd;border-radius:6px">'
+        + chuNgay_(x) + ' <button class="cdk" disabled title="Xoá" onclick="cdGui(\'nghi_xoa\',\'' + x + '\')">✕</button></span>'; }).join('')
+      : '<small class="xam">Chưa có ngày nào.</small>')
+    + '<br>Từ <input type="date" id="cdtu" class="cdk" disabled> đến <input type="date" id="cdden" class="cdk" disabled> <small class="xam">(1 ngày thì bỏ trống "đến")</small> '
+    + '<button class="cdk" disabled onclick="cdThemNghi()">Thêm ngày nghỉ</button></p>';
+}
+function htmlCaiDat_() {
+  const coMa = !!P().getProperty('CAI_MA');
+  return '<h3>Cài đặt</h3><div style="background:#fff;padding:10px 12px;border-radius:8px"><div id="cdthan">' + htmlCaiDatThan_() + '</div>'
+    + '<p><small id="cdkq"></small></p></div>'
+    + '<div id="cdmk" style="margin:14px 0 24px;padding:10px 12px;border-top:1px solid #ddd">'
+    + (coMa
+      ? '<b>Mật khẩu admin</b> <small class="xam">(mở khoá để đổi cài đặt)</small><br><input id="cdma" type="password" placeholder="Mật khẩu admin" autocomplete="current-password" onkeydown="if(event.key===\'Enter\')cdMo()"> <button onclick="cdMo()">Mở khoá</button> <small id="cdtt" class="xam">Đang khoá</small>'
+      : '<b>Đặt mật khẩu admin</b> <small class="xam">(lần đầu, ít nhất 6 ký tự)</small><br><input id="cdma" type="password" placeholder="Mật khẩu mới" autocomplete="new-password"> <button onclick="cdDat()">Đặt mật khẩu</button> <small id="cdtt" class="xam">Chưa có mật khẩu</small>')
+    + '</div>'
+    + '<script>var CD_VE="";function cdMoNut(b){var a=document.querySelectorAll(".cdk");for(var i=0;i<a.length;i++)a[i].disabled=!b;}'
+    + 'function cdKq(k){var o=document.getElementById("cdkq");o.textContent=k.ok?k.chu:k.loi;o.className=k.ok?"ok":"loi";}'
+    + 'function cdChay(v,ma,g,xong){var o=document.getElementById("cdkq");o.textContent="Đang lưu…";o.className="";google.script.run.withSuccessHandler(xong).withFailureHandler(function(e){o.textContent="Lỗi: "+e;o.className="loi";}).caiDatNoiTong(v,ma,g);}'
+    + 'function cdDat(){cdChay("dat_ma",document.getElementById("cdma").value,"",function(k){cdKq(k);if(k.ok)setTimeout(function(){location.reload();},1500);});}'
+    + 'function cdMo(){var i=document.getElementById("cdma");cdChay("mo_khoa",i.value,"",function(k){cdKq(k);i.value="";if(k.ok){CD_VE=k.tok;cdMoNut(true);document.getElementById("cdtt").textContent="Đã mở khoá";setTimeout(function(){CD_VE="";cdMoNut(false);document.getElementById("cdtt").textContent="Đã khoá lại (hết 30 phút)";},1790000);}});}'
+    + 'function cdGui(v,g){if(!CD_VE){cdKq({ok:false,loi:"Nhập mật khẩu admin ở cuối trang để mở khoá."});return;}cdChay(v,CD_VE,g,function(k){cdKq(k);if(k.khoa){CD_VE="";cdMoNut(false);document.getElementById("cdtt").textContent="Đang khoá";}if(k.ok&&k.html){document.getElementById("cdthan").innerHTML=k.html;cdMoNut(true);}});}'
+    + 'function cdThemNghi(){var tu=document.getElementById("cdtu").value,den=document.getElementById("cdden").value;if(!tu){cdKq({ok:false,loi:"Chọn ngày."});return;}cdGui("nghi_them",tu+(den&&den!==tu?"|"+den:""));}</script>';
+}
+function hanMienChu_(han) { return laChuNhat_(han) ? 'CN · không tính' : 'Ngày nghỉ · không tính'; }
 /* 1.2 (E7): GẤP / QUÁ HẠN DỰ PHÒNG. Chỉ khi máy của shop MẤT TÍN HIỆU (máy còn sống thì máy tự nhắc, không gửi trùng).
    Như máy kiemTraGap: đơn đã báo nhóm, còn chờ xử lý (Nhanh.vn chưa có carrierCode, trạng thái chưa xong), còn ≤ 15 phút tới hạn
    -> 1 tin "(GẤP) … chỉ còn N phút" (gọi @Tất cả) hoặc "ĐÃ QUÁ HẠN" nếu đã quá; mỗi đơn 1 lần (GAP| + bảng đơn gap/qh);
@@ -999,11 +1177,21 @@ function gapDuPhong_(now, tatCa) {
     const conLai = han - now;
     if (conLai > DP.CANH_BAO_TRUOC_PHUT * 60000) return;
     if (mayDangCanh_(tatCa, now, r.s, r.h)) return;                 // máy còn tín hiệu: máy lo
-    if (DP.BO_GAP_CHU_NHAT && laChuNhat_(han)) {
-      if (!c.get('GAPCN|' + m)) { c.put('GAPCN|' + m, '1', 21600); nk('gap_bo', 'nơi tổng', r.h + ' ' + tenSan(r.s), m + ' · hạn ' + ngayGio(han) + ' rơi Chủ nhật, bỏ GẤP như máy'); }
+    if ((DP.BO_GAP_CHU_NHAT && laChuNhat_(han)) || laNgayNghi_(han)) {
+      if (!c.get('GAPCN|' + m)) { c.put('GAPCN|' + m, '1', 21600); nk('gap_bo', 'nơi tổng', r.h + ' ' + tenSan(r.s), m + ' · hạn ' + ngayGio(han) + (laNgayNghi_(han) ? ' rơi ngày nghỉ đã nhập' : ' rơi Chủ nhật') + ', bỏ GẤP như máy'); }
       return;
     }
     const loai = conLai <= 0 ? 'qh' : 'gap', phut = Math.max(1, Math.ceil(conLai / 60000));
+    if (loai === 'gap' && !baoGapNhom_()) {   // 1.3.1: công tắc tin còn 15 phút tắt
+      c.put('GAP|' + m, '1', 21600); donSua(m, false, function (x) { if (!x.gap) x.gap = phut; });
+      nk('gap_im', 'nơi tổng', r.h + ' ' + tenSan(r.s), m + ' · còn ' + phut + ' phút · công tắc tắt: không gửi nhóm');
+      return;
+    }
+    if (loai === 'qh' && !baoQuaHanNhom_()) {   // 1.3.1: công tắc tắt -> quá hạn chỉ ở nơi tổng
+      c.put('GAP|' + m, '1', 21600); donSua(m, false, function (x) { if (!x.qh) x.qh = now; });
+      nk('qua_han_im', 'nơi tổng', r.h + ' ' + tenSan(r.s), m + ' · hạn ' + ngayGio(han) + ' · công tắc tắt: không gửi nhóm');
+      return;
+    }
     const kq = guiDuPhong_('nơi tổng (GẤP)', tinDuPhong_(loai, { ma: m, san: r.s, shop: r.h, phut: phut }), m);
     nk('gap_du_phong', 'nơi tổng', r.h + ' ' + tenSan(r.s), m + ' · ' + (loai === 'qh' ? 'QUÁ HẠN' : 'GẤP còn ' + phut + ' phút') + ' · hạn ' + ngayGio(han)
       + ' · máy mất tín hiệu · Nhanh.vn ' + t[0] + ' chưa có carrierCode · ' + (kq.ok ? (kq.gui_lai ? 'xếp gửi lại' : kq.trung ? 'trùng, đã có' : 'đã gửi') : 'lỗi ' + kq.loi));
@@ -1454,7 +1642,7 @@ function doGet(e) {
   const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nơi tổng canh đơn</title><base target="_top">'
     + '<style>body{font:15px system-ui,sans-serif;margin:16px;color:#151311;background:#f4f2ee}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}.ok{color:#14853b;font-weight:700}.loi{color:#c0341d;font-weight:700}.xam{color:#8a857d}.cam{color:#b86e00;font-weight:700}tr.may{cursor:pointer}tr.may:hover{background:#faf7f2}tr.ct>td{background:#faf8f4;padding:4px 8px 12px 28px}tr.ct table{background:transparent}tr.ct td,tr.ct th{border-bottom:1px solid #eee;padding:4px 8px;font-size:14px}.canh{background:#fdecea;border:1px solid #c0341d;padding:8px 12px;margin:8px 0}table.don td,table.don th{padding:6px;font-size:14px;vertical-align:top}a.nut{display:inline-block;background:#1d5fc0;color:#fff;padding:4px 10px;border-radius:6px;text-decoration:none;font-size:14px}</style></head><body>'
     + '<h2>Nơi tổng canh đơn hoả tốc</h2><div id="vung">' + htmlVung_(now, tatCa, gh, false) + '</div>'
-    + '<p><small id="loilm" class="loi"></small></p>' + scriptLamMoi_() + '</body></html>';
+    + '<p><small id="loilm" class="loi"></small></p>' + htmlCaiDat_() + scriptLamMoi_() + '</body></html>';
   return HtmlService.createHtmlOutput(html).setTitle('Nơi tổng canh đơn');
 }
 // 1.1.2: phần trang tự làm mới (dòng kiểm + bảng máy + Nhanh.vn API + ghép). chiDoc = không ghi gì, không gọi mạng.
@@ -2463,6 +2651,7 @@ function donGhiTin(may, dich, text, kieu, loi) {
     const sh = /\(\d+ đơn hoả tốc (.+?):/.exec(s), daLen = kieu === 'b';
     maDon(s).forEach(function (ma) { donSua(ma, daLen, function (r) {
       r.xl = Number(m[1]);
+      if (r.xl > 0 && !r.xlt) r.xlt = now;   // 1.3.1: giờ in
       if (sh) { if (r.s === '?') r.s = sanTen(sh[1]) || '?'; if (r.h === '?') r.h = shopTen(sh[1]) || '?'; }
       if (daLen && !r.b) r.b = now;
       donTinHieu(r, may.ten, kieu, now);
@@ -2506,7 +2695,7 @@ function donTrangThai(tatCa, r, now) {
   else if (r.xl > 0) t = '<span class="ok">✅ xử lý ' + r.xl + ' phút</span>';
   else if (r.xl === -2) t = '<span class="ok">✅ đã xử lý (Nhanh.vn)</span>';
   else if (r.xl) t = '<span class="ok">✅ đã xử lý</span>';
-  else if (r.b) t = '<span class="cam">🔥 đã báo</span>' + (r.han && now > r.han ? ' <span class="loi">(quá giờ hạn)</span>' : '');
+  else if (r.b) t = '<span class="cam">🔥 đã báo</span>' + (r.han && now > r.han && !hanMien_(r.han) ? ' <span class="loi">(quá giờ hạn)</span>' : '');
   else if (r.ng[0] && r.ng[0][2] === 'x') t = '<span class="cam">🔥 đã báo</span>';
   else t = '<span class="cam">⏳ chờ máy sàn</span>';
   if (r.gap && !r.xl && !r.huy) t += ' <span class="loi">GẤP</span>';
@@ -2522,14 +2711,22 @@ function donHang(tatCa, r, now, coNgay) {
     return i === 0 ? '<b>' + chu + '</b>' : chu;
   }).join(', ');
   return '<tr><td>' + donTrangThai(tatCa, r, now) + '</td><td>' + esc(r.h) + ' ' + esc(tenSan(r.s)) + '</td><td>' + esc(r.m) + (r.vc ? '<br><small class="xam">' + esc(r.vc) + '</small>' : '')
-    + '</td><td>' + esc(r.sp || '—') + '</td><td>' + g(r.tc) + (r.tt ? '<br><small>TT ' + g(r.tt) + '</small>' : '') + '</td><td>' + g(r.b) + '</td><td>' + g(r.han) + '</td><td>' + th + '</td></tr>';
+    + '</td><td>' + esc(r.sp || '—') + '</td><td>' + g(r.tc) + (r.tt ? '<br><small>TT ' + g(r.tt) + '</small>' : '') + '</td><td>' + g(r.b) + '</td><td>' + g(donGioIn_(r)) + '</td><td>' + (r.han && hanMien_(r.han) ? '<span class="xam">' + hanMienChu_(r.han) + '</span>' : g(r.han)) + '</td><td>' + th + '</td></tr>';
 }
-const DON_DAU = '<tr><th>Trạng thái</th><th>Shop</th><th>Mã đơn</th><th>Sản phẩm</th><th>Đặt / TT</th><th>Báo nhóm</th><th>Hạn</th><th>Tín hiệu (đậm = thấy đầu tiên)</th></tr>';
+const DON_DAU = '<tr><th>Trạng thái</th><th>Shop</th><th>Mã đơn</th><th>Sản phẩm</th><th>Đặt / TT</th><th>Báo nhóm</th><th>Giờ in</th><th>Hạn</th><th>Tín hiệu (đậm = thấy đầu tiên)</th></tr>';
+// 1.3.1: giờ in = lúc máy thấy đơn đã xử lý. Ưu tiên giờ nơi tổng nhận tin ĐÃ XỬ LÝ (xlt); đơn cũ: mốc + số phút (máy làm tròn lên,
+// nên lệch ≤ 1 phút so với lúc máy thấy). Không có số phút thật (chưa xử lý, -1 tin gộp trước 7:40, -2 chỉ Nhanh.vn) -> trống.
+function donGioIn_(r) {
+  if (!r || !(r.xl > 0)) return 0;
+  if (r.xlt) return r.xlt;
+  const goc = gocBang_(r);
+  return goc ? goc + r.xl * 60000 : 0;
+}
 function donSapXep(o) { return Object.keys(o).map(function (k) { return o[k]; }).sort(function (a, b) { return (b.tc || b.b || 0) - (a.tc || a.b || 0); }); }
 function htmlDonHomNay(now, tatCa) {
   const ds = donSapXep(donDocNgay(tatCa, ngayVN(now)));
   return '<h3>Đơn hoả tốc hôm nay (' + ds.length + ') · <a class="nut" href="' + urlApp() + '?xem=don">Lịch sử 30 ngày</a></h3>'
-    + '<table class="don">' + DON_DAU + (ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm nay chưa có đơn hoả tốc nào.</td></tr>') + '</table>'
+    + '<table class="don">' + DON_DAU + (ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=9 class="xam">Hôm nay chưa có đơn hoả tốc nào.</td></tr>') + '</table>'
     + htmlDonHomQua_(now, tatCa);
 }
 // 1.2.9: bảng "hôm qua" (anh Cao 26/12: đơn 18h–24h tối qua sáng vào làm không thấy). Giờ đặt = tc, không có thì giờ báo / tín hiệu đầu.
@@ -2545,7 +2742,7 @@ function htmlDonHomQua_(now, tatCa) {
   const q = donHomQuaTom_(now, tatCa), ngay = q.ng.slice(8) + '/' + q.ng.slice(5, 7);
   const tom = q.ds.length ? q.ds.length + ' đơn · từ 18:00: ' + q.tu18 + ' · chưa thấy xử lý: ' + q.chuaXl + (q.huy ? ' · huỷ: ' + q.huy : '') : '';
   return '<h3>Đơn hoả tốc hôm qua ' + ngay + ' (' + q.ds.length + ')</h3>' + (tom ? '<p>' + tom + '</p>' : '')
-    + '<table class="don">' + DON_DAU + (q.ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=8 class="xam">Hôm qua không có đơn hoả tốc nào.</td></tr>') + '</table>';
+    + '<table class="don">' + DON_DAU + (q.ds.map(function (r) { return donHang(tatCa, r, now, false); }).join('') || '<tr><td colspan=9 class="xam">Hôm qua không có đơn hoả tốc nào.</td></tr>') + '</table>';
 }
 // 1.2.4: tải bảng đơn 30 ngày dạng chữ (mỗi dòng: ngày, mã, JSON bản ghi) – cùng dữ liệu trang "Lịch sử 30 ngày", để đối chiếu từng đơn.
 function taiDon_(tatCa) {
