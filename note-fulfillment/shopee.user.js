@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Note fulfillment shopee
 // @namespace    sonmochuong.notefulfillment
-// @version      1.0.3
+// @version      1.0.4
 // @description  PC in đơn (đóng gói/in đơn): banner nhỏ gọn giữa-trên màn hình báo đơn hoả tốc, đơn có Note, đơn có mã số lượng ≥10, đơn giá trị ≥3 triệu + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab. Có tự kiểm tra để không bỏ sót.
 // @match        https://banhang.shopee.vn/*
 // @run-at       document-idle
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const BAN_NAY = '1.0.3';   // 1.0.3 (29/12): đơn "Mua 2 giảm" ghi đúng tên phân loại + số món (đọc lại đơn đã nhớ); tên tab ghép một nơi với canh đơn.
+  const BAN_NAY = '1.0.4';   // 1.0.4 (29/12, anh Cao): ô tin nhắn của khách dài gấp đôi (khung rộng tối đa 1100px thay 680px), quá dài vẫn cắt "…". // 1.0.3 (29/12): đơn "Mua 2 giảm" ghi đúng tên phân loại + số món (đọc lại đơn đã nhớ); tên tab ghép một nơi với canh đơn.
   if (window.__NOTE_FULFILLMENT) {
     const banKia = window.__NOTE_FULFILLMENT === true ? 'bản cũ' : 'bản ' + window.__NOTE_FULFILLMENT;
     console.log('%c[Note fulfillment ' + BAN_NAY + ']', 'color:#ee4d2d;font-weight:bold',
@@ -609,7 +609,7 @@
 
   const CSS = `
     #ntf-box{position:fixed;top:8px;left:50%;transform:translateX(-50%);
-      z-index:2147483600;max-width:min(680px,80vw);width:max-content;
+      z-index:2147483600;max-width:min(1100px,94vw);width:max-content;
       font-family:system-ui,-apple-system,"Segoe UI","Helvetica Neue",Roboto,arial,
       "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji","Segoe UI Symbol",sans-serif}
     /* Bản 3.3: khung ngoài theo màu loại gấp nhất, mỗi dòng mang màu loại của nó */

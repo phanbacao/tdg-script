@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Note fulfillment tiktok
 // @namespace    sonmochuong.ntt
-// @version      1.0.2
+// @version      1.0.3
 // @description  PC in đơn — TikTok Shop: banner cảnh báo giữa-trên màn hình (hoả tốc, Note khách, Note shop, SL nhiều, giá trị cao) + tô màu và dải Note trên bảng đơn + đèn trạng thái + số đơn trên tên tab. Không in, không có nút Báo lỗi.
 // @match        https://seller-vn.tiktok.com/*
 // @run-at       document-start
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.2';   // 1.0.2 (29/12): tên tab ghép một nơi với canh đơn (cùng trang không còn dài dần)
+  const PHIEN_BAN = '1.0.3';   // 1.0.3 (29/12, anh Cao): ô tin nhắn của khách dài gấp đôi (khung rộng tối đa 1160px thay 720px), quá dài vẫn cắt "…". // 1.0.2 (29/12): tên tab ghép một nơi với canh đơn (cùng trang không còn dài dần)
   const TEN_SCRIPT = 'Note fulfillment tiktok';
 
   if (window.__NOTE_FULFILLMENT_TIKTOK) {
@@ -583,7 +583,7 @@
       50%{border-color:var(--ts,#ff5252);
         box-shadow:0 8px 24px rgba(0,0,0,.25),0 0 22px 5px color-mix(in srgb,var(--tc,#d32f2f) 45%,transparent)}}
     #ntt-banner{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2147483600;
-      max-width:min(720px,82vw);width:max-content;font-family:__FONT__}
+      max-width:min(1160px,94vw);width:max-content;font-family:__FONT__}
     #ntt-banner .ntt-rows{border:3px solid var(--tc,#d32f2f);border-radius:12px;background:#fff;
       padding:6px 8px;max-height:26vh;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.32);
       animation:nttChop .9s ease-in-out infinite}

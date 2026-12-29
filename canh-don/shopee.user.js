@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn Shopee 🟠
 // @namespace    sonmochuong
-// @version      1.3
+// @version      1.3.1
 // @description  1 bản cho cả 2 shop Shopee (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn + chưa in nhãn → nơi tổng → Lark. Tab Shopee đóng/treo thì chạy ké trên trang mượn (TikTok, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://banhang.shopee.vn/*
 // @match        https://accounts.shopee.vn/*
@@ -321,7 +321,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.3'; // 1.3 (29/12): đơn "Mua 2 giảm" (combo) ghi đúng tên phân loại + SKU + số món thật (trước ghi tên sản phẩm x1); tên tab ghép một nơi với Note fulfillment (cùng trang không còn dài dần); nút Lưu bảng tên máy ép màu đọc được. // 1.2.9 (29/12): NHỊP DÀY — có đơn hoả tốc cần theo dõi (chưa giao shipper) thì đọc 10 giây/lần, sổ theo dõi tra 10 giây; vòng lỗi thì tự lùi 60 giây trong 30 phút, lỗi tiếp thì về nhịp thường tới hết ngày + báo nhóm hệ thống. // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48). // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.3.1'; // 1.3.1 (29/12): mẫu tin Lark mới anh Cao chốt (thẻ ngắn, dòng phụ chữ to, [shop] SMH🟠/THHX🟠, tên PHÂN LOẠI thay mã SKU, tin gộp đầu ngày "[SKU] x[n] · [mã]"); canh + báo đơn từ 7h30; 7h00–7h30 đọc thử sàn để nơi tổng báo lỗi sớm; ngoài giờ gửi tín hiệu 2,5 phút/lần để nơi tổng biết CAO PC mất mạng cả đêm. // 1.3 (29/12): đơn "Mua 2 giảm" (combo) ghi đúng tên phân loại + SKU + số món thật (trước ghi tên sản phẩm x1); tên tab ghép một nơi với Note fulfillment (cùng trang không còn dài dần); nút Lưu bảng tên máy ép màu đọc được. // 1.2.9 (29/12): NHỊP DÀY — có đơn hoả tốc cần theo dõi (chưa giao shipper) thì đọc 10 giây/lần, sổ theo dõi tra 10 giây; vòng lỗi thì tự lùi 60 giây trong 30 phút, lỗi tiếp thì về nhịp thường tới hết ngày + báo nhóm hệ thống. // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48). // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký ; Shopee: đơn vắng 2 lần đọc mới coi là rời danh sách, quá hạn đọc 5 trang + thử lại đơn đọc hỏng. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (xem MỚI Ở BẢN 1.1.4 đầu file). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -731,7 +731,8 @@
     // đó, có chữ ĐÃ HUỶ ở đầu (xem hàm tinDaHuy bên dưới).
 
     // ===== KHUNG GIỜ CANH: 7h45 -> 21h00 =====
-    GIO_BAT_DAU: 7, PHUT_BAT_DAU: 40,   // bản 9.8: 7h40 (trước là 7h45)
+    GIO_KIEM_LOI: 7, PHUT_KIEM_LOI: 0,   // 1.3.1 (anh Cao 29/12): từ 7h00 đọc thử sàn để báo sớm lỗi đăng xuất / không đọc được (chưa báo đơn)
+    GIO_BAT_DAU: 7, PHUT_BAT_DAU: 30,   // 1.3.1 (anh Cao 29/12): canh và báo đơn từ 7h30;   // bản 9.8: 7h40 (trước là 7h45)
     GIO_KET_THUC: 21, PHUT_KET_THUC: 0,
     NGAY_TRONG_TUAN: null, // null = mọi ngày, kể cả Chủ nhật
 
@@ -850,7 +851,8 @@
   const TRANG_THAI_DA_XU_LY = 2;   // order_to_ship_status = Đã xử lý
 
   const TEN = CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
-  const TEN_NGAN = CAU_HINH.VIET_TAT + ' 🟠';   // bản 9.0: tên ngắn trong tin Lark và ô trạng thái
+  const TEN_NGAN = CAU_HINH.VIET_TAT + ' 🟠';
+  const SHOP_THE = CAU_HINH.VIET_TAT + '🟠';   // 1.3.1: [shop] trong thẻ Lark mẫu mới (viết liền)   // bản 9.0: tên ngắn trong tin Lark và ô trạng thái
   const logGoc = (...a) => console.log('%c[hoả tốc ' + TEN + ']', 'color:#f60;font-weight:bold', ...a);
   const log = (...a) => { logGoc(...a); try { nkGhiLog(a); } catch (e) {} };   // bản 9.3: kèm nhật ký 7 ngày
   // 1.2.9 (29/12, anh Cao: "Shopee 10s, tiktok 10s và phần này chỉ check sau khi có đơn hoả tốc cần theo dõi (nghĩa là
@@ -1218,6 +1220,7 @@
       text: text, thu: 0, dich: heThong ? 'he_thong' : quaHan ? 'qua_han' : 'don',
     };
     if (them && them.gioXin) tinMoi.gioXin = String(them.gioXin);   // 1.2: giờ khách xin huỷ (dòng thân thẻ cam)
+    if (them && them.goc) tinMoi.goc = String(them.goc).slice(0, 600);   // 1.3.1: tin gốc của đơn (hàng, giờ đặt, ĐVVC) cho thẻ mẫu mới
     a.push(tinMoi);
     luuHangCho(a);
     log('xếp hàng gửi Lark:', text);
@@ -1275,37 +1278,79 @@
     const m = /^(\d+) đơn hoả tốc (.+?): ([\s\S]*?)\n(\d\d:\d\d) - (\d\d\/\d\d)\/\d{4} - (\S+?)(?: \(([^()]+)\))?$/.exec(s);
     return m ? { n: m[1], ten: m[2], hang: m[3].replace(/\n/g, ' '), gio: m[4], ngay: m[5], ma: m[6], vc: m[7] || '' } : null;
   }
+  // 1.3.1 (29/12, anh Cao chốt mẫu tin mới — canh-don/mau-tin/MAU-CHOT-2912.md): dòng 1 = tiêu đề thẻ (hiện được trên màn
+  // hình khoá). Cỡ chữ (anh Cao 29/12 15:37 sau khi xem thẻ thử): dòng 1 to như bản cũ = tiêu đề cỡ mặc định của Lark (đo thật
+  // 16px đậm, bằng dòng hàng 'heading' của thẻ cũ; trước để 'normal' chỉ 14px); dòng phụ ~80% dòng 1 = 'notation' (đo thật 12px,
+  // 75% — cỡ có sẵn gần 80% nhất, 'normal' 14px là 87,5%). Không có chữ "hoả tốc" trong thẻ (tin chữ thô vẫn giữ mẫu cũ để nơi
+  // tổng chống trùng). [shop] viết liền: SMH🟠 / THHX🟠 (Shopee), SMH⚫ / THHX⚫ (TikTok).
+  // nho = dòng phụ đặt trước (vd "@Tất cả", "Khách xin huỷ lúc 14:20"), cùng cỡ dòng phụ.
+  function the2(mau, tieuDe, dongTo, nho) {
+    const el = [];
+    if (nho) el.push({ tag: 'markdown', content: nho, text_size: 'notation' });
+    if (dongTo) el.push({ tag: 'markdown', content: dongTo, text_size: 'notation' });
+    return { msg_type: 'interactive', card: { schema: '2.0',
+      header: { template: mau, title: { tag: 'plain_text', content: tieuDe } },
+      body: { elements: el } } };
+  }
+  // dòng to của tin đơn: "[shop ]HH:mm dd/MM · MÃ · ĐVVC" (d = tachTinDon; thiếu phần nào thì bỏ phần đó, không để " · " thừa)
+  function dongDon(d, coShop) {
+    if (!d) return '';
+    const tm = /(?:^|\s*·\s*)thanh toán (\d\d:\d\d)$/.exec(d.vc || ''), vc = tm ? d.vc.slice(0, tm.index) : (d.vc || '');
+    const gio = d.gio ? d.gio + (d.ngay ? ' ' + d.ngay : '') : '';
+    const phan = [gio, d.ma, vc, tm ? 'thanh toán ' + tm[1] : ''].filter(Boolean).join(' · ');
+    return boMd((coShop ? SHOP_THE + ' ' : '') + phan);
+  }
+  // tên hàng cho tiêu đề: không đọc được hàng thì dùng mã đơn
+  function hangThe(d, ma) {
+    const h = d && d.hang && d.hang.indexOf(CAU_HINH.CHUA_DOC_DUOC_HANG) === -1 ? d.hang : '';
+    return h || ma || (d && d.ma) || '';
+  }
+  // tin 3 dòng ("ĐÃ HUỶ …" / "KHÁCH XIN HUỶ …" / tin gốc lưu ở hàng chờ) -> d
+  function tachTin3Dong(nd) {
+    let x = String(nd || '');
+    if (/\n\(/.test(x)) x = x.replace(/\n\(/, '\n').replace(/\)$/, '');   // thân tin huỷ bọc ngoặc: (HÀNG\nmốc (VC))
+    let g = x.split('\n');
+    if (g.length >= 3 && g[0].indexOf(':') === -1) g = [g[0] + ': ' + g[1]].concat(g.slice(2));
+    return tachTinDon(g.join('\n'));
+  }
+  function dongMay() { return gioPhut() + (MAY.ten ? ' · Máy ' + MAY.ten : ''); }
   // Bản 9.0/6.0: thẻ NGẮN — nhìn biểu tượng là biết. Script vẫn soạn tin chữ như cũ,
   // tới lúc gửi mới dựng thẻ; Lark từ chối thẻ thì gửi lại bằng tin chữ.
-  function dungThe(text, tin) {   // 1.2: tin = mục hàng chờ (lấy giờ khách xin huỷ)
+  // 1.3.1: bot nhóm hệ thống đòi từ khoá "Hệ thống" (đúng chữ hoa — thử thật 29/12: "hệ thống" thường bị từ chối 19024; Lark đọc cả
+  // tiêu đề, thân, nhãn). Thẻ hệ thống mẫu mới không còn chân "[Hệ thống]" -> gắn NHÃN "Hệ thống" nhỏ ở góc tiêu đề.
+  function dungThe(text, tin) {
+    const c = dungThe0(text, tin);
+    try { if (/^\[Hệ thống\] /.test(String(text || '')) && c.card && c.card.header) c.card.header.text_tag_list = [{ tag: 'text_tag', text: { tag: 'plain_text', content: 'Hệ thống' }, color: 'neutral' }]; } catch (e) {}
+    return c;
+  }
+  function dungThe0(text, tin) {   // 1.2: tin = mục hàng chờ (gioXin = giờ khách xin huỷ; 1.3.1: goc = tin gốc của đơn)
     const s = String(text || '').replace(/ \[(hoả tốc|Hệ thống|hạn)\]$/, '');
+    const goc = tin && tin.goc ? tachTin3Dong(tin.goc) : null;
     let m;
-    // --- tin nhóm Quá hạn / thử kết nối: "⏰ SMH 🟠 · 3 đơn chưa xử lý · hạn 12h · Quá hạn\n<mã>" ---
+    // --- tin nhóm Quá hạn / thử kết nối: "⏰ SMH 🟠 · 3 đơn chưa xử lý · hạn 12h · Quá hạn\n<mã>" (nhóm Quá hạn, giữ mẫu cũ) ---
     if ((m = /^(⏰|🚚|🖨|🧪) (.+)(?:\n([\s\S]*))?$/u.exec(s)) && (/hạn/.test(m[2]) || m[1] === '🖨' || m[1] === '🚚')) {
       const mau = m[1] === '⏰' ? 'orange' : m[1] === '🚚' ? 'blue' : m[1] === '🖨' ? 'red' : 'turquoise';
       return the(mau, m[1] + ' ' + m[2], '', m[3] ? m[3] : gioPhut());
     }
-    // --- tin hệ thống: 1 dòng "❌ SMH 🟠 · đăng xuất" ---
+    // --- tin hệ thống (nhóm Cao hệ thống): "❌SMH🟠 đăng xuất, cần đăng nhập lại" / "14:11 · Máy CAO PC" ---
     if ((m = /^\[Hệ thống\] (.+?) · (.+?) — ([\s\S]*)$/.exec(s))) {
-      const nd = m[3].replace(/\.$/, ''), chan = '[Hệ thống] ' + (MAY.ten ? MAY.ten + ' · ' : '') + gioPhut();
+      const nd = m[3].replace(/\.$/, ''), chan = dongMay();
       let r;
       if ((r = /^đã canh lại bình thường(?: \(gián đoạn khoảng (\d+) phút\))?(?: · (.+))?/.exec(nd)))
-        return the('green', '✅ ' + TEN_NGAN + ' · đã canh lại' + (r[1] ? ' · gián đoạn ' + r[1] + ' phút' : '') + (r[2] ? ' (' + r[2] + ')' : ''), '', chan);
-      if (/^🧪/.test(nd)) return the('blue', '🧪 ' + TEN_NGAN + ' · ' + nd.replace(/^🧪 /, ''), '', chan);
-      // bản 9.8: thẻ cho tin nhắc size / tự cập nhật
-      // bản 9.7.2: tin nhắc size là tin PHỤ -> tiêu đề riêng "… · Shop SMH Shopee", không dùng ❌/tên ngắn như tin lỗi quan trọng
+        return the2('green', '✅' + SHOP_THE + ' đã canh lại' + (r[1] ? ', nghỉ ' + r[1] + ' phút' : '') + (r[2] ? ' (' + r[2] + ')' : ''), boMd(chan));
+      if (/^🧪/.test(nd)) return the2('blue', '🧪' + SHOP_THE + ' ' + nd.replace(/^🧪 /, ''), boMd(chan));
+      // bản 9.8: thẻ cho tin nhắc size / tự cập nhật (tin PHỤ, giữ tiêu đề riêng "… · Shop SMH Shopee")
       const shopNs = 'Shop ' + CAU_HINH.VIET_TAT + ' ' + CAU_HINH.TEN_SAN;
       if ((r = /^💬 (\S+) · ([\s\S]+)$/.exec(nd))) return the('green', '💬 Đã nhắn nhắc size 8li · ' + shopNs, boMd(r[2]), chan, boMd(r[1]));
       if ((r = /^✋ (\S+) · ([\s\S]+?) — ([\s\S]+)$/.exec(nd))) return the('yellow', '✋ Nhắc size 8li cần nhắn tay · ' + shopNs, boMd(r[2] + ' — ' + r[3]), chan, boMd(r[1]));
       if ((r = /^nhắc size 8li: chưa gửi được tin cho đơn (\S+) \(([\s\S]+?)\)\. Cần nhắn tay cho khách: ([\s\S]+)$/.exec(nd)))
         return the('yellow', '💬 Nhắc size 8li chưa được gửi · ' + shopNs, boMd('Lý do: ' + r[2] + '\nCần nhắn tay cho khách: ' + r[3]), chan, boMd(r[1]));
-      if ((r = /^✅ đã tự cập nhật lên bản ([\d.]+)\s*(.*)$/.exec(nd))) return the('green', '✅ ' + TEN_NGAN + ' · đã lên ' + r[1], boMd(r[2]), chan);
-      if (/^⚠ GitHub đã có bản/.test(nd)) return the('orange', '⚠ ' + TEN_NGAN + ' · chưa tự cập nhật', boMd(nd.replace(/^⚠ /, '')), chan);
-      // 1.2.4 (anh Cao 26/12): tin ⚠ là tin THÔNG TIN (máy đã tự chạy tiếp, vd nạp nhanh lỗi -> chạy lại bản cài) -> thẻ vàng,
-      // không dùng thẻ đỏ ❌ "cần kiểm tra" (đỏ chỉ cho lỗi cần người: đăng xuất, xác minh, không đọc được dữ liệu…).
-      if (/^⚠ /.test(nd)) return the('yellow', '⚠ ' + TEN_NGAN + ' · lưu ý', boMd(vietHoaDau(nd.replace(/^⚠ /, ''))), chan);
+      if ((r = /^✅ đã tự cập nhật lên bản ([\d.]+)\s*(.*)$/.exec(nd))) return the2('green', '✅' + SHOP_THE + ' đã lên bản ' + r[1], boMd(chan));
+      if (/^⚠ GitHub đã có bản/.test(nd)) return the2('orange', '⚠️' + SHOP_THE + ' chưa tự cập nhật', boMd(chan), boMd(nd.replace(/^⚠ /, '')));
+      // 1.2.4: tin ⚠ là tin THÔNG TIN (máy đã tự chạy tiếp) -> thẻ vàng; thẻ đỏ chỉ cho lỗi cần người.
+      if (/^⚠ /.test(nd)) return the2('yellow', '⚠️' + SHOP_THE + ' lưu ý', boMd(chan), boMd(vietHoaDau(nd.replace(/^⚠ /, ''))));
       const ds = [
-        [/đăng xuất|mất phiên/, function () { return 'đăng xuất'; }],
+        [/đăng xuất|mất phiên/, function () { return 'đăng xuất, cần đăng nhập lại'; }],
         [/xác minh|captcha/i, function () { return 'cần xác minh'; }],
         [/^không đọc được dữ liệu (\d+) phút/, function (x) { return 'không đọc được ' + x[1] + ' phút'; }],
         [/tự khởi động lại/, function () { return 'tự sửa không được'; }],
@@ -1316,56 +1361,50 @@
       ];
       for (let i = 0; i < ds.length; i++) {
         const x = ds[i][0].exec(nd);
-        if (x) return the('carmine', '❌ ' + TEN_NGAN + ' · ' + ds[i][1](x), '', chan);
+        const nhac = /\(nhắc lần (\d+)\)/.exec(nd);
+        if (x) return the2('carmine', '❌' + SHOP_THE + ' ' + ds[i][1](x) + (nhac ? ' · nhắc lần ' + nhac[1] : ''), boMd(chan));
       }
-      return the('carmine', '❌ ' + TEN_NGAN + ' · cần kiểm tra', boMd(vietHoaDau(nd)), chan);
+      return the2('carmine', '❌' + SHOP_THE + ' cần kiểm tra', boMd(chan), boMd(vietHoaDau(nd)));
     }
-    // --- GẤP còn hạn: giữ thẻ như 8.4 (Cao chọn) ---
+    // --- 2. còn N phút (GẤP còn hạn): gọi @Tất cả ---
     if ((m = /^\(GẤP\) (\S+) (.+?) chỉ còn (\d+) phút để xử lý đơn hoả tốc/.exec(s))) {
-      return the('red', '🚨 GẤP ' + m[3] + ' phút · ' + TEN_NGAN,
-        /<at /.test(s) ? '<at id=all></at>' : '', 'Đơn hoả tốc sắp hết hạn xử lý', boMd(m[1]));
+      return the2('red', '🚨Còn ' + m[3] + ' phút: ' + hangThe(goc, m[1]), goc ? dongDon(goc, true) : boMd(SHOP_THE + ' ' + m[1]),
+        /<at /.test(s) ? '<at id=all></at>' : '');
     }
-    // --- QUÁ HẠN hoả tốc ---
+    // --- 3. quá hạn (công tắc nơi tổng đang tắt) ---
     if ((m = /^\(GẤP\) (\S+) (.+?) ĐÃ QUÁ HẠN/.exec(s))) {
-      return the('red', '⛔ ' + TEN_NGAN + ' · quá hạn · ' + m[1], '', 'Đơn hoả tốc đã quá hạn xử lý');
+      return the2('red', '⛔Quá hạn: ' + hangThe(goc, m[1]), goc ? dongDon(goc, true) : boMd(SHOP_THE + ' ' + m[1]));
     }
-    // --- bản 9.8: tin gộp — đơn hoả tốc đã xử lý trong lúc ngoài giờ canh ---
+    // --- 9. tin gộp — đơn đặt trong đêm, nhân sự đã xử lý trước giờ canh: mỗi đơn 1 dòng "[SKU] x[số lượng] · [mã đơn]" ---
     if ((m = /^✅ Trước (\S+) đã xử lý (\d+) đơn hoả tốc\n([\s\S]*)$/.exec(s)))
-      return the('green', '✅ Trước ' + m[1] + ' đã xử lý ' + m[2] + ' đơn hoả tốc · ' + TEN_NGAN, boMd(m[3]), 'Đơn phát sinh ngoài giờ canh, nhân sự đã xử lý xong');
-    // --- xử lý xong trong lúc giữ ---
+      return the2('green', '✅Trước ' + m[1] + ' đã xử lý ' + m[2] + ' đơn: ' + SHOP_THE, boMd(m[3]));
+    // --- 4. đã xử lý ---
     if ((m = /^ĐÃ XỬ LÝ trong vòng (\d+) phút \((\d+) đơn hoả tốc (.+?): ([\s\S]*) \| (\S+?)(?: \(([^()]+)\))?\)$/.exec(s))) {
-      return the('green', '✅ Đã xử lý trong ' + m[1] + ' phút · ' + m[4].replace(/\s*\n\s*/g, ', '), '',   // bản 9.4.4
-        m[5] + (m[6] ? ' · ' + m[6] : '') + ' · hoả tốc · ' + TEN_NGAN);
+      const d = goc || { ma: m[5], vc: m[6] || '' };
+      if (!d.vc && m[6]) d.vc = m[6];
+      const hang = m[4].replace(/\s*\n\s*/g, ', ');
+      return the2('green', '✅Đã xử lý sau ' + m[1] + ' phút: ' + (hang.indexOf(CAU_HINH.CHUA_DOC_DUOC_HANG) === -1 && hang ? hang : m[5]), dongDon(d, true));
     }
-    // --- 1.2: huỷ sau khi xử lý / khách xin huỷ (thân 3 dòng như tin ĐÃ HUỶ, hợp đồng 25/12) ---
+    // --- 5, 7, 8: khách xin huỷ / huỷ sau khi xử lý / giao thất bại (thân 3 dòng như tin ĐÃ HUỶ) ---
     if ((m = /^(ĐÃ HUỶ SAU KHI XỬ LÝ|KHÁCH XIN HUỶ|GIAO THẤT BẠI) /.exec(s))) {
       const nd = s.slice(m[0].length);
-      let g = nd.replace(/\n\(/, '\n').replace(/\)$/, '').split('\n');
-      if (g.length >= 3 && g[0].indexOf(':') === -1) g = [g[0] + ': ' + g[1]].concat(g.slice(2));
-      const d = tachTinDon(g.join('\n'));
-      const chan = d ? d.ma + (d.vc ? ' · ' + d.vc : '') + ' · hoả tốc · ' + TEN_NGAN : 'hoả tốc · ' + TEN_NGAN;
-      if (m[1] === 'KHÁCH XIN HUỶ') {
-        return the('orange', '⚠️ Khách xin huỷ' + (d ? ' · ' + d.hang : ''),
-          'Khách xin huỷ lúc ' + ((tin && tin.gioXin) || gioPhut()) + ' — kiểm tra trước khi giao' + (d ? '' : '\n' + boMd(nd)), chan);
-      }
-      if (m[1] === 'GIAO THẤT BẠI') {   // 1.2.1
-        return the('red', '↩️ Giao thất bại' + (d ? ' · ' + d.hang : ''), 'Đơn hoả tốc giao không thành, hàng hoàn về' + (d ? '' : '\n' + boMd(nd)), chan);
-      }
-      return the('grey', '❌ Đã huỷ sau khi xử lý' + (d ? ' · ' + d.hang : ''), d ? '' : boMd(nd), chan);
+      const d = tachTin3Dong(nd) || goc;
+      const ma = d ? '' : ((/\b([0-9A-Z]{14}|\d{18})\b/.exec(nd) || [])[1] || '');
+      const to = d ? dongDon(d, true) : boMd(SHOP_THE + ' ' + nd.replace(/\s*\n\s*/g, ' '));
+      if (m[1] === 'KHÁCH XIN HUỶ')
+        return the2('orange', '⚠️Khách xin huỷ: ' + hangThe(d, ma), to, 'Khách xin huỷ lúc ' + ((tin && tin.gioXin) || gioPhut()));
+      if (m[1] === 'GIAO THẤT BẠI') return the2('red', '↩️Giao thất bại: ' + hangThe(d, ma), to);   // 1.2.1
+      return the2('grey', '❌Đã huỷ sau xử lý: ' + hangThe(d, ma), to);
     }
-    // --- khách huỷ ---
+    // --- 6. khách huỷ ---
     if (/^ĐÃ HUỶ /.test(s)) {
-      let g = s.slice(7).replace(/\n\(/, '\n').replace(/\)$/, '').split('\n');
-      if (g.length >= 3 && g[0].indexOf(':') === -1) g = [g[0] + ': ' + g[1]].concat(g.slice(2));
-      const d = tachTinDon(g.join('\n'));
-      if (d) return the('grey', '❌ Đã huỷ · ' + d.hang, '', d.ma + (d.vc ? ' · ' + d.vc : '') + ' · hoả tốc · ' + TEN_NGAN);   // bản 9.4.4
-      return the('grey', '❌ đã huỷ', boMd(s.slice(7)), 'hoả tốc · ' + TEN_NGAN);
+      const d = tachTin3Dong(s.slice(7)) || goc;
+      if (d) return the2('grey', '❌Đã huỷ: ' + hangThe(d), dongDon(d, true));
+      return the2('grey', '❌Đã huỷ: ' + SHOP_THE, boMd(s.slice(7).replace(/\s*\n\s*/g, ' ')));
     }
-    // --- đơn mới ---
+    // --- 1. đơn mới: "🔥SMH🟠CUỘN CHUN MÀU TRẮNG,CÓ KIM x1" / "14:11 29/12 · 2612296KUC5WXF · SPX Instant" ---
     const d = tachTinDon(s);
-    if (d) return the('orange', '🔥 ' + TEN_NGAN + ' · ' + d.n + ' đơn', '',
-      (function () { const tm = /(?:^|\s*·\s*)thanh toán (\d\d:\d\d)$/.exec(d.vc || ''); const vc = tm ? d.vc.slice(0, tm.index) : d.vc;
-        return (tm ? 'đặt ' : '') + d.gio + ' ' + d.ngay + (tm ? ' · thanh toán ' + tm[1] : '') + ' · ' + d.ma + (vc ? ' · ' + vc : '') + ' · hoả tốc'; })(), boMd(d.hang));
+    if (d) return the2('orange', '🔥' + SHOP_THE + hangThe(d), dongDon(d, false));
     // --- không nhận ra mẫu: vẫn gửi thành thẻ chung ---
     const dong = s.split('\n');
     return the('turquoise', dong[0].slice(0, 90), boMd(dong.slice(1).join('\n')), '');
@@ -1463,6 +1502,36 @@
       });
     } catch (e) {}
   }
+  // 1.3.1 (anh Cao 29/12): (1) từ 7h00 tới giờ canh: 2 phút đọc thử sàn 1 lần, chỉ báo nơi tổng tình trạng (ok / đăng xuất /
+  // lỗi) để nơi tổng báo lỗi sớm — KHÔNG xử lý, KHÔNG báo đơn (đơn trước giờ canh vẫn vào tin gộp đầu ngày như cũ).
+  // (2) ngoài giờ: 2,5 phút gửi 1 tín hiệu 'ngoai_gio' để nơi tổng biết CAO PC còn mạng (mất mạng quá 10 phút báo cả đêm).
+  // Dự phòng: tín hiệu hỏng thì hubSong tự gửi lại lượt sau; đọc thử hỏng thì báo 'loi' như giờ canh.
+  function trongGioKiemSom() {
+    const d = new Date();
+    if (CAU_HINH.NGAY_TRONG_TUAN && CAU_HINH.NGAY_TRONG_TUAN.indexOf(d.getDay()) === -1) return false;
+    const p = d.getHours() * 60 + d.getMinutes();
+    return p >= ((CAU_HINH.GIO_KIEM_LOI || 7) * 60 + (CAU_HINH.PHUT_KIEM_LOI || 0)) && p < (CAU_HINH.GIO_BAT_DAU * 60 + CAU_HINH.PHUT_BAT_DAU);
+  }
+  function nhipDem() {
+    if (Date.now() - (HUB.demT || 0) < 150000) return;
+    HUB.demT = Date.now();
+    hubSong('ngoai_gio', 'ngoài giờ canh');
+  }
+  async function kiemSom() {
+    if (KE || Date.now() - (HUB.somT || 0) < 120000) { nhipDem(); return; }
+    if (typeof nghiDenKhi !== 'undefined' && Date.now() < nghiDenKhi) { nhipDem(); return; }
+    HUB.somT = Date.now(); HUB.demT = Date.now();
+    if (dangOTrangDangNhap()) { hubSong('dang_xuat', 'kiểm sớm'); return; }
+    if (navigator.onLine === false) return;
+    let ket;
+    try { ket = await layChiMucCoThuLai(); } catch (e) { ket = { loi: 'ngoai_le', chiTiet: String(e && e.message || e) }; }
+    if (ket && ket.loi) {
+      log('kiểm sớm: đọc thử hỏng', ket);
+      hubSong(ket.loi === 'khong_co_phien' ? 'dang_xuat' : ket.loi === 'can_xac_minh' ? 'xac_minh' : 'loi', 'kiểm sớm: ' + (ket.chiTiet || ket.loi));
+      return;
+    }
+    hubSong('ok', 'kiểm sớm');
+  }
   // Nơi tổng ngừng kiểm (trigger chết) quá 10 phút trong giờ canh -> báo thẳng nhóm hệ thống, 1 lần/giờ.
   function kiemNoiTong() {
     try {
@@ -1482,8 +1551,8 @@
     try { const c = JSON.parse(GM_getValue('cai_noi_tong', '') || '{}'); if (c && (c[k] === 0 || c[k] === 1)) return c[k] === 1; } catch (e) {}
     return k === 'gap';
   }
-  function guiGapTheoCongTac(k, text) {
-    if (congTacNT(k)) { guiLark(text); return; }
+  function guiGapTheoCongTac(k, text, goc) {
+    if (congTacNT(k)) { guiLark(text, undefined, undefined, goc ? { goc: goc } : undefined); return; }
     log((k === 'qh' ? 'quá hạn' : 'còn 15 phút') + ': công tắc nơi tổng TẮT -> không gửi nhóm, chỉ báo nơi tổng · ' + text);
     baoNoiTongIm('CÔNG TẮC TẮT: ' + text);
   }
@@ -2320,10 +2389,10 @@
         continue;
       }
       if (conLai <= 0) {
-        guiGapTheoCongTac('qh', CAU_HINH.MAU_TIN_QUA_HAN.replace('{ma}', ma).replace('{ten}', TEN));
+        guiGapTheoCongTac('qh', CAU_HINH.MAU_TIN_QUA_HAN.replace('{ma}', ma).replace('{ten}', TEN), h.tinHuy || h.tinDon);
       } else {
         const phut = Math.max(1, Math.ceil(conLai / 60000));
-        guiGapTheoCongTac('gap', CAU_HINH.MAU_TIN_GAP.replace('{ma}', ma).replace('{ten}', TEN).replace('{phut}', phut));
+        guiGapTheoCongTac('gap', CAU_HINH.MAU_TIN_GAP.replace('{ma}', ma).replace('{ten}', TEN).replace('{phut}', phut), h.tinHuy || h.tinDon);
       }
     }
   }
@@ -2492,11 +2561,13 @@
     let ra = [], coSuat = false;
     for (const it of items) {
       const sx = moRongSuat(it);
-      if (sx) { coSuat = true; sx.forEach((h) => ra.push({ ten: h.sku || h.ten, sl: h.sl, gia: h.gia })); continue; }
+      if (sx) { coSuat = true; sx.forEach((h) => ra.push({ ten: String(h.ten || h.sku).replace(/\s+/g, ' ').trim(), sl: h.sl, gia: h.gia })); continue; }   // 1.3.1: tên phân loại trước
       const im = it.item_model || {};
       const pr = it.product || {};
-      let ten = String(im.sku || '').trim();          // SKU phân loại
-      if (!ten) ten = String(im.name || '').trim();
+      // 1.3.1 (anh Cao 29/12): tin báo nhóm ghi TÊN PHÂN LOẠI (item_model.name, như trang Shopee), không phải mã SKU
+      // phân loại; thiếu tên thì dùng SKU, thiếu nữa thì tên sản phẩm (như cũ).
+      let ten = String(im.name || '').replace(/\s+/g, ' ').trim();   // tên phân loại Shopee hay có nhiều dấu cách liền nhau
+      if (!ten) ten = String(im.sku || '').trim();
       if (!ten) ten = String(pr.name || '').trim().slice(0, CAU_HINH.DO_DAI_TOI_DA_TEN);
       if (!ten) continue;
       const g = Number(it.order_price);
@@ -2772,7 +2843,7 @@
         if (!ct) continue;       // đọc hỏng: vòng sau thử lại (lúc đó không còn là đầu ngày -> bỏ qua im lặng)
         ghiDaThay(state, k, true);
         if (Number(ct.tao) * 1000 < truoc - 90000) continue;   // phát sinh trước lần canh cuối hôm trước
-        gop.push((ct.ma || k) + ' · ' + String(moTaHang(ct.hang) || '').replace(/\s*\n\s*/g, ', ') + (ct.dvvc ? ' · ' + ct.dvvc : ''));
+        gop.push((String(moTaHang(ct.hang) || '').replace(/\s*\n\s*/g, ', ') || CAU_HINH.CHUA_DOC_DUOC_HANG) + ' · ' + (ct.ma || k));   // 1.3.1: mẫu mới "[SKU] x[số lượng] · [mã đơn]"
         themTheoDoi(state, k, { ma: ct.ma || k, oid: String(x.order_id || ''), tinHuy: tinGocHuy(moTaHang(ct.hang), ct.ma || k, ct.tao, ct.dvvc) }, { lyDo: 'có trong tin gộp đầu ngày' });   // 1.2
         continue;
       }
@@ -2783,7 +2854,7 @@
       if (!ct) continue;       // đọc hỏng: vòng sau thử lại
       ghiDaThay(state, k, true);
       if (Number(ct.tao) * 1000 < truoc - 90000) continue; // đơn cũ, không phải đơn vừa có
-      guiLark(ghiPhut(tinDaXuLy(moTaHang(ct.hang), ct.ma || k, ct.dvvc), gocHan(ct)));
+      guiLark(ghiPhut(tinDaXuLy(moTaHang(ct.hang), ct.ma || k, ct.dvvc), gocHan(ct)), undefined, undefined, { goc: tinGocHuy(moTaHang(ct.hang), ct.ma || k, ct.tao, ct.dvvc) });
       themTheoDoi(state, k, { ma: ct.ma || k, oid: String(x.order_id || ''), tinHuy: tinGocHuy(moTaHang(ct.hang), ct.ma || k, ct.tao, ct.dvvc) }, { lyDo: 'xử lý nhanh, đã báo ĐÃ XỬ LÝ' });   // 1.2
     }
     if (gop.length) { log('đầu ngày: ' + gop.length + ' đơn hoả tốc đã xử lý ngoài giờ canh -> gửi 1 tin gộp'); guiLark('✅ Trước ' + nhanTruocGio() + ' đã xử lý ' + gop.length + ' đơn hoả tốc\n' + gop.join('\n')); }
@@ -3170,7 +3241,8 @@
         thongKe(stNgoai);
         baoCaoNgay(stNgoai);
         luuState(stNgoai);
-        capNhatO('ngoai_gio', 'ngoài giờ canh (' + nhanKhungGio() + ')');
+        capNhatO('ngoai_gio', 'ngoài giờ canh (' + nhanKhungGio() + ')' + (trongGioKiemSom() ? ' · đang kiểm sớm' : ''));
+        if (trongGioKiemSom()) await kiemSom(); else nhipDem();   // 1.3.1
         return;
       }
 
@@ -3262,7 +3334,7 @@
             themTheoDoi(state, k, h, { traNgay: pt.xinDau, lyDo: pt.xinDau ? 'đã xử lý, có dấu hiệu khách xin huỷ' : 'đã báo nhóm, đã xử lý' });   // 1.2
           } else themTheoDoi(state, k, h, { traNgay: true, chuaRo: true, lyDo: 'chưa xác minh được huỷ/xử lý' });   // 1.2 phương án B
         } else if (daHuy === false) {
-          guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma || k, ''), h.goc || h.tao));
+          guiLark(ghiPhut(h.tinXuLy || tinDaXuLy('', h.ma || k, ''), h.goc || h.tao), undefined, undefined, { goc: h.tinHuy || h.tinDon });
           themTheoDoi(state, k, h, { traNgay: pt.xinDau, lyDo: 'đã báo ĐÃ XỬ LÝ' });   // 1.2: nhóm đã thấy đơn qua tin ĐÃ XỬ LÝ
         } else if (daHuy === true && h.ma) {
           baoNoiTongIm('ĐÃ HUỶ trước khi báo: ' + h.ma);
@@ -4173,7 +4245,7 @@
         if (trongGioLamViec()) {
           hubSong('dang_xuat');   // bản 1.0.x: không điểm danh khi đã văng (để Healthchecks cũng báo)
           try { canhBaoDangXuat(); } catch (e) {}
-        }
+        } else if (trongGioKiemSom()) hubSong('dang_xuat', 'kiểm sớm'); else nhipDem();   // 1.3.1
         capNhatO('loi', 'ĐÃ BỊ ĐĂNG XUẤT — cần đăng nhập lại');
         setTimeout(nhipCho, 60000);
       })();
