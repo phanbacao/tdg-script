@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Note fulfillment tiktok
 // @namespace    sonmochuong.ntt
-// @version      1.0.1
+// @version      1.0.2
 // @description  PC in đơn — TikTok Shop: banner cảnh báo giữa-trên màn hình (hoả tốc, Note khách, Note shop, SL nhiều, giá trị cao) + tô màu và dải Note trên bảng đơn + đèn trạng thái + số đơn trên tên tab. Không in, không có nút Báo lỗi.
 // @match        https://seller-vn.tiktok.com/*
 // @run-at       document-start
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.0.1';
+  const PHIEN_BAN = '1.0.2';   // 1.0.2 (29/12): tên tab ghép một nơi với canh đơn (cùng trang không còn dài dần)
   const TEN_SCRIPT = 'Note fulfillment tiktok';
 
   if (window.__NOTE_FULFILLMENT_TIKTOK) {
@@ -902,12 +902,38 @@
   /* ---------- Số đơn trên tên tab: "[7] ⚡1 💬2 · …" ---------- */
   // Bóc HẾT các tiền tố cũ (kể cả khi Chrome đã cắt dấu cách cuối lúc tên tab trống)
   const TIEN_TO_TAB = /^(?:\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*)+/;
+  // 1.3 (29/12): TÊN TAB GHÉP MỘT NƠI — canh đơn và Note fulfillment cùng chạy một trang (bản gộp máy Ty, hoặc cài
+  // riêng 2 script) thì mỗi bên chỉ ghi phần của mình vào <html data-...>, tên tab = dấu canh + phần Note + tên gốc;
+  // tên gốc gỡ HẾT dấu cũ của cả hai ở bất kỳ chỗ nào (trước chỉ gỡ ở đầu nên tên dài dần).
+  const TDG_DAU_CANH = ['✔', '✖', '⚠', '🔥', '⏸', '🟢', '🔴', '🟡', '⚪'];
+  function tdgGocTenTab(t) {
+    let s = String(t || '');
+    for (let lap = 0; lap < 30; lap++) {
+      const cu = s;
+      s = s.replace(/\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*/g, '');
+      for (const d of TDG_DAU_CANH) s = s.split(d + ' ').join('').split(' ' + d).join('');
+      s = s.trim();
+      if (TDG_DAU_CANH.indexOf(s) >= 0) s = '';
+      if (s === cu) break;
+    }
+    return s.trim();
+  }
+  function tdgGhepTenTab(phan, giaTri, macDinh) {
+    try {
+      const h = document.documentElement;
+      if (!h) return;
+      h.setAttribute('data-tdg-tab-' + phan, giaTri || '');
+      const canh = h.getAttribute('data-tdg-tab-canh') || '', note = h.getAttribute('data-tdg-tab-note') || '';
+      const goc = tdgGocTenTab(document.title) || macDinh || '';
+      const moi = ((canh ? canh + ' ' : '') + note + goc).trim();
+      if (moi && document.title !== moi) document.title = moi;
+    } catch (e) {}
+  }
   function datTieuDe() {
     try {
-      const goc = document.title.replace(TIEN_TO_TAB, '').trim() || 'TikTok Shop';
       const tien = du && du._ts ? '[' + du.tongCho + ']' + (du.soHT ? ' ⚡' + du.soHT : '') +
                                   (du.soNote ? ' 💬' + du.soNote : '') + ' · ' : '';
-      if (document.title !== tien + goc) document.title = tien + goc;
+      tdgGhepTenTab('note', tien, 'TikTok Shop');
     } catch (e) {}
   }
 

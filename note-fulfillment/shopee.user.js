@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Note fulfillment shopee
 // @namespace    sonmochuong.notefulfillment
-// @version      1.0.2
+// @version      1.0.3
 // @description  PC in đơn (đóng gói/in đơn): banner nhỏ gọn giữa-trên màn hình báo đơn hoả tốc, đơn có Note, đơn có mã số lượng ≥10, đơn giá trị ≥3 triệu + tô màu dòng đơn và hiện nội dung Note trên trang Giao Hàng Loạt + đèn trạng thái + số đơn trên tên tab. Có tự kiểm tra để không bỏ sót.
 // @match        https://banhang.shopee.vn/*
 // @run-at       document-idle
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const BAN_NAY = '1.0.2';   // phải trùng @version và PHIEN_BAN bên dưới
+  const BAN_NAY = '1.0.3';   // 1.0.3 (29/12): đơn "Mua 2 giảm" ghi đúng tên phân loại + số món (đọc lại đơn đã nhớ); tên tab ghép một nơi với canh đơn.
   if (window.__NOTE_FULFILLMENT) {
     const banKia = window.__NOTE_FULFILLMENT === true ? 'bản cũ' : 'bản ' + window.__NOTE_FULFILLMENT;
     console.log('%c[Note fulfillment ' + BAN_NAY + ']', 'color:#ee4d2d;font-weight:bold',
@@ -61,7 +61,9 @@
   /* =================================================================== */
 
   // Bản 3.0 ghi hàng theo TÊN PHÂN LOẠI nên dùng khoá mới (bộ nhớ cũ ghi theo SKU)
-  const KEY_NHO = 'NTF_NHO_V4';   // nhớ chi tiết đơn đã đọc (note + hàng trong đơn), theo từng Shop
+  const KEY_NHO = 'NTF_NHO_V5';   // 1.0.3: đổi khoá để đọc lại đơn đã nhớ (tên hàng đơn "Mua 2 giảm" trước bị sai)
+  try { localStorage.removeItem('NTF_NHO_V4'); } catch (e) {}
+  // nhớ chi tiết đơn đã đọc (note + hàng trong đơn), theo từng Shop
   const TRANG_GHL = '/portal/sale/mass/ship';
   const HAN_NHO = 3 * 24 * 3600 * 1000;
 
@@ -337,12 +339,50 @@
 
   // Chi tiết 1 đơn. Coi là THẤT BẠI nếu không có mã đơn (sàn trả rỗng / lỗi),
   // tuyệt đối không coi là "đơn không có note".
+  // Đơn "Mua 2 giảm" / combo (bundle_deal_id, 29/12): item_model rỗng, amount = số SUẤT, order_price = giá 1 suất.
+  // Tên + SKU thật ở bundle_deal_model[] (khớp model_id), số món thật ở item_list[].amount (đã đọc thật đơn
+  // 2612296GQN5T1T: 2 dòng x 1 suất x 2 món = 100 VIÊN THAN x4). Trả mảng {ten, sku, sl, gia (giá 1 món)}
+  // hoặc null = không phải đơn suất / thiếu dữ liệu -> nơi gọi đọc theo cách cũ (dự phòng).
+  function moRongSuat(it) {
+    try {
+      if (!it || !it.bundle_deal_id || !Array.isArray(it.item_list) || !it.item_list.length) return null;
+      const im = it.item_model || {};
+      if (String(im.sku || '').trim() || String(im.name || '').trim()) return null;   // sàn đã ghi phân loại -> cách cũ
+      const bdm = Array.isArray(it.bundle_deal_model) ? it.bundle_deal_model : [];
+      const suat = parseInt(it.amount, 10) || 1;
+      let tongMon = 0;
+      const ra = [];
+      for (const x of it.item_list) {
+        const m = bdm.find((b) => String(b.model_id) === String(x.model_id));
+        const sku = String((m && m.sku) || '').trim(), ten = String((m && m.name) || '').trim();
+        const mon = parseInt(x.amount, 10) || 0;
+        if (!m || (!sku && !ten) || mon <= 0) return null;
+        tongMon += mon;
+        ra.push({ ten: ten || sku, sku: sku, sl: mon * suat, gia: null });
+      }
+      const coGia = it.order_price !== undefined && it.order_price !== null && String(it.order_price).trim() !== '';
+      const g = Number(it.order_price);
+      if (coGia && isFinite(g) && tongMon > 0) ra.forEach((r) => { r.gia = Math.round(g / tongMon); });
+      return ra;
+    } catch (e) { return null; }
+  }
+  // gộp các dòng trùng phân loại (2 suất cùng món thành 1 dòng x4)
+  function gopDongTrung(ds) {
+    const ra = [];
+    for (const h of ds) {
+      const k = ra.find((r) => r.ten === h.ten && r.sku === h.sku && r.gia === h.gia);
+      if (k) k.sl += h.sl; else ra.push(Object.assign({}, h));
+    }
+    return ra;
+  }
   async function chiTiet1Don(id) {
     const j = await goi('/api/v3/order/get_one_order?order_id=' + encodeURIComponent(id));
     const d = j.data || {};
     if (!d.order_sn) throw new Error('sàn trả dữ liệu rỗng');
-    const hang = [];
+    let hang = [], coSuat = false;
     (d.order_items || []).forEach((it) => {
+      const sx = moRongSuat(it);
+      if (sx) { coSuat = true; sx.forEach((h) => hang.push({ ten: h.ten, sku: h.sku, sl: h.sl, gia: h.gia, qua: laQuaTang(h.ten, h.sku, h.gia) })); return; }
       const im = it.item_model || {}, pr = it.product || {};
       // Bản 3.0: ghi theo TÊN PHÂN LOẠI (ví dụ "1 HỘP NỤ TRẦM MIX BX"), không theo SKU
       const sku = String(im.sku || '').trim();
@@ -354,6 +394,7 @@
       const gia = coGia && isFinite(g) ? g : null;
       hang.push({ ten: ten, sku: sku, sl: parseInt(it.amount, 10) || 1, gia: gia, qua: laQuaTang(ten, sku, gia) });
     });
+    if (coSuat) hang = gopDongTrung(hang);
     return {
       ma: String(d.order_sn).trim(),
       tn: String(d.remark || '').trim(),
@@ -828,13 +869,39 @@
      để ở tab khác vẫn liếc thấy. */
   let demTab = null;   // { n, ht, tn } của lần đọc thành công gần nhất
   const TIEN_TO_TAB = /^\[\d+\](?: ⚡\d+)?(?: 💬\d+)? · /;
+  // 1.3 (29/12): TÊN TAB GHÉP MỘT NƠI — canh đơn và Note fulfillment cùng chạy một trang (bản gộp máy Ty, hoặc cài
+  // riêng 2 script) thì mỗi bên chỉ ghi phần của mình vào <html data-...>, tên tab = dấu canh + phần Note + tên gốc;
+  // tên gốc gỡ HẾT dấu cũ của cả hai ở bất kỳ chỗ nào (trước chỉ gỡ ở đầu nên tên dài dần).
+  const TDG_DAU_CANH = ['✔', '✖', '⚠', '🔥', '⏸', '🟢', '🔴', '🟡', '⚪'];
+  function tdgGocTenTab(t) {
+    let s = String(t || '');
+    for (let lap = 0; lap < 30; lap++) {
+      const cu = s;
+      s = s.replace(/\[\d+\](?: ⚡\d+)?(?: 💬\d+)? ·\s*/g, '');
+      for (const d of TDG_DAU_CANH) s = s.split(d + ' ').join('').split(' ' + d).join('');
+      s = s.trim();
+      if (TDG_DAU_CANH.indexOf(s) >= 0) s = '';
+      if (s === cu) break;
+    }
+    return s.trim();
+  }
+  function tdgGhepTenTab(phan, giaTri, macDinh) {
+    try {
+      const h = document.documentElement;
+      if (!h) return;
+      h.setAttribute('data-tdg-tab-' + phan, giaTri || '');
+      const canh = h.getAttribute('data-tdg-tab-canh') || '', note = h.getAttribute('data-tdg-tab-note') || '';
+      const goc = tdgGocTenTab(document.title) || macDinh || '';
+      const moi = ((canh ? canh + ' ' : '') + note + goc).trim();
+      if (moi && document.title !== moi) document.title = moi;
+    } catch (e) {}
+  }
   function datTieuDe() {
     try {
       if (location.pathname.indexOf('/awbprint') === 0) return;
-      const goc = document.title.replace(TIEN_TO_TAB, '');
       const tien = demTab ? '[' + demTab.n + ']' + (demTab.ht ? ' ⚡' + demTab.ht : '') +
                             (demTab.tn ? ' 💬' + demTab.tn : '') + ' · ' : '';
-      if (document.title !== tien + goc) document.title = tien + goc;
+      tdgGhepTenTab('note', tien, '');
     } catch (e) {}
   }
 
