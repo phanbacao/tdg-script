@@ -1,5 +1,7 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3.4 (29/12/2026) — Tin "🧪 bản X · Hệ thống OK" máy gửi ngay sau khi tự lên bản không vào nhóm nữa (bản trong tin khác
+                            bản nơi tổng đang nhớ của máy = vừa lên bản), để việc lên bản chỉ còn 1 tin gộp. Quay lại: phiên bản 33.
    Bản 1.3.3 (29/12/2026) — MẪU TIN MỚI + GIỜ 7:30 + CAO PC MẤT MẠNG (anh Cao chốt mẫu 29/12 14:57, MAU-CHOT-2912.md):
                             - Giờ canh và báo đơn bắt đầu 7:30 (trước 7:40), kết thúc 21:00 như cũ: CFG.GIO_BD, đầu ca, tin gộp
                               "✅ Trước 7h30 …" (nhãn lấy theo CFG.GIO_BD), đơn đêm tính mốc từ 7:30, tin gộp dự phòng 7:35–8:19,
@@ -308,7 +310,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.3.3',
+  PHIEN_BAN: '1.3.4',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -751,6 +753,10 @@ function guiTin(may, d) {
   // Tin 🧪 khi cài mới / bấm "Gửi thử" (không vừa lên bản) vẫn gửi nhóm như cũ.
   if (dich === 'he_thong' && /🧪 bản [\d.]+ · Hệ thống/.test(text)) {
     let lb = null; try { lb = CacheService.getScriptCache().get('LENBAN|' + tenK(may.ten)); } catch (e) {}
+    // 1.3.4 (thử thật 29/12 15:49: máy 1.3.1 gửi tin 🧪 TRƯỚC tín hiệu đầu tiên của bản mới nên chưa có LENBAN -> lọt vào nhóm,
+    // trái ý anh Cao "báo gộp trong 1 tin"): bản ghi trong tin khác bản nơi tổng đang nhớ của máy đó = vừa lên bản -> chỉ ghi nhật ký.
+    const xm = /🧪 bản ([\d.]+) · Hệ thống/.exec(text);
+    if (!lb && xm && may.ban && may.ban !== xm[1]) lb = xm[1];
     if (lb) { nk('tin_he_thong_bo', may.ten, 'lên bản ' + lb, sach(text, 120)); return { ok: true, im: true }; }
   }
   // 1.2.7 (anh Cao 26/12 bấm "A. Hãy làm hết"): máy tự cập nhật bản ("✅ đã tự cập nhật lên bản X") và máy đã tự nhắn khách
