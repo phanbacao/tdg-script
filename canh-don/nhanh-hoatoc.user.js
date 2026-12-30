@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.1
-// @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 7:40–21:00 như máy chính, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc 14 giờ qua (chưa huỷ, kèm cờ đã xử lý) và gửi về nơi tổng (chỉ mã đơn, không tên hàng). Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
+// @version      1.1.1
+// @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 7:30–21:00 như máy chính, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc 14 giờ qua (chưa huỷ, kèm cờ đã xử lý) và gửi về nơi tổng (chỉ mã đơn, không tên hàng). Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @match        https://ai.duoke.com/*
 // @match        https://pancake.vn/*
@@ -116,7 +116,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.1'; // 1.1 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm. // 1.0.9 (26/12): gian sàn mất mã truy cập (access token hết hạn/không hợp lệ) -> báo nhóm Cao hệ thống qua nơi tổng, mỗi gian mỗi ngày 1 lần, kèm cách nối lại. // 1.0.8 (25/12): giống đường chính — chỉ mã đơn + trường dựng thẻ, giờ 7:40, nhớ theo ca, hoả tốc theo kênh, không đẩy huỷ, hàng chờ gửi tại máy (xem đầu file). 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
+  const PHIEN_BAN = '1.1.1'; // 1.1.1 (30/12): giờ chạy + gửi nơi tổng bắt đầu 7:30 như máy chính và nơi tổng 1.3.3 (trước 7:40); máy đang lưu 07:40 tự đổi 1 lần. // 1.1 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm. // 1.0.9 (26/12): gian sàn mất mã truy cập (access token hết hạn/không hợp lệ) -> báo nhóm Cao hệ thống qua nơi tổng, mỗi gian mỗi ngày 1 lần, kèm cách nối lại. // 1.0.8 (25/12): giống đường chính — chỉ mã đơn + trường dựng thẻ, giờ 7:40, nhớ theo ca, hoả tốc theo kênh, không đẩy huỷ, hàng chờ gửi tại máy (xem đầu file). 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
 
   /* ==========================================================================
      BẢN 1.0.4 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -332,7 +332,7 @@
   const TT_DA_DI = [59, 60];                                         // đang chuyển, thành công (máy chính cũng không còn thấy)
   // Mã shop trên sàn -> shop (chép bảng NH_SHOP của nơi tổng, đối chiếu 12–17/12); không có thì đoán theo tên gian hàng.
   const NH_SHOP = { '887926612': 'SMH', '541091594': 'THHX', '7494975343457503909': 'SMH', '7494653003840916348': 'THHX' };
-  const GIO_NT = [7 * 60 + 40, 21 * 60];                             // giờ canh của máy chính + nơi tổng (7:40–21:00), cố định
+  const GIO_NT = [7 * 60 + 30, 21 * 60];                             // giờ canh của máy chính + nơi tổng (1.1.1: 7:30–21:00, trước 7:40), cố định
   const PHUT_GUI_LAI = 30;                                           // tự kiểm: đơn chưa xử lý, nơi tổng chưa ghi "đã báo" -> 30 phút gửi lại
 
   const get = (k, d) => { try { const v = GM_getValue(k); return v === undefined || v === null ? d : v; } catch (e) { return d; } };
@@ -346,8 +346,10 @@
   const luuMay = (m) => { MAY = m; set('nh_may', JSON.stringify(m)); };
   // 1.0.8 (E11): máy đã lưu giờ mặc định cũ 06:00 -> đổi 1 lần sang 07:40 như máy chính (sửa lại được trong cài đặt).
   if (MAY.tu === '06:00' && !MAY.gio108) { luuMay(Object.assign({}, MAY, { tu: '07:40', gio108: 1 })); }
+  // 1.1.1 (30/12): máy chính + nơi tổng canh từ 7:30 (anh Cao 29/12) -> máy đang lưu 07:40 đổi 1 lần sang 07:30.
+  if (MAY.tu === '07:40' && !MAY.gio111) { luuMay(Object.assign({}, MAY, { tu: '07:30', gio111: 1 })); }
   // Cài đặt của máy (giữ qua các lần tự cập nhật). Mặc định: bật kiểm, tự tải dữ liệu, cả 3 sàn, Shopee/TikTok 5 phút, Lazada 2 phút, 7:40–21:00.
-  const MAC_DINH = { chay: true, tai: true, shopee: true, tiktok: true, lazada: true, ck: 5, ckLzd: 2, tu: '07:40', den: '21:00' };   // 1.0.8: 7:40 như máy chính (trước 06:00)
+  const MAC_DINH = { chay: true, tai: true, shopee: true, tiktok: true, lazada: true, ck: 5, ckLzd: 2, tu: '07:30', den: '21:00' };   // 1.1.1: 7:30 như máy chính (1.0.8: 7:40, trước 06:00)
   const cd = (k) => (MAY[k] === undefined || MAY[k] === '' ? MAC_DINH[k] : MAY[k]);
   const ckPhut = () => Math.max(2, Math.min(15, Number(cd('ck')) || 5));
   const ckLzd = () => Math.max(2, Math.min(30, Number(cd('ckLzd')) || 2));
@@ -419,7 +421,7 @@
   const daXuLy = (o) => !!String((o.carrier || {}).carrierCode || '').trim();
   // chỉ đơn tạo trong 14 giờ (nơi tổng 1.1.8 tự bỏ đơn đã báo) để lần đầu cài không báo lại đơn cũ
   const moiDay = (o) => { const t = gioDat(o); return !t || now() - t < 14 * 3600000; };   // 1.0.6: 14 giờ (trước 3)
-  // 1.0.8: giờ canh máy chính / nơi tổng (7:40–21:00) và CA (7:40 hôm nay → 7:39 mai) để nhớ mã đã gửi.
+  // 1.0.8: giờ canh máy chính / nơi tổng (1.1.1: 7:30–21:00, trước 7:40) và CA (7:30 hôm nay → 7:29 mai) để nhớ mã đã gửi.
   function trongGioNT(t) { const d = vn(t); const p = d.getHours() * 60 + d.getMinutes(); return p >= GIO_NT[0] && p < GIO_NT[1]; }
   const caCua = (t) => ngay((t || now()) - GIO_NT[0] * PHUT);
   function lanMotNgay(k, m) { const a = get('nh_lan_mot', {}); const kk = k + '|' + ngay(); if (a[kk]) return; Object.keys(a).forEach((x) => { if (!x.endsWith('|' + ngay())) delete a[x]; }); a[kk] = 1; set('nh_lan_mot', a); log(m); }
@@ -678,7 +680,7 @@
     if (e.xl !== undefined && e.xl !== x.da_xl) return 'doi_xl';      // chưa xử lý -> đã xử lý: gửi ngay
     if (e.tt !== undefined && e.tt !== x.tt_nhanh) return 'doi_tt';  // 56 -> 58…: gửi ngay
     if (x.da_xl) return '';                                         // đơn đã xử lý: không gửi lặp (tránh báo thay đơn cũ)
-    if (e.ca !== caCua()) return 'ca_moi';                          // sang ca mới (7:40) mà chưa ai báo: gửi lại
+    if (e.ca !== caCua()) return 'ca_moi';                          // sang ca mới (7:30) mà chưa ai báo: gửi lại
     if (now() - (e.t || 0) >= (PHUT_GUI_LAI - 1) * PHUT) return 'tu_kiem';   // tự kiểm 30 phút (chừa 1 phút lệch nhịp lượt)
     return '';
   }
@@ -691,7 +693,7 @@
   // chiXep = true: nơi tổng vừa không trả lời trong lượt này -> xếp thẳng vào hàng chờ, không gọi (lượt khỏi kéo dài).
   // xem = lúc lượt đọc Nhanh.vn thấy đơn còn mở (gửi lại từ hàng chờ thì giữ mốc cũ, không làm mới).
   async function guiDon(x, lyDo, chiXep, xem) {
-    if (!trongGioNT()) return 'ngoai_gio';                            // ngoài 7:40–21:00: không gửi, KHÔNG nhớ
+    if (!trongGioNT()) return 'ngoai_gio';                            // ngoài 7:30–21:00: không gửi, KHÔNG nhớ
     if (dangChay) set('nh_khoa', now());                              // gia hạn khoá lượt khi nơi tổng trả lời chậm
     const j = tk() && !chiXep ? await hubGoiLai(Object.assign({ token: tk() }, x)) : null;
     const choGui = get('nh_cho_gui', {});
@@ -806,7 +808,7 @@
           if (tk() && Object.keys(shopIds[san] || {}).some((t) => shopCua(t) === shop)) await hubGoi({ loai: 'song', token: tk(), san, shop, nguon: 'nhanh', trang: location.hostname, tt: 'ok', ck: ckPhut() * 60, ban: PHIEN_BAN, ct: ds.length + ' đơn 14 giờ' });
         }
         const soXl = mo.filter(daXuLy).length;
-        kq[san] = tai + '· ' + ds.length + ' đơn' + docB + ' · ' + mo.length + ' hoả tốc mở' + (soXl ? ' (' + soXl + ' đã xử lý)' : '') + (boHuy ? ' · bỏ ' + boHuy + ' huỷ/xong' : '') + (moi ? ' · gửi nơi tổng ' + moi : '') + (choGui ? ' · ' + choGui + ' chờ gửi lại' : '') + (!trongGioNT() && mo.length ? ' · ngoài 7:40–21:00 chưa gửi' : '');
+        kq[san] = tai + '· ' + ds.length + ' đơn' + docB + ' · ' + mo.length + ' hoả tốc mở' + (soXl ? ' (' + soXl + ' đã xử lý)' : '') + (boHuy ? ' · bỏ ' + boHuy + ' huỷ/xong' : '') + (moi ? ' · gửi nơi tổng ' + moi : '') + (choGui ? ' · ' + choGui + ' chờ gửi lại' : '') + (!trongGioNT() && mo.length ? ' · ngoài 7:30–21:00 chưa gửi' : '');
       } catch (e) { if (e.dangXuat) throw e; kq[san] = 'LỖI: ' + e.message; kq.loi = (kq.loi ? kq.loi + ' | ' : '') + SAN[san].ten + ': ' + e.message; log(SAN[san].ten + ' LỖI (sàn khác vẫn chạy): ' + e.message); if (SAN[san].chiTai) set('nh_next_lzd', now() + 2 * PHUT); }   // 1.0.7: 1 sàn lỗi không bỏ sàn khác
       }
       try { await guiLaiMaHet(); } catch (e) { log('gửi lại tin mất mã lỗi: ' + e.message); }   // 1.0.9 phương án B
@@ -850,7 +852,7 @@
     const kq = get('nh_kq', null);
     const nk = get('nh_log', []).slice(-8).reverse().map((x) => gio(x.t) + ' ' + x.m.replace(/</g, '&lt;')).join('<br>');
     p.innerHTML = '<b>Nhanh.vn dự phòng ' + PHIEN_BAN + ' · ' + (MAY.ten || 'máy chưa đặt tên') + '</b><br>' + (tk() ? 'Đã nối nơi tổng' : 'Chưa nối nơi tổng') + ' · ' + (!cd('chay') ? 'máy này đang TẮT kiểm đơn' : trongGio() ? 'trong giờ canh, ' + ckPhut() + ' phút/lượt' + (cd('lazada') ? ', Lazada ' + ckLzd() + ' phút' : '') : 'ngoài giờ canh (' + cd('tu') + '–' + cd('den') + ')') +
-      '<br>Gửi nơi tổng: chỉ 7:40–21:00 (giờ máy chính)' + (Object.keys(get('nh_cho_gui', {})).length ? ' · <span style="color:#b45309">' + Object.keys(get('nh_cho_gui', {})).length + ' đơn chờ gửi lại</span>' : '') +
+      '<br>Gửi nơi tổng: chỉ 7:30–21:00 (giờ máy chính)' + (Object.keys(get('nh_cho_gui', {})).length ? ' · <span style="color:#b45309">' + Object.keys(get('nh_cho_gui', {})).length + ' đơn chờ gửi lại</span>' : '') +
       (kq ? '<br>Lượt cuối ' + gio(kq.t) + (kq.cach ? ' (' + kq.cach + ')' : '') + (kq.loi ? ': <span style="color:#dc2626">' + String(kq.loi).replace(/</g, '&lt;') + '</span>' : '') : '') +
       (Object.keys(get('nh_shop', {})).length ? '<br>Gian hàng: ' + TAT_SAN.filter((s) => get('nh_shop', {})[s]).map((s) => SAN[s].ten + ' ' + Object.keys(get('nh_shop', {})[s]).length).join(', ') : '') +
       '<div style="margin-top:6px;color:#555;font-size:12px;max-height:160px;overflow:auto">' + (nk || 'chưa có nhật ký') + '</div>';
@@ -872,7 +874,7 @@
       '<div style="margin-top:6px">Shopee, TikTok mỗi <input id="__nh_ck" type="number" min="2" max="15" style="width:52px;padding:4px;border:1px solid #bbb;border-radius:6px"> phút (2–15)</div>' +
       '<div style="margin-top:6px">Lazada mỗi <input id="__nh_ckl" type="number" min="2" max="30" style="width:52px;padding:4px;border:1px solid #bbb;border-radius:6px"> phút (2–30), chỉ tải đơn</div>' +
       '<div style="margin-top:6px">Giờ chạy (mọi sàn) từ <input id="__nh_tu" style="width:58px;padding:4px;border:1px solid #bbb;border-radius:6px"> đến <input id="__nh_den" style="width:58px;padding:4px;border:1px solid #bbb;border-radius:6px"></div>' +
-      '<div style="margin-top:4px;color:#666;font-size:12px">Gửi đơn về nơi tổng luôn chỉ trong 7:40–21:00 như máy chính.</div>' +
+      '<div style="margin-top:4px;color:#666;font-size:12px">Gửi đơn về nơi tổng luôn chỉ trong 7:30–21:00 như máy chính.</div>' +
       '</div>' +
       (tk() ? '<div style="color:#15803d;margin-bottom:6px">Đã nối nơi tổng.</div>' : '<div>Mã ghép (gõ mã dự phòng máy Cao)<input id="__nh_ma" inputmode="numeric" autocomplete="off" placeholder="bỏ trống nếu máy Cao đang mở ghép" style="' + o + '"></div>') +
       '<div id="__nh_tb" style="color:#555;min-height:18px;margin:4px 0"></div>' +
@@ -889,7 +891,7 @@
     $('__nh_luu').onclick = async () => {
       const ten = $('__nh_ten').value.trim(); if (!ten) { $('__nh_tb').textContent = 'Cần nhập tên máy.'; return; }
       const tu = $('__nh_tu').value.trim(), den = $('__nh_den').value.trim();
-      if (phutCua(tu, -1) < 0 || phutCua(den, -1) < 0 || phutCua(tu, 0) >= phutCua(den, 0)) { $('__nh_tb').textContent = 'Giờ chạy cần dạng 07:40 và giờ bắt đầu trước giờ kết thúc.'; return; }
+      if (phutCua(tu, -1) < 0 || phutCua(den, -1) < 0 || phutCua(tu, 0) >= phutCua(den, 0)) { $('__nh_tb').textContent = 'Giờ chạy cần dạng 07:30 và giờ bắt đầu trước giờ kết thúc.'; return; }
       if (!$('__nh_shopee').checked && !$('__nh_tiktok').checked && !$('__nh_lazada').checked && $('__nh_chay').checked) { $('__nh_tb').textContent = 'Cần chọn ít nhất 1 sàn.'; return; }
       const doi = ten !== MAY.ten;
       luuMay(Object.assign({}, MAY, { ten, chay: $('__nh_chay').checked, tai: $('__nh_tai').checked, shopee: $('__nh_shopee').checked, tiktok: $('__nh_tiktok').checked, lazada: $('__nh_lazada').checked,
