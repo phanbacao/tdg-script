@@ -1,5 +1,7 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3.5 (30/12/2026) — Máy tải lại tab và ĐĂNG KÝ LẠI với bản mới (Chrome 01 lúc 18:34 29/12) cũng tính là vừa lên bản:
+                            ghi len_ban + LENBAN, tin "🧪 bản X · Hệ thống OK" ngay sau đó chỉ ghi nhật ký (trước lọt vào nhóm). Quay lại: phiên bản 34.
    Bản 1.3.4 (29/12/2026) — Tin "🧪 bản X · Hệ thống OK" máy gửi ngay sau khi tự lên bản không vào nhóm nữa (bản trong tin khác
                             bản nơi tổng đang nhớ của máy = vừa lên bản), để việc lên bản chỉ còn 1 tin gộp. Quay lại: phiên bản 33.
    Bản 1.3.3 (29/12/2026) — MẪU TIN MỚI + GIỜ 7:30 + CAO PC MẤT MẠNG (anh Cao chốt mẫu 29/12 14:57, MAU-CHOT-2912.md):
@@ -310,7 +312,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.3.4',
+  PHIEN_BAN: '1.3.5',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -483,6 +485,12 @@ function dangKy_(d, ten) {
       if (quaMaDp) nk('ghep', ten, d.file || '', 'vào bằng mã dự phòng');
       token = Utilities.getUuid().replace(/-/g, '');
       may = { tao: Date.now() }; moi = true;
+    }
+    // 1.3.5 (thử thật 29/12 18:34: Chrome 01 tải lại tab, ĐĂNG KÝ LẠI với bản mới rồi gửi tin 🧪 -> may.ban đã là bản mới nên tin 🧪
+    // lọt vào nhóm): đăng ký lại mà bản khác bản đang nhớ = vừa lên bản -> ghi len_ban + LENBAN như ghiBan.
+    if (!moi && may.ban && d.ban && String(d.ban).slice(0, 12) !== may.ban) {
+      nk('len_ban', ten, may.file || d.file || '', may.ban + ' → ' + String(d.ban).slice(0, 12) + ' (đăng ký lại)');
+      try { CacheService.getScriptCache().put('LENBAN|' + tenK(ten), String(d.ban).slice(0, 12), 1800); } catch (e) {}
     }
     may.ten = ten; may.ban = String(d.ban || ''); may.file = String(d.file || '').slice(0, 30); may.t = Date.now();
     delete may.an;                                  // 1.1.2: script đã ẩn (im 24 giờ) báo lại thì hiện lại
