@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh don hoa toc - du phong Nhanh.vn
 // @namespace    tdg-script
-// @version      1.1.1
+// @version      1.2
 // @description  Dự phòng canh đơn hoả tốc qua Nhanh.vn: tự "Tải dữ liệu" đơn cho TẤT CẢ gian hàng (Shopee + TikTok 5 phút, Lazada 2 phút 1 lần, 7:30–21:00 như máy chính, chỉnh được) về Nhanh.vn, đọc đơn hoả tốc 14 giờ qua (chưa huỷ, kèm cờ đã xử lý) và gửi về nơi tổng (chỉ mã đơn, không tên hàng). Nơi tổng giữ 10 phút, máy canh sàn chưa báo đơn đó thì nơi tổng tự báo nhóm Hoả tốc. Chỉ đọc đơn, không sửa hay huỷ đơn.
 // @match        https://nhanh.vn/*
 // @match        https://ai.duoke.com/*
@@ -116,7 +116,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.1.1'; // 1.1.1 (30/12): giờ chạy + gửi nơi tổng bắt đầu 7:30 như máy chính và nơi tổng 1.3.3 (trước 7:40); máy đang lưu 07:40 tự đổi 1 lần. // 1.1 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm. // 1.0.9 (26/12): gian sàn mất mã truy cập (access token hết hạn/không hợp lệ) -> báo nhóm Cao hệ thống qua nơi tổng, mỗi gian mỗi ngày 1 lần, kèm cách nối lại. // 1.0.8 (25/12): giống đường chính — chỉ mã đơn + trường dựng thẻ, giờ 7:40, nhớ theo ca, hoả tốc theo kênh, không đẩy huỷ, hàng chờ gửi tại máy (xem đầu file). 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
+  const PHIEN_BAN = '1.2'; // 1.2 (31/12): TÊN HÀNG cho tin dự phòng (anh Cao 31/12 18:03) — đơn hoả tốc gửi nơi tổng kèm tên hàng đọc từ trang "Đơn sàn" của chính đơn đó (Shopee tên phân loại, TikTok mã SKU, như máy canh sàn) + cặp (sản phẩm Nhanh.vn -> tên sàn) cho kho tự học; mỗi ngày dựng lại KHO TÊN riêng từ Đơn sàn + đơn Nhanh.vn 30 ngày (bán chạy trước) gửi nơi tổng, để khi máy này tắt nơi tổng vẫn ghi được tên. Chỉ đọc Nhanh.vn. // 1.1.1 (30/12): giờ chạy + gửi nơi tổng bắt đầu 7:30 như máy chính và nơi tổng 1.3.3 (trước 7:40); máy đang lưu 07:40 tự đổi 1 lần. // 1.1 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm. // 1.0.9 (26/12): gian sàn mất mã truy cập (access token hết hạn/không hợp lệ) -> báo nhóm Cao hệ thống qua nơi tổng, mỗi gian mỗi ngày 1 lần, kèm cách nối lại. // 1.0.8 (25/12): giống đường chính — chỉ mã đơn + trường dựng thẻ, giờ 7:40, nhớ theo ca, hoả tốc theo kênh, không đẩy huỷ, hàng chờ gửi tại máy (xem đầu file). 1.0.7 (tổng kiểm tra 24/12): gọi Nhanh.vn có hạn 30 giây (trước treo là ngừng canh hẳn); 1 sàn lỗi không bỏ sàn khác; đọc đơn từ hôm qua khi mới qua ngày; khoá 1 tab gia hạn khi lượt dài, không gửi trùng giữa 2 tab; nhật ký ghi máy, bản, cách chạy, thời gian, gửi nơi tổng lỗi, chạm trần trang; giữ 3 ngày. 1.0.6: đọc cả đơn đặt trong 14 giờ (trước 3 giờ -> đơn đặt 21:00–7:40 không có dự phòng; nơi tổng 1.1.8 tự bỏ đơn đã báo). 1.0.5: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.0.4: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH).
 
   /* ==========================================================================
      BẢN 1.0.4 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -659,6 +659,140 @@
     return x;
   }
 
+
+  /* ------------------ 1.2: TÊN HÀNG CHO TIN DỰ PHÒNG (anh Cao 31/12 18:03) ------------------
+     "khi nhanhvn chưa đồng bộ mã, thì bạn cứ lưu sẵn trong kho riêng của bạn tự tạo, để tự chuyển đổi trước, nhất là các mã bán chạy".
+     Đơn Nhanh.vn chỉ có sản phẩm NHANH (gộp màu / loại nên tên sai). Trang "Đơn sàn" (/ecommerce/finance/{san}order) có đơn gốc sàn:
+     Shopee modelName = tên phân loại (máy canh sàn 1.3.1 báo đúng tên này), TikTok mã SKU lấy qua bảng liên kết (/ecommerce/tiktok/product).
+     A) Đơn hoả tốc sắp gửi nơi tổng: đọc Đơn sàn của ngày đặt, tìm đúng mã -> x.hang (nguồn "ds") + x.cap (cặp cho kho tự học, chỉ
+        đơn 1 dòng hàng). Lỗi / chưa thấy -> gửi như cũ (nơi tổng dùng kho, không có thì mã đơn).
+     B) Mỗi ngày (sau 21:05, hoặc chưa từng dựng) dựng KHO TÊN từ 30 ngày: cặp sản phẩm Nhanh -> tên sàn của đơn 1 dòng hàng (đơn nhiều dòng
+        chỉ khi ghép được theo thành tiền), đếm số đơn; sản phẩm ra nhiều tên = 0 (mơ hồ, nơi tổng không dùng). Gửi nơi tổng loai kho_nap.
+        Đo 30 ngày (31/12): nơi tổng chỉ dùng dòng thấy ≥ 3 đơn -> 84/162 đơn hoả tốc ra đúng tên, 0 sai, 78 vẫn mã đơn. */
+  const DON_SAN = { shopee: '/ecommerce/finance/shopeeorder', tiktok: '/ecommerce/finance/tiktokorder' };
+  const veMang = (r) => (Array.isArray(r) ? r : Object.values(r || {})).filter((x) => x && typeof x === 'object');
+  function ghepTen(ds) {   // như máy: bỏ 0đ (nếu còn món khác), gộp trùng, giá cao trước; "TÊN xN, TÊN2 xM"
+    const co = ds.filter((x) => Number(x.g) > 0), dung = co.length ? co : ds, gop = {}, thu = [];
+    dung.forEach((x) => { const t = String(x.t || '').replace(/\s+/g, ' ').trim(); if (!t) return; if (!gop[t]) { gop[t] = { t, q: 0, g: Number(x.g) || 0 }; thu.push(gop[t]); } gop[t].q += Number(x.q) || 1; gop[t].g = Math.max(gop[t].g, Number(x.g) || 0); });
+    thu.sort((a, b) => b.g - a.g);
+    return thu.map((x) => x.t + ' x' + x.q).join(', ').slice(0, 150);
+  }
+  // Bảng liên kết TikTok: mã sàn (itemId-skuId) -> mã SKU người bán. Giữ 24 giờ; gặp mã lạ thì đọc lại (tối đa 1 lần/giờ).
+  async function lkTiktok(epLai) {
+    const g = get('nh_lk_tt', null);
+    if (g && g.m && now() - g.t < 24 * 3600000 && !(epLai && now() - g.t > 3600000)) return g.m;
+    const m = {};
+    try {
+      for (let page = 1; page <= 60; page++) {
+        const d = await goi('/ecommerce/tiktok/product', { page: String(page) });
+        veMang(d && d.result).forEach((x) => { const sp = x.shopProduct || {}; if (sp.id && sp.code) m[String(sp.id)] = String(sp.code).trim(); });
+        if (!d || page >= Number(d.totalPages || 1)) break;
+        await cho(250);
+      }
+      if (Object.keys(m).length) { set('nh_lk_tt', { t: now(), m }); return m; }
+    } catch (e) { if (e.dangXuat) throw e; log('bảng liên kết TikTok lỗi (dùng bản đã giữ): ' + e.message); }
+    return (g && g.m) || {};
+  }
+  function tenSan(san, x, lk) {
+    if (san === 'shopee') return String(x.modelName || '').replace(/\s+/g, ' ').trim() || String(x.sku || '').trim() || String(x.name || '').slice(0, 40);
+    return String(lk[String(x.ecomProductId || '')] || '').trim() || String(x.sku || '').trim();
+  }
+  // Đơn sàn trong khoảng ngày (tối đa nTrang trang 50 đơn).
+  async function docDonSan(san, tu, den, nTrang) {
+    let ds = [], el = '';
+    for (let page = 1; page <= nTrang; page++) {
+      const d = await goi(DON_SAN[san], { elPage: el, currentPage: String(page), fromDate: tu, toDate: den, isGetToTalHits: '1' });
+      const r = veMang(d && d.result); ds = ds.concat(r);
+      if (!d || !d.elPageNext || !r.length) break;
+      el = d.elPageNext; await cho(250);
+    }
+    return ds;
+  }
+  // Cặp (gian hàng|sản phẩm Nhanh -> tên sàn, hệ số số lượng) của 1 đơn: chỉ khi ghép chắc (1 dòng ↔ 1 tên, hoặc thành tiền khác nhau).
+  function capDon(san, os, on, lk) {
+    const sg = {}, ng = {};
+    veMang(os.products).filter((x) => Number(x.price) > 0).forEach((x) => { const t = tenSan(san, x, lk); if (!t) return; sg[t] = sg[t] || { q: 0, g: Number(x.price) }; sg[t].q += Number(x.quantity) || 1; });
+    veMang(on.products).filter((x) => Number(x.price) > 0).forEach((x) => { const k = String(x.id || ''); if (!k) return; ng[k] = ng[k] || { q: 0, g: Number(x.price) }; ng[k].q += Number(x.quantity) || 1; });
+    const sk = Object.keys(sg), nk = Object.keys(ng), shop = String((kenhCua(on).shopId) || (os.shopInfo || {}).id || ''), ra = [];
+    if (!shop) return ra;
+    if (nk.length === 1 && sk.length === 1) ra.push([shop + '|' + nk[0], sk[0], Math.round(sg[sk[0]].q / ng[nk[0]].q * 1000) / 1000, 1]);
+    else if (nk.length === sk.length && nk.length > 1) {
+      const a = nk.slice().sort((x, y) => ng[y].g * ng[y].q - ng[x].g * ng[x].q), b = sk.slice().sort((x, y) => sg[y].g * sg[y].q - sg[x].g * sg[x].q);
+      const pa = a.map((k) => ng[k].g * ng[k].q);
+      if (new Set(pa).size === pa.length) a.forEach((k, i) => ra.push([shop + '|' + k, b[i], Math.round(sg[b[i]].q / ng[k].q * 1000) / 1000, 2]));
+    }
+    return ra;
+  }
+  // A) tên hàng cho 1 đơn hoả tốc. Nhớ 36 giờ (nh_ten); chưa thấy trên Đơn sàn thì 5 phút sau đọc lại.
+  const DS_NHO = {};   // Đơn sàn đã đọc trong lượt này: san|ngày -> { t, ds }
+  async function themTen(san, o, x) {
+    if (!DON_SAN[san]) return;
+    try {
+      const nho = get('nh_ten', {}), e = nho[x.ma];
+      if (e && e.h) { x.hang = e.h; x.hn = 'ds'; return; }
+      if (e && now() - e.t < 5 * PHUT) return;
+      const ng = ngay(x.gio_dat || now()), k = san + '|' + ng;
+      if (!DS_NHO[k] || now() - DS_NHO[k].t > 2 * PHUT) DS_NHO[k] = { t: now(), ds: await docDonSan(san, ng, ng, 8) };
+      const os = DS_NHO[k].ds.find((d) => String(d.ecomOrderId || '').toUpperCase() === x.ma);
+      Object.keys(nho).forEach((m) => { if (now() - nho[m].t > 36 * 3600000) delete nho[m]; });
+      if (!os) { nho[x.ma] = { t: now(), h: '' }; set('nh_ten', nho); return; }
+      let lk = san === 'tiktok' ? await lkTiktok(false) : {};
+      if (san === 'tiktok' && veMang(os.products).some((p) => !lk[String(p.ecomProductId || '')])) lk = await lkTiktok(true);
+      const hang = ghepTen(veMang(os.products).map((p) => ({ t: tenSan(san, p, lk), q: Number(p.quantity) || 1, g: Number(p.price) || 0 })));
+      nho[x.ma] = { t: now(), h: hang }; set('nh_ten', nho);
+      if (!hang) return;
+      x.hang = hang; x.hn = 'ds';
+      const cap = capDon(san, os, o, lk).filter((c) => c[3] === 1).map((c) => [c[0], c[1], c[2]]);
+      if (cap.length) x.cap = cap;
+    } catch (e2) { if (e2.dangXuat) throw e2; log(SAN[san].ten + ': đọc Đơn sàn cho tên hàng lỗi (' + x.ma + ', gửi không tên) — ' + e2.message); }
+  }
+  // B) dựng kho tên 30 ngày (1 tab, 1 lần/ngày sau 21:05; chưa từng dựng thì dựng ngay khi rảnh).
+  async function xayKho() {
+    const t0 = get('nh_kho_t', 0), d = vn(now()), p = d.getHours() * 60 + d.getMinutes();
+    if (!tk() || dangChay) return;
+    if (t0 && (now() - t0 < 20 * 3600000 || p < 21 * 60 + 5)) return;
+    const kh = get('nh_kho_khoa', 0); if (now() - kh < 40 * PHUT) return;   // tab khác đang dựng
+    set('nh_kho_khoa', now());
+    const bd = now();
+    try {
+      const tu = ngay(now() - 30 * 86400000), den = ngay(), A1 = {}, A2 = {};
+      const lk = await lkTiktok(true);
+      for (const san of ['shopee', 'tiktok']) {
+        const dsSan = await docDonSan(san, tu, den, 120); set('nh_kho_khoa', now());
+        const nh = {};
+        for (let t = now() - 30 * 86400000; t < now(); t += 3 * 86400000) {
+          const a = ngay(t), b = ngay(Math.min(now(), t + 2 * 86400000));
+          for (let page = 1; page <= 40; page++) {
+            const bd2 = { page: String(page), fromDate: a, toDate: b, step: '2' }; if (SAN[san].kenh) bd2.saleChannels = SAN[san].kenh;
+            const dd = await goi(SAN[san].duong, bd2);
+            veMang(dd && dd.result).forEach((o) => { const m = maCua(o); if (m) nh[m] = o; });
+            if (!dd || page >= Number(dd.totalPages || 1)) break;
+            await cho(250);
+          }
+          set('nh_kho_khoa', now());
+        }
+        dsSan.forEach((os) => {
+          const on = nh[String(os.ecomOrderId || '').toUpperCase()]; if (!on) return;
+          capDon(san, os, on, lk).forEach((c) => { const A = c[3] === 1 ? A1 : A2, kk = c[1] + '¦' + c[2]; A[c[0]] = A[c[0]] || {}; A[c[0]][kk] = (A[c[0]][kk] || 0) + 1; });
+        });
+      }
+      const kho = {}, n = {};
+      new Set(Object.keys(A1).concat(Object.keys(A2))).forEach((k) => {
+        const L = A1[k] || A2[k], ls = Object.keys(L); let tong = 0; ls.forEach((l) => { tong += L[l]; });
+        n[k] = tong;
+        if (ls.length > 1) { kho[k] = 0; return; }
+        const i = ls[0].lastIndexOf('¦'); kho[k] = [ls[0].slice(0, i), Number(ls[0].slice(i + 1)) || 1, tong];
+      });
+      const xep = {}; Object.keys(kho).sort((a, b) => (n[b] || 0) - (n[a] || 0)).forEach((k) => { xep[k] = kho[k]; });   // bán chạy trước
+      const so = Object.keys(xep).length;
+      if (so < 20) { log('kho tên: chỉ ' + so + ' dòng, không gửi'); set('nh_kho_khoa', 0); return; }
+      const j = await hubGoiLai({ loai: 'kho_nap', token: tk(), kho: xep, ban: PHIEN_BAN, ghi: Math.round((now() - bd) / 1000) + ' giây, từ ' + tu });
+      if (j && j.ok) { set('nh_kho_t', now()); log('kho tên: gửi nơi tổng ' + so + ' dòng (' + j.dung + ' dùng được) · ' + Math.round((now() - bd) / 1000) + ' giây'); }
+      else log('kho tên: nơi tổng chưa nhận (' + (j ? j.loi : 'không trả lời') + '), lần sau thử lại');
+    } catch (e) { if (e.dangXuat) { set('nh_kho_khoa', 0); throw e; } log('kho tên lỗi (lần sau thử lại): ' + e.message); }
+    set('nh_kho_khoa', 0);
+  }
+
   /* ------------------ 1.0.8: gửi nơi tổng + hàng chờ gửi tại máy ------------------
      nh_gui2 = { mã: { t: lần gửi được cuối, ca, kq: 'da_bao'|'cho'|'dang_cho'|'ok'|'loi:…', xl, tt } }
      nh_cho_gui = { mã: { d: dữ liệu đơn, t: lúc vào hàng chờ, lan: số lần thử, sau: lần thử tới } }
@@ -795,6 +929,7 @@
           if (!lyDo) continue;
           const hc = get('nh_cho_gui', {})[x.ma];
           if (hc && now() < (hc.sau || 0)) { hc.d = x; hc.xem = now(); const a = get('nh_cho_gui', {}); a[x.ma] = hc; set('nh_cho_gui', a); choGui++; continue; }   // đang chờ gửi lại: cập nhật dữ liệu mới + giờ xác nhận còn mở, chờ tới lượt
+          await themTen(san, o, x);                                  // 1.2: tên hàng từ Đơn sàn (lỗi thì gửi như cũ)
           const r = await guiDon(x, lyDo, hong);
           if (r === 'ok') moi++; else if (r === 'cho_gui' || r === 'khong_tra_loi') { choGui++; if (r === 'khong_tra_loi') hong = true; }
         }
@@ -941,5 +1076,5 @@
     } catch (e) { log('nạp nhanh lỗi: ' + e.message); }
   }, 2 * PHUT);
   setTimeout(() => luot(false), 15000 + Math.random() * 15000);
-  setInterval(() => { MAY = docMay(); tuNoi(); luot(false).then(() => guiLaiCho(false)).catch((e) => log('lượt lỗi: ' + e.message)); veCham(); }, PHUT);   // 1.0.8: mỗi phút gửi lại hàng chờ tại máy
+  setInterval(() => { MAY = docMay(); tuNoi(); luot(false).then(() => guiLaiCho(false)).then(() => xayKho()).catch((e) => log('lượt lỗi: ' + e.message)); veCham(); }, PHUT);   // 1.0.8: mỗi phút gửi lại hàng chờ tại máy; 1.2: dựng kho tên 1 lần/ngày
 })();
