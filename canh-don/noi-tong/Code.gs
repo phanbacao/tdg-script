@@ -1,5 +1,9 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3.6 (31/12/2026) — TÊN HÀNG CHO TIN DỰ PHÒNG (anh Cao 31/12 18:03): tin Nơi tổng / Nhanh.vn báo thay ghi tên hàng như máy sàn
+                            (Shopee tên phân loại, TikTok mã SKU) lấy từ Đơn sàn của đơn đó (script Nhanh.vn 1.2 gửi kèm) hoặc KHO TÊN riêng
+                            (KHO|0..9, dựng từ Đơn sàn 30 ngày, tự học thêm); không chắc thì vẫn ghi mã đơn. Xem khối 1.3.6 trước tinDuPhong_.
+                            Quay lại: phiên bản 35.
    Bản 1.3.5 (30/12/2026) — Máy tải lại tab và ĐĂNG KÝ LẠI với bản mới (Chrome 01 lúc 18:34 29/12) cũng tính là vừa lên bản:
                             ghi len_ban + LENBAN, tin "🧪 bản X · Hệ thống OK" ngay sau đó chỉ ghi nhật ký (trước lọt vào nhóm). Quay lại: phiên bản 34.
    Bản 1.3.4 (29/12/2026) — Tin "🧪 bản X · Hệ thống OK" máy gửi ngay sau khi tự lên bản không vào nhóm nữa (bản trong tin khác
@@ -312,7 +316,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.3.5',
+  PHIEN_BAN: '1.3.6',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -399,6 +403,7 @@ function xuLy(d) {
   if (d.loai === 'tin') return guiTin(may, d);
   if (d.loai === 'nhip') return nhip(may, d);                    // 1.1.8: tín hiệu sống chung cho mọi script
   if (d.loai === 'don_du_phong') return donDuPhong(may, d);
+  if (d.loai === 'kho_nap') return khoNap_(may, d);               // 1.3.6: kho tên hàng (script Nhanh.vn 1.2 dựng mỗi ngày)
   if (d.loai === 'ma_ghep') return taoMaGhep(may);
   if (d.loai === 'mo_ghep') return moGhep(may, d);
   if (d.loai === 'dat_ma_du_phong') return datMaDuPhong(may, d);
@@ -1080,11 +1085,118 @@ function dpDmy_(t) { return Utilities.formatDate(new Date(t), CFG.TZ, 'dd/MM/yyy
 // 1.3.3: nhãn lấy theo CFG.GIO_BD (7:30 -> "7h30"), không viết cứng "7h40" nữa.
 function nhanGioBd_() { return Math.floor(CFG.GIO_BD / 60) + 'h' + ('0' + (CFG.GIO_BD % 60)).slice(-2); }
 function dpNhanTruoc_(now) { return now - dauCaHomNay(now) < 20 * 60000 ? nhanGioBd_() : dpHm_(now); }
+/* ---------- 1.3.6: TÊN HÀNG CHO TIN DỰ PHÒNG (anh Cao 31/12 18:03: "khi nhanhvn chưa đồng bộ mã, thì bạn cứ lưu sẵn trong
+   kho riêng của bạn tự tạo, để tự chuyển đổi trước, nhất là các mã bán chạy") ----------
+   Nguồn tên, ưu tiên từ trên xuống (không có thì tin ghi mã đơn như cũ):
+   1) "ds": Đơn sàn Nhanh.vn của CHÍNH đơn đó (script Nhanh.vn dự phòng trên trình duyệt gửi kèm d.hang) – đúng như máy sàn.
+   2) "kho": KHO TÊN riêng = bảng đổi (gian hàng sàn + sản phẩm Nhanh.vn) -> [tên như máy sàn báo, hệ số số lượng], dựng từ Đơn sàn
+      30 ngày (KHO|0..9, mỗi ô ≤ 8,5 KB). Chỉ dùng khi MỌI dòng hàng của đơn đều có trong kho; sản phẩm Nhanh.vn ứng với nhiều
+      tên sàn (Nhanh gộp màu / loại) ghi 0 = không dùng, không đoán. Kho tự học thêm từ cặp script Nhanh.vn gửi (d.cap).
+   3) bảng đơn (máy sàn đã báo đơn này trước khi tắt) cho tin huỷ / giao thất bại / gấp.
+   Tên như máy: Shopee tên phân loại, TikTok mã SKU; bỏ món 0đ; món giá cao trước; gộp món trùng; "TÊN xN, TÊN2 xM". */
+const KHO_O = 10, KHO_MIN_N = 3;   // dùng 1 dòng kho khi đã thấy ≥ 3 đơn cùng tên (đo 30 ngày: 0 tên sai trên 162 đơn hoả tốc)
+let KHO_NHO_ = null;
+function khoDoc_() {
+  if (KHO_NHO_) return KHO_NHO_;
+  const k = {};
+  for (let i = 0; i < KHO_O; i++) { const x = docJ('KHO|' + i, null); if (x) Object.keys(x).forEach(function (a) { k[a] = x[a]; }); }
+  KHO_NHO_ = k; return k;
+}
+function khoGhi_(k) {   // chia ô ≤ 8,5 KB; quá 10 ô thì bỏ dòng ít bán nhất (cuối danh sách đã xếp theo số bán)
+  const ks = Object.keys(k), o = [{}];
+  ks.forEach(function (a) { let c = o[o.length - 1]; c[a] = k[a]; if (soByte(JSON.stringify(c)) > 8500) { delete c[a]; o.push({}); o[o.length - 1][a] = k[a]; } });
+  const p = P();
+  for (let i = 0; i < KHO_O; i++) { if (o[i] && Object.keys(o[i]).length) p.setProperty('KHO|' + i, JSON.stringify(o[i])); else p.deleteProperty('KHO|' + i); }
+  KHO_NHO_ = null;
+  return Math.min(o.length, KHO_O);
+}
+function dsSp_(o) { const x = o && o.products; return Array.isArray(x) ? x : Object.keys(x || {}).map(function (k) { return x[k]; }); }
+function idSp_(x) { const v = x && (x.productId != null ? x.productId : x.id != null ? x.id : x.product && x.product.id); return v == null ? '' : String(v); }
+// Ghép tên từ danh sách { t: tên, q: số lượng, g: đơn giá }: bỏ 0đ (nếu còn món khác), gộp trùng, giá cao trước.
+function ghepTen_(ds) {
+  const co = ds.filter(function (x) { return Number(x.g) > 0; }), dung = co.length ? co : ds, gop = {}, thu = [];
+  dung.forEach(function (x) { const t = String(x.t || '').replace(/\s+/g, ' ').trim(); if (!t) return; if (!gop[t]) { gop[t] = { t: t, q: 0, g: Number(x.g) || 0 }; thu.push(gop[t]); } gop[t].q += Number(x.q) || 1; gop[t].g = Math.max(gop[t].g, Number(x.g) || 0); });
+  thu.sort(function (a, b) { return b.g - a.g; });
+  return thu.map(function (x) { return x.t + ' x' + x.q; }).join(', ').slice(0, 150);
+}
+// Tên từ kho cho 1 đơn Nhanh.vn API (o). Thiếu 1 dòng / dòng mơ hồ -> ''.
+function hangTuKho_(o) {
+  try {
+    const ch = (o && o.channel) || {}, shopId = String(ch.shopId || ''), sp = dsSp_(o), k = khoDoc_();
+    if (!shopId || !sp.length) return '';
+    const ds = [], coGia = sp.some(function (x) { return Number(x.price) > 0; });
+    for (let i = 0; i < sp.length; i++) {
+      if (coGia && !(Number(sp[i].price) > 0)) continue;              // dòng 0đ (quà) bỏ như máy
+      const v = k[shopId + '|' + idSp_(sp[i])];
+      if (!v || !v[0] || (v[2] !== undefined && Number(v[2]) < KHO_MIN_N)) return '';
+      ds.push({ t: v[0], q: Math.round((Number(sp[i].quantity) || 1) * (Number(v[1]) || 1)), g: Number(sp[i].price) || 0 });
+    }
+    return ghepTen_(ds);
+  } catch (e) { return ''; }
+}
+// Kho tự học: cap = [[khoá, tên, hệ số], ...] script Nhanh.vn tính từ Đơn sàn của đơn vừa thấy. Khoá mới -> thêm (đầu danh sách);
+// khác tên / hệ số đang có -> 0 (mơ hồ, thôi dùng). Trả số dòng đổi.
+function khoHoc_(cap, nguon) {
+  if (!Array.isArray(cap) || !cap.length) return 0;
+  const k = khoDoc_(), them = {}, doi = [];
+  cap.slice(0, 20).forEach(function (c) {
+    if (!Array.isArray(c) || !/^\d{3,20}\|\d{1,15}$/.test(String(c[0] || ''))) return;
+    const a = String(c[0]), t = sach(c[1], 80), f = Number(c[2]) || 1;
+    if (!t) return;
+    if (!(a in k)) { them[a] = [t, f, 1]; doi.push(a + ' = ' + t); }
+    else if (k[a] && (k[a][0] !== t || Number(k[a][1] || 1) !== f)) { k[a] = 0; doi.push(a + ' mơ hồ'); }
+    else if (k[a] && k[a][2] !== undefined) { k[a] = [k[a][0], k[a][1], Number(k[a][2]) + 1]; them[a] = k[a]; }   // thêm 1 lần thấy
+  });
+  if (!doi.length && !Object.keys(them).length) return 0;
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return 0;
+  try { KHO_NHO_ = null; const k2 = khoDoc_(); Object.keys(k).forEach(function (a) { if (k[a] === 0) k2[a] = 0; }); Object.keys(them).forEach(function (a) { if (k2[a] !== 0) k2[a] = them[a]; }); khoGhi_(k2); }   // đọc lại trong khoá rồi ghi
+  finally { lock.releaseLock(); }
+  if (doi.length) nk('kho_ten', nguon || 'nơi tổng', 'tự học', sach(doi.join(' · '), 160));
+  return doi.length;
+}
+// Script Nhanh.vn dự phòng 1.2 dựng lại cả kho mỗi ngày từ Đơn sàn + đơn Nhanh.vn 30 ngày (xếp theo số đơn, bán chạy trước) và gửi lên.
+// Thay hẳn kho cũ. Kiểm từng dòng; kho rỗng / hỏng thì giữ kho cũ.
+function khoNap_(may, d) {
+  const x = d && d.kho;
+  if (!x || typeof x !== 'object') return { ok: false, loi: 'kho_rong' };
+  const k = {}; let so = 0, dung = 0, mo = 0;
+  Object.keys(x).slice(0, 1500).forEach(function (a) {
+    if (!/^\d{3,20}\|\d{1,15}$/.test(a)) return;
+    const v = x[a];
+    if (v === 0) { k[a] = 0; mo++; so++; return; }
+    if (!Array.isArray(v) || !sach(v[0], 80) || !(Number(v[1]) > 0 && Number(v[1]) <= 100)) return;
+    k[a] = [sach(v[0], 80), Number(v[1]), Math.max(1, Math.floor(Number(v[2]) || 1))]; so++; if (k[a][2] >= KHO_MIN_N) dung++;
+  });
+  if (so < 20) { nk('kho_ten_loi', may.ten, 'nạp kho', 'chỉ ' + so + ' dòng hợp lệ, giữ kho cũ'); return { ok: false, loi: 'kho_it' }; }
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return { ok: false, loi: 'khoa_ban' };
+  let o = 0; try { o = khoGhi_(k); } finally { lock.releaseLock(); }
+  nk('kho_ten', may.ten, 'nạp kho', so + ' dòng (' + dung + ' dùng được, ' + mo + ' mơ hồ) · ' + o + ' ô' + (d.ghi ? ' · ' + sach(d.ghi, 80) : ''));
+  return { ok: true, so: so, dung: dung };
+}
+// Nhớ tên dự phòng theo mã đơn 72 giờ (TEN_DP ≤ 8,5 KB) cho các tin sau (đã xử lý, huỷ, gấp…). nguon 'ds' thắng 'kho'.
+function tenDpGhi_(ds) {   // ds = [{ ma, hang, hn }]
+  const moi = (ds || []).filter(function (x) { return x && x.ma && x.hang; });
+  if (!moi.length) return;
+  const t = docJ('TEN_DP', {}), now = Date.now();
+  let doi = false;
+  moi.forEach(function (x) { const cu = t[x.ma]; if (!cu || (x.hn === 'ds' && cu[2] !== 'ds') || (cu[0] !== x.hang && x.hn === cu[2])) { t[x.ma] = [String(x.hang).slice(0, 150), now, x.hn || 'kho']; doi = true; } });
+  if (!doi) return;
+  Object.keys(t).forEach(function (m) { if (now - t[m][1] > GIU_THEO_DOI_MS) delete t[m]; });
+  const ks = Object.keys(t).sort(function (a, b) { return t[a][1] - t[b][1]; });
+  while (ks.length > 1 && soByte(JSON.stringify(t)) > 8500) delete t[ks.shift()];
+  ghiJ('TEN_DP', t);
+}
+function tenDp_(ma) { const v = docJ('TEN_DP', {})[ma]; return v ? v[0] : ''; }
+// Tên hàng máy sàn đã ghi trong bảng đơn (r.sp), bỏ chữ thay thế của dự phòng.
+function tenBang_(r) { const v = r && r.sp ? String(r.sp) : ''; return !v || /chưa đọc|dự phòng|^[0-9A-Z]{10,22}$/.test(v) ? '' : v; }
 // loai: 'don' đơn mới · 'xl' ĐÃ XỬ LÝ trong N phút · 'gap' GẤP còn N phút · 'qh' QUÁ HẠN · 'huy' / 'huy_xl' ĐÃ HUỶ (SAU KHI XỬ LÝ)
 //       · 'gop' tin gộp đầu ngày. o = { ma, san, shop, tc (giờ đặt ms), goc (mốc tính hạn ms), phut, ds (mã, cho 'gop'), now }
 // Trả { text, body }. Dựng thẻ lỗi -> body = null (gửi chữ trơn) và ghi nhật ký.
 function tinDuPhong_(loai, o) {
   const TEN = o.shop + ' ' + tenSan(o.san), ma = o.ma || '';
+  let hang = '';                                                         // 1.3.6: tên hàng (Đơn sàn / kho riêng / bảng đơn)
+  try { hang = loai === 'gop' ? '' : String(o.hang || tenDp_(ma) || '').trim(); } catch (e) { hang = ''; }
+  const tieu = hang || ma;                                               // tiêu đề thẻ: tên hàng nếu có, không thì mã đơn
   const tc = Number(o.tc) || Number(o.goc) || 0, goc = Number(o.goc) || tc;
   const ttTre = tc && goc > tc + 300000;                                // như máy gocHan: thanh toán trễ hơn giờ đặt quá 5 phút
   const moc = tc ? dpHm_(tc) + ' - ' + dpDmy_(tc) + ' - ' : '';
@@ -1102,12 +1214,12 @@ function tinDuPhong_(loai, o) {
   try {
     const TM = shopMoi_(o.san, o.shop), gioDat = tc ? dpHm_(tc) + ' ' + dpDm_(tc) : '';
     const dongShop = TM + (gioDat ? ' ' + gioDat : '') + ' · ' + boMd_(ma);          // "[shop] [giờ đặt] · [mã đơn]" (không ĐVVC)
-    if (loai === 'don') the = theMoi_('orange', '🔥' + TM + ma, (gioDat ? gioDat + ' · ' : '') + 'chưa có tên hàng');
-    else if (loai === 'xl') the = theMoi_('green', '✅Đã xử lý sau ' + (o.khoang ? 'khoảng ' : '') + o.phut + ' phút: ' + ma, dongShop);
-    else if (loai === 'gap') the = theMoi_('red', '🚨Còn ' + o.phut + ' phút: ' + ma, dongShop, '<at id=all></at>');
-    else if (loai === 'qh') the = theMoi_('red', '⛔Quá hạn: ' + ma, dongShop);
-    else if (loai === 'huy' || loai === 'huy_xl') the = theMoi_('grey', (loai === 'huy_xl' ? '❌Đã huỷ sau xử lý: ' : '❌Đã huỷ: ') + ma, dongShop);
-    else if (loai === 'gtb') the = theMoi_('red', '↩️Giao thất bại: ' + ma, dongShop);
+    if (loai === 'don') the = theMoi_('orange', '🔥' + TM + tieu, (gioDat ? gioDat + ' · ' : '') + (hang ? boMd_(ma) : 'chưa có tên hàng'));
+    else if (loai === 'xl') the = theMoi_('green', '✅Đã xử lý sau ' + (o.khoang ? 'khoảng ' : '') + o.phut + ' phút: ' + tieu, dongShop);
+    else if (loai === 'gap') the = theMoi_('red', '🚨Còn ' + o.phut + ' phút: ' + tieu, dongShop, '<at id=all></at>');
+    else if (loai === 'qh') the = theMoi_('red', '⛔Quá hạn: ' + tieu, dongShop);
+    else if (loai === 'huy' || loai === 'huy_xl') the = theMoi_('grey', (loai === 'huy_xl' ? '❌Đã huỷ sau xử lý: ' : '❌Đã huỷ: ') + tieu, dongShop);
+    else if (loai === 'gtb') the = theMoi_('red', '↩️Giao thất bại: ' + tieu, dongShop);
     else if (loai === 'gop') the = theMoi_('green', '✅Trước ' + dpNhanTruoc_(o.now || Date.now()) + ' đã xử lý ' + o.ds.length + ' đơn: ' + TM, boMd_(o.ds.join('\n')));
   } catch (e) { the = null; nk('the_loi', 'nơi tổng', ma, loai + ' · ' + String(e && e.message || e) + ' · gửi chữ trơn'); }
   return { text: text, body: the };
@@ -1136,6 +1248,10 @@ function donDuPhong(may, d) {
   const ma = String(d.ma || '').trim();
   if (!/^[0-9A-Z]{10,22}$/.test(ma)) return { ok: false, loi: 'ma_la' };
   donGhiNhanh(may, d);
+  // 1.3.6: tên hàng gửi kèm (Đơn sàn / kho) + kho tự học
+  const hang = sach(d.hang, 150), hn = d.hn === 'ds' ? 'ds' : 'kho';
+  if (hang) { try { tenDpGhi_([{ ma: ma, hang: hang, hn: hn }]); } catch (e) {} }
+  if (d.cap) { try { khoHoc_(d.cap, may.ten); } catch (e) { nk('kho_ten_loi', may.ten, ma, String(e && e.message || e)); } }
   if (CacheService.getScriptCache().get('M|' + ma) || P().getProperty('DB|' + ma)) { nk('du_phong', may.ten, d.san + ' ' + d.shop, ma + ' · máy sàn / nhóm đã có tin'); return { ok: true, da_bao: true }; }
   const tach = donTach(d.text), tc = Number(d.gio_dat) || Number(d.tc) || (tach && tach.tc) || 0;
   const moi = { tt: Number(d.gio_tt) || 0, xl: d.da_xl ? (Number(d.thay_xl) || Date.now()) : 0, st: Number(d.tt_nhanh) || 0 };
@@ -1150,9 +1266,11 @@ function donDuPhong(may, d) {
       if (moi.xl && !cu.xl) { cu.xl = moi.xl; doi = true; }
       if (moi.st && moi.st !== cu.st) { cu.st = moi.st; cu.stT = Date.now(); doi = true; }
       if (moi.tt && !cu.tt) { cu.tt = moi.tt; doi = true; }
+      if (hang && (!cu.hang || (hn === 'ds' && cu.hn !== 'ds'))) { cu.hang = hang; cu.hn = hn; doi = true; }   // 1.3.6
       if (doi) boCho = ghiCho_(ds);
     } else {
       const x = { ma: ma, san: String(d.san || ''), shop: String(d.shop || ''), text: String(d.text || '').slice(0, 300), t: Date.now(), may: may.ten, tc: tc, lm: d.lm ? 1 : 0 };
+      if (hang) { x.hang = hang; x.hn = hn; }
       if (moi.tt) x.tt = moi.tt; if (moi.xl) x.xl = moi.xl; if (moi.st) { x.st = moi.st; x.stT = Date.now(); }
       ds.push(x);
       boCho = ghiCho_(ds);
@@ -1170,6 +1288,7 @@ function ghiCho_(ds) {
     const d = String(x.text || '').split('\n');
     if (d[0].length > 100) d[0] = d[0].slice(0, 100) + '…';
     x.text = d.join('\n').slice(0, 300);
+    if (x.hang) x.hang = String(x.hang).slice(0, 80);                 // 1.3.6
   });
   const bo = [];
   while (ds.length > 1 && soByte(JSON.stringify(ds)) > 8500) bo.push(ds.shift());
@@ -1235,9 +1354,10 @@ function xuLyChoNhanh(now, snap) {
     if (now < moc + cho) return;                                     // còn trong thời gian chờ máy
     if (song && nhTuoi > 3 * 60000 && now - x.t < 30 * 60000) return;   // Nhanh chưa đọc lại được, máy sàn vẫn canh: chờ thêm
     const phut = cc ? Math.max(1, Math.ceil((cc - goc) / 60000)) : 0;
-    const tin = tinDuPhong_(cc ? 'xl' : 'don', { ma: x.ma, san: x.san, shop: x.shop, tc: x.tc || goc, goc: goc, phut: phut });
+    const tin = tinDuPhong_(cc ? 'xl' : 'don', { ma: x.ma, san: x.san, shop: x.shop, tc: x.tc || goc, goc: goc, phut: phut, hang: x.hang || '' });
     nk('du_phong_bao', 'Nhanh.vn', x.san + ' ' + x.shop, x.ma + ' · ' + (song ? 'máy sàn còn tín hiệu nhưng chưa báo sau ' + Math.round((now - moc) / 60000) + ' phút' : 'máy sàn mất tín hiệu')
-      + ' · báo thay ' + (cc ? 'ĐÃ XỬ LÝ trong ' + phut + ' phút' : 'đơn mới') + ' · Nhanh.vn ' + (st || '?') + (t ? '' : ' (nơi tổng chưa đọc trạng thái)'));
+      + ' · báo thay ' + (cc ? 'ĐÃ XỬ LÝ trong ' + phut + ' phút' : 'đơn mới') + ' · Nhanh.vn ' + (st || '?') + (t ? '' : ' (nơi tổng chưa đọc trạng thái)')
+      + ' · tên hàng: ' + (x.hang ? (x.hn === 'ds' ? 'Đơn sàn' : 'kho riêng') : (tenDp_(x.ma) ? 'đã nhớ' : 'chưa có, ghi mã đơn')));
     const kq = guiDuPhong_('Nhanh.vn', tin, x.ma);
     if (kq.ok) bo[x.ma] = 1;
     else if (now - moc >= 60 * 60000) boLy(x, 'gửi lỗi suốt 60 phút: ' + sach(kq.loi, 60));
@@ -1416,7 +1536,7 @@ function gapDuPhong_(now, tatCa) {
       nk('qua_han_im', 'nơi tổng', r.h + ' ' + tenSan(r.s), m + ' · hạn ' + ngayGio(han) + ' · công tắc tắt: không gửi nhóm');
       return;
     }
-    const kq = guiDuPhong_('nơi tổng (GẤP)', tinDuPhong_(loai, { ma: m, san: r.s, shop: r.h, tc: r.tc, goc: gocBang_(r), phut: phut }), m);   // 1.3.3: + giờ đặt cho dòng phụ thẻ
+    const kq = guiDuPhong_('nơi tổng (GẤP)', tinDuPhong_(loai, { ma: m, san: r.s, shop: r.h, tc: r.tc, goc: gocBang_(r), phut: phut, hang: tenBang_(r) }), m);   // 1.3.3: + giờ đặt cho dòng phụ thẻ
     nk('gap_du_phong', 'nơi tổng', r.h + ' ' + tenSan(r.s), m + ' · ' + (loai === 'qh' ? 'QUÁ HẠN' : 'GẤP còn ' + phut + ' phút') + ' · hạn ' + ngayGio(han)
       + ' · máy mất tín hiệu · Nhanh.vn ' + t[0] + ' chưa có carrierCode · ' + (kq.ok ? (kq.gui_lai ? 'xếp gửi lại' : kq.trung ? 'trùng, đã có' : 'đã gửi') : 'lỗi ' + kq.loi));
   });
@@ -2228,7 +2348,8 @@ function nhanhApi(now, snap) {
     if (!shop) { lanMot('NHL|shop|' + (ch.shopId || ch.shopName || '?'), function () { nk('nhanh_api_la', 'nơi tổng', 'shop lạ', sach(String(ch.shopName || ch.shopId || '?'), 60)); }); return; }
     const text = tinDonNhanh_(o, ma, san, shop, tMs, 'Nhanh.vn API · nơi tổng tự đọc');
     const tTT = timKhoa(o, /^(paid|paidAt|paymentTime|paymentDate|payTime|paidTime|paidDateTime)$/i, 0);   // 1.2: giờ thanh toán nếu Nhanh.vn có ghi
-    const kq = donDuPhong({ ten: 'Nhanh.vn API' }, { ma: ma, san: san, shop: shop, text: text, tc: tMs, lm: lienMach, gio_tt: tTT === undefined ? 0 : hetMs(tTT) });
+    const hk = hangTuKho_(o);                                       // 1.3.6: tên từ kho riêng (đủ mọi dòng mới có)
+    const kq = donDuPhong({ ten: 'Nhanh.vn API' }, { ma: ma, san: san, shop: shop, text: text, tc: tMs, lm: lienMach, gio_tt: tTT === undefined ? 0 : hetMs(tTT), hang: hk, hn: 'kho' });
     if (kq.ok) { da[ma] = now; if (kq.cho) moi++; }
   });
   // 1.1.1: giữ dưới 9 KB/ô: quá thì bỏ mã cũ nhất (mã đã báo vẫn được Cache M| 6 giờ chặn báo lại).
@@ -2273,7 +2394,7 @@ function choHuyMs_(tatCa, now, san, shop) {
 }
 // 1.2: tin huỷ dự phòng = thẻ xám như máy, chỉ ghi mã (trả { text, body }).
 function tinHuyNoiTong(r, sauXuLy) {
-  return tinDuPhong_(sauXuLy ? 'huy_xl' : 'huy', { ma: r.m, san: r.s, shop: r.h, tc: r.tc, goc: r.tc });
+  return tinDuPhong_(sauXuLy ? 'huy_xl' : 'huy', { ma: r.m, san: r.s, shop: r.h, tc: r.tc, goc: r.tc, hang: tenBang_(r) });
 }
 // 1.2.2: đơn còn cần xét tin GIAO THẤT BẠI (Nhanh.vn thất bại / hoàn, hoặc huỷ sau khi đã giao đi; chưa có tin; không sau 60).
 function canGtb_(r) {
@@ -2297,7 +2418,7 @@ function xetGtb_(tatCa, now, m, r, t, lucThay, nguon) {
   if (c.get('GL|' + m)) return 'cho';
   if (now - (lucThay || now) < choGtbMs_(tatCa, now, r.s, r.h)) return 'cho';
   if (!trongGio(now)) return 'cho';
-  const kq = guiDuPhong_(nguon, tinDuPhong_('gtb', { ma: m, san: r.s, shop: r.h, tc: r.tc, goc: r.tc }), m);
+  const kq = guiDuPhong_(nguon, tinDuPhong_('gtb', { ma: m, san: r.s, shop: r.h, tc: r.tc, goc: r.tc, hang: tenBang_(r) }), m);
   nk('gtb', 'nơi tổng', m, (kq.ok ? (kq.gui_lai ? 'xếp hàng gửi lại' : kq.trung ? 'trùng, đã có tin' : 'đã gửi') : 'lỗi ' + kq.loi) + ' tin GIAO THẤT BẠI · Nhanh.vn ' + t + ' · ' + nguon);
   if (kq.ok && !kq.gui_lai) donSua(m, false, function (x) { x.gtb = now; x.nt = t; });
   return kq.ok ? 'gui' : 'loi';
@@ -3376,13 +3497,13 @@ function doiSoat(now, tongKet, thu) {   // thu = true: chỉ đếm, không gử
       // số phút: máy đo (r.xl) -> tới lúc nơi tổng đầu thấy carrierCode -> không rõ thì "khoảng", tính tới lúc gửi
       const ccT = ccTruoc, khoang = !(r && r.xl > 0);                  // chỉ máy đo mới biết giờ xử lý thật; còn lại là giới hạn trên -> "khoảng"
       const phut = r && r.xl > 0 ? r.xl : Math.max(1, Math.ceil(((ccT || now) - tMs) / 60000));
-      const g = guiDuPhong_('nơi tổng (đối soát)', tinDuPhong_('xl', { ma: d.ma, san: d.san, shop: d.shop, tc: tMs, goc: tMs, phut: phut, khoang: khoang }), d.ma);
+      const g = guiDuPhong_('nơi tổng (đối soát)', tinDuPhong_('xl', { ma: d.ma, san: d.san, shop: d.shop, tc: tMs, goc: tMs, phut: phut, khoang: khoang, hang: hangTuKho_(o) }), d.ma);
       nk('doi_soat_bu_xl', 'nơi tổng', d.ma, (g.ok ? (g.gui_lai ? 'xếp hàng gửi lại' : g.trung ? 'trùng, nhóm đã có tin' : 'đã gửi bù') : 'lỗi ' + g.loi) + ' · ĐÃ XỬ LÝ trong ' + (khoang ? 'khoảng ' : '') + phut + ' phút (' + (r && r.xl > 0 ? 'máy đo' : ccT ? 'tới lần đầu nơi tổng thấy carrierCode' : 'không rõ giờ xử lý, tính tới lúc gửi') + ') · Nhanh.vn ' + d.tt);
       if (g.ok) { kq.buXl.push(d.ma); da[d.ma] = now; } else kq.lech.push(d.ma + ' (gửi bù ĐÃ XỬ LÝ lỗi)');
       return;
     }
     if (thu) { kq.buBao.push(d.ma + '?'); return; }
-    const g = guiDuPhong_('nơi tổng (đối soát)', tinDuPhong_('don', { ma: d.ma, san: d.san, shop: d.shop, tc: tMs, goc: tMs }), d.ma);
+    const g = guiDuPhong_('nơi tổng (đối soát)', tinDuPhong_('don', { ma: d.ma, san: d.san, shop: d.shop, tc: tMs, goc: tMs, hang: hangTuKho_(o) }), d.ma);
     nk('doi_soat_bu_bao', 'nơi tổng', d.ma, (g.ok ? (g.gui_lai ? 'xếp hàng gửi lại' : 'đã gửi bù') : 'lỗi ' + g.loi) + ' · Nhanh.vn trạng thái ' + d.tt);
     if (g.ok) { kq.buBao.push(d.ma); da[d.ma] = now; } else kq.lech.push(d.ma + ' (gửi bù lỗi)');
   });
