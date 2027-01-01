@@ -73,12 +73,12 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
 <!-- ============ BẢN CƠ BẢN ============ -->
 <div id="basic">
-<h2 class="step">Bước 1 · Chọn ảnh</h2>
+<div class="gh gh1"><h2 class="step">Bước 1 · Chọn ảnh</h2></div>
 <label class="drop" id="drop" for="file"><b id="dropt">Bấm để chọn ảnh, hoặc kéo thả ảnh vào đây</b><span>Chọn được nhiều ảnh một lúc. Hoặc copy ảnh rồi bấm <b>Ctrl+V</b> trên trang này để dán vào.</span></label>
 <h2 class="step">Bước 2 · Điền chữ</h2>
 <div class="form">
-  <div><label for="t1">Dòng 1 (chữ trắng nghiêng, nằm trên)</label><input id="t1" type="text"></div>
-  <div><label for="t2">Dòng 2 (chữ vàng, nằm dưới)</label><input id="t2" type="text"></div>
+  <div class="gs"><div class="gh"><label for="t1">Dòng 1 (chữ trắng nghiêng, nằm trên)</label></div><input id="t1" type="text"></div>
+  <div class="gs"><div class="gh"><label for="t2">Dòng 2 (chữ vàng, nằm dưới)</label></div><input id="t2" type="text"></div>
 </div>
 <div class="opts">
   <label class="sw"><input type="checkbox" id="sq"> Cắt vuông <small>(cắt phần giữa ảnh)</small></label>
@@ -109,8 +109,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .note{font-size:14px;color:var(--mute);margin-top:14px}
 .hint{margin:-6px 0 14px;font-size:13px;color:var(--mute)}
 </style>
-<h2 class="step">Bước 3 · Kiểm tra rồi tải về</h2>
 <div class="bar">
+  <div class="gh"><h2 class="step">Bước 3 · Kiểm tra rồi tải về</h2></div>
   <p id="status">Chưa có ảnh nào.</p>
   <button id="clear" disabled>Xoá hết ảnh</button>
   <button id="all" class="main" disabled>Tải tất cả ảnh</button>
@@ -140,7 +140,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .tabs button[aria-selected=true]:hover{background:var(--wood)}
 .pane{display:flex;flex-direction:column;gap:14px}
 .fld{display:flex;flex-direction:column;gap:6px}
-.fld>span{font-size:13px;font-weight:700;color:var(--mute)}
+.fld>span,.fld>.gh>span{font-size:13px;font-weight:700;color:var(--mute)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{min-height:38px;padding:0 12px;font-size:14px;border-radius:999px}
 .chips button[aria-pressed=true]{background:var(--wood);color:var(--card)}
@@ -164,14 +164,14 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 <div class="adv">
   <div class="stagewrap">
     <div class="stage" id="stage"><canvas id="cv" aria-label="Ảnh đang chỉnh, kéo chữ để đổi vị trí"></canvas>
-      <div class="aempty" id="aempty"><b>Chưa có ảnh</b><span>Bấm để chọn ảnh, kéo thả hoặc Ctrl+V</span><button class="main" id="aadd">+ Thêm ảnh</button></div></div>
+      <div class="aempty" id="aempty"><b>Chưa có ảnh</b><span>Bấm để chọn ảnh, kéo thả hoặc Ctrl+V</span><button class="main gcho" id="aadd">+ Thêm ảnh</button></div></div>
     <div class="strip" id="strip" aria-label="Các ảnh"></div>
   </div>
   <aside class="panel">
     <div class="tabs" role="tablist"><button role="tab" data-tab="t" aria-selected="true">Chữ</button><button role="tab" data-tab="k" aria-selected="false">Khung</button><button role="tab" data-tab="x" aria-selected="false">Xuất ảnh</button></div>
     <div class="pane" id="pt">
-      <div class="fld"><span>Chọn dòng chữ</span><div class="chips" id="lines"></div></div>
-      <div class="fld"><label for="aText">Nội dung</label><input id="aText" type="text">
+      <div class="fld"><div class="gh"><span>Chọn dòng chữ</span></div><div class="chips" id="lines"></div></div>
+      <div class="fld"><div class="gh"><label for="aText">Nội dung</label></div><input id="aText" type="text">
         <label class="ownbox"><input type="checkbox" id="aOwn"> Chữ riêng cho ảnh này</label></div>
       <div class="fld"><label for="fq">Font chữ</label><input id="fq" type="search" placeholder="Tìm tên font, VD: Bebas, Trajan…"><select id="fs" size="7" aria-label="Danh sách font"></select><p class="small" id="fmsg"></p></div>
       <label class="sl">Cỡ chữ <input type="range" id="aSize" min="1" max="15" step="0.1"><b id="aSizeV"></b></label>
@@ -222,7 +222,37 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .toast{visibility:hidden}.toast.on{transform:translate(-50%,0);visibility:visible}
 .toast button{background:var(--gold);color:#2a1d12;border-color:var(--gold)}
 </style>
-<p class="ver">Phiên bản 1.0.5</p>
+<style>
+/* ---------- gợi ý bước tiếp theo: chỗ đặt bóng chữ đã chừa sẵn nên trang không nhảy ---------- */
+:root{--goi:#e11d48;--goio:light-dark(#e11d48,#ff5577)}
+.gs,.fld,.aempty,.tabs,#px,#basic{position:relative}
+.gh{display:flex;align-items:flex-end;min-height:34px;padding-bottom:6px}
+.gh>*{margin:0;padding:0}
+.gh1{margin-top:16px;min-height:38px;padding-bottom:10px}
+.form{gap:4px}
+.bar{margin-top:10px;padding-top:4px}
+.bar .gh{flex:0 0 100%;padding:0 0 2px}
+.fld>.gh{padding-bottom:0}.fld .gh label{margin:0}
+.gcho{margin-top:22px}
+.adv{margin-top:30px}
+#px[data-goi="1"] #aDl,#px[data-goi="2"] #aDlAll{margin-top:22px}
+.goi{position:absolute;z-index:3;left:0;top:0;width:max-content;max-width:230px;background:var(--goi);color:#fff;font:700 12.5px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left;padding:5px 9px;border-radius:7px;box-shadow:0 3px 10px rgba(0,0,0,.18);cursor:pointer;user-select:none;-webkit-user-select:none;animation:goihien .25s ease-out,goinhun 1s ease-in-out .3s 3}
+.goi::after{content:"";position:absolute;top:calc(100% - 1px);left:var(--mui,20px);margin-left:-6px;border:6px solid transparent;border-top-color:var(--goi);border-bottom:0}
+@keyframes goihien{from{opacity:0}}
+@keyframes goinhun{50%{transform:translateY(-3px)}}
+.goio{border-color:var(--goio)!important;box-shadow:0 0 0 2px var(--goio)!important}
+.drop.goio{border-style:solid}
+.drop.goio:not(.on):not(:hover),input.goio{background:color-mix(in srgb,var(--goio) 7%,var(--card))}
+input.goio:focus{outline-color:transparent}
+.tabs button.goio,.chips button.goio{position:relative}
+@media(max-width:600px){
+  .gs>.gh>*,.bar>.gh>*{max-width:calc(100% - 166px)}
+  .goi{font-size:12px;padding:5px 8px}
+  .bar{gap:6px 10px;padding-bottom:8px}.bar #status{order:2;flex-basis:100%;font-size:14px}
+}
+@media(max-width:900px){.adv{gap:32px}}
+</style>
+<p class="ver">Phiên bản 1.0.6</p>
 <div class="lb" id="lb" role="dialog" aria-label="Xem ảnh to"><div class="lbt"><span id="lbn"></span><button id="lbx">Đóng ✕</button></div><div class="lbi"><img id="lbimg" alt="Ảnh xem to"></div><div class="lbb"><button class="nav" id="lbp" aria-label="Ảnh trước">‹</button><button id="lbd" class="main">Tải ảnh này</button><button class="nav" id="lbf" aria-label="Ảnh sau">›</button></div></div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">Hoàn tác</button></div>
 </div>
@@ -247,6 +277,11 @@ const LOGO=new Image();LOGO.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA
 /* ---------- font ---------- */
 let FONTS=[{id:'PF',label:'Playfair Display nghiêng (mẫu dòng 1)',group:'Mẫu Sơn Mộc Hương'},{id:'EU',label:'Euclid Medium (mẫu dòng 2)',group:'Mẫu Sơn Mộc Hương'}];
 const fontP={};
+/* 3 phông thường dùng: đếm khi chọn phông rồi giữ lại 3 giây, và khi tải ảnh. Nhớ trên máy này. 2 phông mẫu luôn nằm ngay bên dưới nên không đếm. */
+let hay={};try{const h=JSON.parse(localStorage.getItem('chenchu-font')||'null');if(h&&typeof h==='object'&&!Array.isArray(h))hay=h;else D.lines.forEach(l=>{if(l.font!=='PF'&&l.font!=='EU')hay[l.font]=[1,Date.now()]})}catch(e){}
+const demFont=ids=>{try{new Set(ids).forEach(id=>{if(id==='PF'||id==='EU')return;hay[id]=[((hay[id]||[])[0]||0)+1,Date.now()]});localStorage.setItem('chenchu-font',JSON.stringify(hay))}catch(e){}};
+const fontHay=()=>{try{return Object.keys(hay).map(id=>FONTS.find(f=>f.id===id)).filter(Boolean).sort((a,b)=>hay[b.id][0]-hay[a.id][0]||hay[b.id][1]-hay[a.id][1]).slice(0,3)}catch(e){return[]}};
+let hayT,taiT;
 function loadFont(id){
   if(id==='PF'||id==='EU')return Promise.resolve();
   if(!fontP[id]){const ff=new FontFace(id,`url(fonts/${id}.woff2)`);fontP[id]=ff.load().then(f=>{document.fonts.add(f)}).catch(()=>{delete fontP[id];throw new Error('font')})}
@@ -301,6 +336,10 @@ const render=it=>new Promise(ok=>draw(it).cv.toBlob(ok,'image/jpeg',0.95));
 /* ---------- danh sách ảnh & tạo ảnh ---------- */
 const outName=n=>n.replace(/\.[^.]+$/,'')+'_chu.jpg';
 const loadImg=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error('x'));im.src=u});
+/* gợi ý bước tiếp theo nằm ở <script> riêng cuối trang; lỗi ở đó không ảnh hưởng phần này */
+const daTai=new WeakSet();
+const goiY=k=>{try{window.__goiY&&window.__goiY(k)}catch(e){}};
+window.__goiTrang=()=>({n:items.length,xong:items.length>0&&items.every(x=>x.blob),adv:!$('advs').hidden,li:Li,daTai:items.length>0&&items.every(x=>x.blob&&daTai.has(x.blob)),trong:items.some(it=>D.lines.every((l,i)=>!String(txt(it,i)||'').trim()))});
 const own=it=>it.t.some(x=>x!=null);
 function paint(){
   if(!items.length){grid.innerHTML='<div class="empty">Ảnh đã chèn chữ sẽ hiện ở đây để bạn xem trước.</div>'}
@@ -322,7 +361,7 @@ function setStatus(){
   status.textContent=s;$('astat').textContent=items.length?(done<items.length?`Đang làm ảnh ${done+1}/${items.length}…`:`Xong ${items.length} ảnh, sẵn sàng tải.`):'Chưa có ảnh nào.';
   btnAll.disabled=$('aDlAll').disabled=!(items.length&&done===items.length);btnClear.disabled=!items.length;
   $('aDl').disabled=$('aDel').disabled=!(items[A]&&items[A].blob);
-  drop.classList.toggle('small',items.length>0);$('dropt').textContent=items.length?'+ Thêm ảnh (bấm chọn, kéo thả hoặc Ctrl+V)':'Bấm để chọn ảnh, hoặc kéo thả ảnh vào đây';
+  goiY();drop.classList.toggle('small',items.length>0);$('dropt').textContent=items.length?'+ Thêm ảnh (bấm chọn, kéo thả hoặc Ctrl+V)':'Bấm để chọn ảnh, hoặc kéo thả ảnh vào đây';
 }
 const one={};
 function renderOne(i,wait){
@@ -342,10 +381,11 @@ async function addFiles(list){
   const fs=[...list].filter(f=>f.type.startsWith('image/'));if(!fs.length){status.textContent='File vừa chọn không phải ảnh.';return}
   status.textContent='Đang mở ảnh…';const first=items.length;
   for(const f of fs){try{items.push({name:f.name,im:await loadImg(f),t:[],p:[],off:0,pan:{x:.5,y:.5},open:false})}catch(e){status.textContent=`Không mở được ${f.name}`}}
-  if(items.length>first)A=first;
+  if(items.length>first){A=first;if(!first)goiY('moi')}
   paint();renderAll();preview();
 }
 async function save(name,data){
+  daTai.add(data);goiY();clearTimeout(taiT);taiT=setTimeout(()=>{demFont(D.lines.filter(l=>l.text.trim()).map(l=>l.font));fillFonts()},1500);
   if(!dl){const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);status.textContent=`Đã tải: ${name}`;return}
   try{await dl.save({filename:name,data})}catch(e){status.textContent='Chưa tải được. Hãy bấm chuột phải / bấm giữ vào ảnh rồi chọn "Lưu ảnh".'}
 }
@@ -404,14 +444,15 @@ $('ratios').innerHTML=RATIOS.map(r=>`<button data-r="${r[0]}" aria-pressed="fals
 $('cols').innerHTML=COLORS.map(c=>`<button class="c" data-c="${c}" style="background:${c}" aria-label="Màu ${c}" aria-pressed="false"></button>`).join('')+'<input type="color" id="aColor" aria-label="Chọn màu khác"><input type="text" id="aHex" aria-label="Mã màu" maxlength="7">';
 function fillFonts(){
   const q=($('fq').value||'').toLowerCase().trim();const cur=D.lines[Li]?D.lines[Li].font:'';
-  const groups={};FONTS.filter(f=>!q||f.label.toLowerCase().includes(q)||f.id===cur).forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(f)});
+  const groups={},top=fontHay();if(top.length)groups['★ Thường dùng']=top.filter(f=>!q||f.label.toLowerCase().includes(q)||f.id===cur);if(top.length&&!groups['★ Thường dùng'].length)delete groups['★ Thường dùng'];
+  FONTS.filter(f=>!top.includes(f)).filter(f=>!q||f.label.toLowerCase().includes(q)||f.id===cur).forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(f)});
   const fs=$('fs');fs.innerHTML='';
   for(const g in groups){const og=document.createElement('optgroup');og.label=g;groups[g].forEach(f=>{const o=document.createElement('option');o.value=f.id;o.textContent=f.label;og.appendChild(o)});fs.appendChild(og)}
-  fs.value=cur;
+  fs.value=cur;if(cur==='PF'||cur==='EU'||top.some(f=>f.id===cur))fs.scrollTop=0;
 }
 $('fq').addEventListener('input',fillFonts);
 $('fs').addEventListener('change',async()=>{const id=$('fs').value,l=D.lines[Li];if(!l||!id)return;const f=FONTS.find(x=>x.id===id);$('fmsg').textContent='Đang tải font…';
-  try{await loadFont(id);l.font=id;saveD();$('fmsg').textContent=f&&f.thieu?`Font này thiếu ký tự: ${f.thieu} — dùng gạch ngắn "-" thay gạch dài.`:'';preview();renderAllSoon()}catch(e){$('fmsg').textContent='Không tải được font này, thử lại hoặc chọn font khác.'}});
+  try{await loadFont(id);l.font=id;saveD();clearTimeout(hayT);hayT=setTimeout(()=>{if(D.lines.some(x=>x.font===id)){demFont([id]);fillFonts()}},3000);$('fmsg').textContent=f&&f.thieu?`Font này thiếu ký tự: ${f.thieu} — dùng gạch ngắn "-" thay gạch dài.`:'';preview();renderAllSoon()}catch(e){$('fmsg').textContent='Không tải được font này, thử lại hoặc chọn font khác.'}});
 const pct=v=>Math.round(v*10)/10+'%';
 function syncAdv(){
   if(Li>=D.lines.length)Li=D.lines.length-1;const l=D.lines[Li],it=items[A];
@@ -519,6 +560,75 @@ window.__render=async(imgs)=>{await fontsReady();const out=[];for(const u of img
 window.__state=()=>({D,A,Li,n:items.length});
 if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{dl=d}).catch(()=>{})}
 }
+</script>
+<script>
+/* Gợi ý bước tiếp theo. Chạy riêng: nếu phần này lỗi thì tự ẩn, trang vẫn dùng bình thường. */
+(()=>{
+const $=id=>document.getElementById(id);
+let bong=null,dich=null,khoa='',hen=0,hong=false;
+const sua=[false,false],cho=[0,0];
+const dongCua=el=>el.id==='t1'?0:el.id==='t2'?1:el.id==='aText'?window.__goiTrang().li:el.dataset&&el.dataset.k!==undefined&&el.dataset.a!==undefined?+el.dataset.a:-1;
+/* việc kế tiếp: [ô cần bấm, câu gợi ý, khung chứa bóng, chữ nằm cùng hàng] */
+function viecKe(){
+  const s=window.__goiTrang(),V='Bấm vào đây để ';
+  const px=$('px');px.dataset.goi=s.n>1?2:1;
+  if(!s.n)return s.adv?[$('aadd'),V+'chọn ảnh',$('aempty')]:[$('drop'),V+'chọn ảnh',$('basic'),document.querySelector('.gh1>*')];
+  const d=s.trong||!sua[0]?0:!sua[1]?1:-1;
+  const go=(o,i)=>{const dang=document.activeElement===o;return dang?'Gõ chữ dòng '+(i+1)+' vào đây':V+(o.value.trim()?'sửa':'điền')+' dòng '+(i+1)};
+  const ke=o=>o.closest('.gs,.fld').querySelector('.gh>*');
+  if(!s.adv){
+    if(d>=0){const o=$(d?'t2':'t1');return[o,go(o,d),o.closest('.gs'),ke(o)]}
+    if(!s.xong||s.daTai)return null;
+    const b=$('all');return[b,V+'tải ảnh về',b.closest('.bar'),document.querySelector('.bar .gh>*')];
+  }
+  const tab=document.querySelector('.tabs [aria-selected=true]').dataset.tab;
+  if(tab==='x'){if(!s.xong||s.daTai)return null;return s.n>1?[$('aDlAll'),V+'tải tất cả ảnh',px]:[$('aDl'),V+'tải ảnh về',px]}
+  const T=k=>document.querySelector('.tabs [data-tab='+k+']');
+  if(d>=0){
+    if(tab!=='t')return[T('t'),V+'sửa chữ',T('t').parentNode];
+    if(s.li===d||(s.trong&&s.li>1)){const o=$('aText');return[o,go(o,s.li),o.closest('.fld'),ke(o)]}
+    const c=$('lines').children[d];return[c,V+'sửa dòng '+(d+1),c.closest('.fld'),c.closest('.fld').querySelector('.gh>*')];
+  }
+  if(s.daTai)return null;
+  return[T('x'),V+'tải ảnh về',T('x').parentNode];
+}
+function an(){if(bong)bong.remove();if(dich)dich.classList.remove('goio');bong=dich=null;khoa=''}
+function xep(v){
+  const[o,,khung,chu]=v,a=o.getBoundingClientRect(),k=khung.getBoundingClientRect(),w=bong.offsetWidth,h=bong.offsetHeight;
+  const gx=k.left+khung.clientLeft,gy=k.top+khung.clientTop;
+  let tu=Math.max(a.left,gx);
+  if(chu){const g=document.createRange();g.selectNodeContents(chu);tu=Math.max(tu-(a.width>w?0:w),g.getBoundingClientRect().right+10)}else if(a.width<=w)tu=gx;
+  const giua=a.left+a.width/2;
+  let x=a.width>w*1.5&&chu?tu:Math.max(tu,giua-w/2);x=Math.max(8,Math.min(x,Math.max(k.right,a.right)-w));
+  const mui=a.width>w*1.5&&chu?x+24:Math.min(Math.max(giua,x+14),x+w-14);
+  bong.style.left=(x-gx)+'px';bong.style.top=(a.top-gy-h-7)+'px';bong.style.setProperty('--mui',(mui-x)+'px');
+}
+function ve(){
+  hen=0;if(hong)return;
+  try{
+    const v=viecKe();if(!v||!v[0]||!v[0].getClientRects().length){an();return}
+    const kh=(v[0].id||v[0].dataset.tab||v[0].dataset.l)+'|'+v[2].className+v[2].id;
+    if(kh!==khoa||!bong||!bong.isConnected){an();khoa=kh;bong=document.createElement('div');bong.className='goi';
+      bong.addEventListener('pointerdown',e=>e.preventDefault());bong.addEventListener('mousedown',e=>e.preventDefault());
+      bong.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const o=dich;if(!o)return;if(o.matches('input'))o.focus({preventScroll:true});else o.click()});
+      v[2].appendChild(bong)}
+    if(bong.textContent!==v[1])bong.textContent=v[1];
+    if(dich!==v[0]){if(dich)dich.classList.remove('goio');dich=v[0]}
+    dich.classList.add('goio');xep(v);
+  }catch(e){hong=true;try{an()}catch(_){}}
+}
+const goi=()=>{if(!hen)hen=requestAnimationFrame(ve)};
+window.__goiY=k=>{if(k==='moi'){sua[0]=sua[1]=false}goi()};
+/* gõ xong (ngừng tay hơn 1 giây) hoặc rời ô thì coi như xong dòng đó */
+document.addEventListener('input',e=>{try{const i=dongCua(e.target);if(i===0||i===1){clearTimeout(cho[i]);cho[i]=setTimeout(()=>{sua[i]=true;goi()},1200)}}catch(_){}goi()});
+document.addEventListener('focusin',goi);
+document.addEventListener('focusout',e=>{const o=e.target;let i=-1;try{i=dongCua(o)}catch(_){}
+  setTimeout(()=>{if((i===0||i===1)&&document.activeElement!==o&&window.__goiTrang().n)sua[i]=true;goi()},0)});
+document.addEventListener('click',goi);document.addEventListener('change',goi);
+addEventListener('resize',goi);addEventListener('load',goi);
+if(window.ResizeObserver)new ResizeObserver(goi).observe(document.body);
+goi();
+})();
 </script>
 </body>
 </html>
