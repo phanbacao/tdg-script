@@ -277,6 +277,11 @@ const LOGO=new Image();LOGO.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA
 /* ---------- font ---------- */
 let FONTS=[{id:'PF',label:'Playfair Display nghiêng (mẫu dòng 1)',group:'Mẫu Sơn Mộc Hương'},{id:'EU',label:'Euclid Medium (mẫu dòng 2)',group:'Mẫu Sơn Mộc Hương'}];
 const fontP={};
+/* 3 phông thường dùng: đếm khi chọn phông rồi giữ lại 3 giây, và khi tải ảnh. Nhớ trên máy này. 2 phông mẫu luôn nằm ngay bên dưới nên không đếm. */
+let hay={};try{const h=JSON.parse(localStorage.getItem('chenchu-font')||'null');if(h&&typeof h==='object'&&!Array.isArray(h))hay=h;else D.lines.forEach(l=>{if(l.font!=='PF'&&l.font!=='EU')hay[l.font]=[1,Date.now()]})}catch(e){}
+const demFont=ids=>{try{new Set(ids).forEach(id=>{if(id==='PF'||id==='EU')return;hay[id]=[((hay[id]||[])[0]||0)+1,Date.now()]});localStorage.setItem('chenchu-font',JSON.stringify(hay))}catch(e){}};
+const fontHay=()=>{try{return Object.keys(hay).map(id=>FONTS.find(f=>f.id===id)).filter(Boolean).sort((a,b)=>hay[b.id][0]-hay[a.id][0]||hay[b.id][1]-hay[a.id][1]).slice(0,3)}catch(e){return[]}};
+let hayT,taiT;
 function loadFont(id){
   if(id==='PF'||id==='EU')return Promise.resolve();
   if(!fontP[id]){const ff=new FontFace(id,`url(fonts/${id}.woff2)`);fontP[id]=ff.load().then(f=>{document.fonts.add(f)}).catch(()=>{delete fontP[id];throw new Error('font')})}
@@ -380,7 +385,7 @@ async function addFiles(list){
   paint();renderAll();preview();
 }
 async function save(name,data){
-  daTai.add(data);goiY();
+  daTai.add(data);goiY();clearTimeout(taiT);taiT=setTimeout(()=>{demFont(D.lines.filter(l=>l.text.trim()).map(l=>l.font));fillFonts()},1500);
   if(!dl){const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);status.textContent=`Đã tải: ${name}`;return}
   try{await dl.save({filename:name,data})}catch(e){status.textContent='Chưa tải được. Hãy bấm chuột phải / bấm giữ vào ảnh rồi chọn "Lưu ảnh".'}
 }
@@ -439,14 +444,15 @@ $('ratios').innerHTML=RATIOS.map(r=>`<button data-r="${r[0]}" aria-pressed="fals
 $('cols').innerHTML=COLORS.map(c=>`<button class="c" data-c="${c}" style="background:${c}" aria-label="Màu ${c}" aria-pressed="false"></button>`).join('')+'<input type="color" id="aColor" aria-label="Chọn màu khác"><input type="text" id="aHex" aria-label="Mã màu" maxlength="7">';
 function fillFonts(){
   const q=($('fq').value||'').toLowerCase().trim();const cur=D.lines[Li]?D.lines[Li].font:'';
-  const groups={};FONTS.filter(f=>!q||f.label.toLowerCase().includes(q)||f.id===cur).forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(f)});
+  const groups={},top=fontHay();if(top.length)groups['★ Thường dùng']=top.filter(f=>!q||f.label.toLowerCase().includes(q)||f.id===cur);if(top.length&&!groups['★ Thường dùng'].length)delete groups['★ Thường dùng'];
+  FONTS.filter(f=>!top.includes(f)).filter(f=>!q||f.label.toLowerCase().includes(q)||f.id===cur).forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(f)});
   const fs=$('fs');fs.innerHTML='';
   for(const g in groups){const og=document.createElement('optgroup');og.label=g;groups[g].forEach(f=>{const o=document.createElement('option');o.value=f.id;o.textContent=f.label;og.appendChild(o)});fs.appendChild(og)}
   fs.value=cur;
 }
 $('fq').addEventListener('input',fillFonts);
 $('fs').addEventListener('change',async()=>{const id=$('fs').value,l=D.lines[Li];if(!l||!id)return;const f=FONTS.find(x=>x.id===id);$('fmsg').textContent='Đang tải font…';
-  try{await loadFont(id);l.font=id;saveD();$('fmsg').textContent=f&&f.thieu?`Font này thiếu ký tự: ${f.thieu} — dùng gạch ngắn "-" thay gạch dài.`:'';preview();renderAllSoon()}catch(e){$('fmsg').textContent='Không tải được font này, thử lại hoặc chọn font khác.'}});
+  try{await loadFont(id);l.font=id;saveD();clearTimeout(hayT);hayT=setTimeout(()=>{if(D.lines.some(x=>x.font===id)){demFont([id]);fillFonts()}},3000);$('fmsg').textContent=f&&f.thieu?`Font này thiếu ký tự: ${f.thieu} — dùng gạch ngắn "-" thay gạch dài.`:'';preview();renderAllSoon()}catch(e){$('fmsg').textContent='Không tải được font này, thử lại hoặc chọn font khác.'}});
 const pct=v=>Math.round(v*10)/10+'%';
 function syncAdv(){
   if(Li>=D.lines.length)Li=D.lines.length-1;const l=D.lines[Li],it=items[A];
