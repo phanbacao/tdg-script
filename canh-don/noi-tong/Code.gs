@@ -2,7 +2,8 @@
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
    Bản 1.3.7 (01/01/2027) — TIN HỆ THỐNG CHỈ TỪ MÁY MAIN (anh Cao 1/1: "Chỉ 2 chrome canh đơn thì mới báo nhóm thôi, còn tất cả
                             chỉ báo nơi tổng"): tin hệ thống của script canh đơn từ máy không phải Main (Chrome 01, CAOPC main…) chỉ
-                            ghi nhật ký (tin_he_thong_an) + trang tổng. Xem chiGhiNoiTong_. Quay lại: phiên bản 36.
+                            ghi nhật ký (tin_he_thong_an) + trang tổng. Nhanh.vn / Giữ đăng nhập trên 2 Chrome chính (CFG.CHROME_CHINH)
+                            vẫn báo. Xem chiGhiNoiTong_. Quay lại: phiên bản 36.
    Bản 1.3.6 (31/12/2026) — TÊN HÀNG CHO TIN DỰ PHÒNG (anh Cao 31/12 18:03): tin Nơi tổng / Nhanh.vn báo thay ghi tên hàng như máy sàn
                             (Shopee tên phân loại, TikTok mã SKU) lấy từ Đơn sàn của đơn đó (script Nhanh.vn 1.2 gửi kèm) hoặc KHO TÊN riêng
                             (KHO|0..9, dựng từ Đơn sàn 30 ngày, tự học thêm); không chắc thì vẫn ghi mã đơn. Xem khối 1.3.6 trước tinDuPhong_.
@@ -303,6 +304,7 @@ const CFG = {
   GITHUB: 'https://raw.githubusercontent.com/phanbacao/tdg-script/main/canh-don/',
   FILES: ['shopee', 'tiktok', 'shopee-SMH', 'shopee-THHX', 'tiktok-SMH', 'tiktok-THHX', 'nhanh-hoatoc', 'giu-dang-nhap-san'],
   TEN_FILE: { 'shopee': 'Shopee (gộp 2 shop)', 'tiktok': 'TikTok (gộp 2 shop)', 'shopee-SMH': 'Shopee SMH', 'shopee-THHX': 'Shopee THHX', 'tiktok-SMH': 'TikTok SMH', 'tiktok-THHX': 'TikTok THHX', 'nhanh-hoatoc': 'Nhanh.vn dự phòng', 'giu-dang-nhap-san': 'Giữ đăng nhập sàn' },
+  CHROME_CHINH: ['CAOPC canh đơn SMH', 'CAOPC canh đơn THHX'],   // 1.3.7: tên máy của Nhanh.vn / Giữ đăng nhập trên 2 Chrome canh đơn chính
   BAN_CHO_PHUT: 20,                            // 1.3.3: máy đầu tiên lên bản mới -> chậm nhất 20 phút sau gửi 1 tin gộp (đủ máy thì gửi ngay)
   BAN_HAN_GIO: 2,                              // 1.3.3 dự phòng: GitHub có bản mới 2 giờ mà chưa máy nào lên -> vẫn gửi 1 tin "0/N"
   BAN_SONG_GIO: 6,                             // 1.3.3: máy/shop tính vào "N máy" khi có tín hiệu trong 6 giờ
@@ -521,9 +523,17 @@ function laMain(may) { return !!may.cao && may.ten === P().getProperty('MAIN_TEN
 // 1.3.7: máy canh đơn không phải Main -> tin hệ thống chỉ ghi nơi tổng. So cả tên (không phân biệt hoa/thường, KHÔNG so chữ chứa
 // nhau: "CAOPC main", "Chrome 01 CAOPC" là máy khác "CAOPC"). Chưa đặt Main -> báo nhóm như cũ (phương án an toàn).
 // Script ngoài canh đơn (Lazada, TDG-duoke, TDG-pancake…: file không có trong CFG.TEN_FILE) -> không đổi.
+// 2 Chrome canh đơn chính (Chrome SMH, Chrome THHX — bản trang nhẹ) còn chạy Nhanh.vn dự phòng / Giữ đăng nhập sàn dưới tên
+// riêng (anh Cao 1/1 xác nhận "chỉ 2 máy canh đơn ở CAOPC mới báo (là 2 chrome mà bạn viết bản nhẹ đỡ tốn ram)"): các tên này
+// cũng báo nhóm. Đổi danh sách: Script Property CHROME_CHINH (các tên cách nhau dấu phẩy), không có thì dùng CFG.CHROME_CHINH.
+function tenChromeChinh_() {
+  const v = P().getProperty('CHROME_CHINH');
+  return (v ? String(v).split(',') : CFG.CHROME_CHINH).map(tenK).filter(Boolean);
+}
 function chiGhiNoiTong_(may) {
   const main = P().getProperty('MAIN_TEN');
   if (!main || !may || tenK(may.ten) === tenK(main)) return false;
+  if (tenChromeChinh_().indexOf(tenK(may.ten)) >= 0) return false;
   return Object.prototype.hasOwnProperty.call(CFG.TEN_FILE, String(may.file || ''));
 }
 // Ghi bản đang chạy + lần cuối thấy máy (chỉ ghi khi đổi bản hoặc đã quá 20 phút, để đỡ tốn lượt ghi)
