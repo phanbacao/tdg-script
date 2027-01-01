@@ -1,5 +1,8 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3.7 (01/01/2027) — TIN HỆ THỐNG CHỈ TỪ MÁY MAIN (anh Cao 1/1: "Chỉ 2 chrome canh đơn thì mới báo nhóm thôi, còn tất cả
+                            chỉ báo nơi tổng"): tin hệ thống của script canh đơn từ máy không phải Main (Chrome 01, CAOPC main…) chỉ
+                            ghi nhật ký (tin_he_thong_an) + trang tổng. Xem chiGhiNoiTong_. Quay lại: phiên bản 36.
    Bản 1.3.6 (31/12/2026) — TÊN HÀNG CHO TIN DỰ PHÒNG (anh Cao 31/12 18:03): tin Nơi tổng / Nhanh.vn báo thay ghi tên hàng như máy sàn
                             (Shopee tên phân loại, TikTok mã SKU) lấy từ Đơn sàn của đơn đó (script Nhanh.vn 1.2 gửi kèm) hoặc KHO TÊN riêng
                             (KHO|0..9, dựng từ Đơn sàn 30 ngày, tự học thêm); không chắc thì vẫn ghi mã đơn. Xem khối 1.3.6 trước tinDuPhong_.
@@ -316,7 +319,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.3.6',
+  PHIEN_BAN: '1.3.7',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -515,6 +518,14 @@ function dangKy_(d, ten) {
 
 function tenK(t) { return String(t || '').trim().toLowerCase(); }   // 1.1.3: khoá tên máy không phân biệt hoa/thường
 function laMain(may) { return !!may.cao && may.ten === P().getProperty('MAIN_TEN'); }
+// 1.3.7: máy canh đơn không phải Main -> tin hệ thống chỉ ghi nơi tổng. So cả tên (không phân biệt hoa/thường, KHÔNG so chữ chứa
+// nhau: "CAOPC main", "Chrome 01 CAOPC" là máy khác "CAOPC"). Chưa đặt Main -> báo nhóm như cũ (phương án an toàn).
+// Script ngoài canh đơn (Lazada, TDG-duoke, TDG-pancake…: file không có trong CFG.TEN_FILE) -> không đổi.
+function chiGhiNoiTong_(may) {
+  const main = P().getProperty('MAIN_TEN');
+  if (!main || !may || tenK(may.ten) === tenK(main)) return false;
+  return Object.prototype.hasOwnProperty.call(CFG.TEN_FILE, String(may.file || ''));
+}
 // Ghi bản đang chạy + lần cuối thấy máy (chỉ ghi khi đổi bản hoặc đã quá 20 phút, để đỡ tốn lượt ghi)
 function ghiBan(may, d) {
   const ban = String(d.ban || '').slice(0, 12), now = Date.now();
@@ -761,6 +772,14 @@ function guiTin(may, d) {
   if (dich === 'don' && /^\(GẤP\) \S+ .+?ĐÃ QUÁ HẠN/.test(text) && !baoQuaHanNhom_()) return quaHanIm_(may, text);
   if (dich === 'don' && /^\(GẤP\) \S+ .+? chỉ còn \d+ phút/.test(text) && !baoGapNhom_()) return gapIm_(may, text);   // 1.3.1
   if (dich === 'he_thong') text = themTuKhoa_(text);                // 1.1.8: thiếu từ khoá thì Lark bỏ tin (19024)
+  // 1.3.7 (anh Cao 1/1/2027: "Chỉ 2 chrome canh đơn thì mới báo nhóm thôi, còn tất cả chỉ báo nơi tổng"): tin hệ thống của
+  // script canh đơn (Shopee, TikTok, Nhanh.vn dự phòng, Giữ đăng nhập sàn) chỉ vào nhóm khi đến từ máy Main (MAIN_TEN, 2 Chrome
+  // canh đơn chính trên CAO PC chung tên). Máy khác (Chrome 01, CAOPC main, máy Ty, máy cài sau) chỉ ghi nhật ký + trang tổng.
+  // Tin đơn / huỷ / ĐÃ XỬ LÝ / nhắc hạn (dich don, qua_han) và tin do chính nơi tổng phát không đổi.
+  if (dich === 'he_thong' && !d.daGiu && chiGhiNoiTong_(may)) {
+    nk('tin_he_thong_an', may.ten, CFG.TEN_FILE[may.file] || may.file || '', 'máy không phải Main, chỉ ghi nơi tổng · ' + sach(text, 140));
+    return { ok: true, im: true, chi_noi_tong: true };
+  }
   // 1.2.6 (anh Cao 26/12: bỏ báo cáo không cần thiết): máy vừa lên bản gửi 2 tin liền nhau mỗi shop ("🧪 bản X · Hệ thống OK"
   // rồi "✅ đã lên X"). Tin ✅ đã đủ (và chứng minh đường gửi nhóm vẫn thông) -> tin 🧪 lúc lên bản chỉ ghi nhật ký.
   // Tin 🧪 khi cài mới / bấm "Gửi thử" (không vừa lên bản) vẫn gửi nhóm như cũ.
@@ -2655,7 +2674,7 @@ function donDem(now) {
   nk('dem', '', truoc + 'h', 'tổng ' + tong + ' lần · ' + keys.map(function (k) { return k + '=' + o[k]; }).join(', '));
 }
 // 1.2: dòng nhật ký quan trọng (được giữ chỗ riêng cuối ngày): báo đơn, huỷ, đối soát, dự phòng, GẤP, gộp, tin im, trùng, lỗi.
-const NK_UU_RE = /^(bao_don|bao_qua_han|theo_doi|doi_soat|du_phong|gap_|gop_|tin_im|trung|lark_loi|gui_lai|kho_day|dung_luong|the_loi|mat_canh|canh_lai|cao_|cpc_|ban_moi|tin_he_thong_gui)|_loi$/;   // 1.3.3: + CAO PC mất mạng, báo lên bản, tin lỗi gộp
+const NK_UU_RE = /^(bao_don|bao_qua_han|theo_doi|doi_soat|du_phong|gap_|gop_|tin_im|trung|lark_loi|gui_lai|kho_day|dung_luong|the_loi|mat_canh|canh_lai|cao_|cpc_|ban_moi|tin_he_thong_gui|tin_he_thong_an)|_loi$/;   // 1.3.3: + CAO PC mất mạng, báo lên bản, tin lỗi gộp
 function nkUuTien_(loai) { return NK_UU_RE.test(String(loai || '')); }
 function donNhatKy(now) {
   const c = CacheService.getScriptCache(), p = P(), lock = LockService.getScriptLock();
