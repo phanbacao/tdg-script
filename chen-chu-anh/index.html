@@ -448,7 +448,7 @@ function fillFonts(){
   FONTS.filter(f=>!top.includes(f)).filter(f=>!q||f.label.toLowerCase().includes(q)||f.id===cur).forEach(f=>{(groups[f.group]=groups[f.group]||[]).push(f)});
   const fs=$('fs');fs.innerHTML='';
   for(const g in groups){const og=document.createElement('optgroup');og.label=g;groups[g].forEach(f=>{const o=document.createElement('option');o.value=f.id;o.textContent=f.label;og.appendChild(o)});fs.appendChild(og)}
-  fs.value=cur;
+  fs.value=cur;if(top.some(f=>f.id===cur))fs.scrollTop=0;
 }
 $('fq').addEventListener('input',fillFonts);
 $('fs').addEventListener('change',async()=>{const id=$('fs').value,l=D.lines[Li];if(!l||!id)return;const f=FONTS.find(x=>x.id===id);$('fmsg').textContent='Đang tải font…';
