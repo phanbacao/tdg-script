@@ -226,18 +226,18 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 /* ---------- gợi ý bước tiếp theo: chỗ đặt bóng chữ đã chừa sẵn nên trang không nhảy ---------- */
 :root{--goi:#e11d48;--goio:light-dark(#e11d48,#ff5577)}
 .gs,.fld,.aempty,.tabs,#px,#basic{position:relative}
-.gh{display:flex;align-items:flex-end;min-height:40px;padding-bottom:6px}
+.gh{display:flex;align-items:flex-end;min-height:34px;padding-bottom:6px}
 .gh>*{margin:0;padding:0}
-.gh1{margin-top:14px;min-height:44px;padding-bottom:10px}
+.gh1{margin-top:16px;min-height:38px;padding-bottom:10px}
 .form{gap:4px}
 .bar{margin-top:10px;padding-top:4px}
 .bar .gh{flex:0 0 100%;padding:0 0 2px}
 .fld>.gh{padding-bottom:0}.fld .gh label{margin:0}
-.gcho{margin-top:30px}
+.gcho{margin-top:22px}
 .adv{margin-top:30px}
-#px[data-goi="1"] #aDl,#px[data-goi="2"] #aDlAll{margin-top:30px}
-.goi{position:absolute;z-index:3;left:0;top:0;width:max-content;max-width:230px;background:var(--goi);color:#fff;font:700 14px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left;padding:7px 11px;border-radius:8px;box-shadow:0 3px 10px rgba(0,0,0,.18);cursor:pointer;user-select:none;-webkit-user-select:none;animation:goihien .25s ease-out,goinhun 1s ease-in-out .3s 3}
-.goi::after{content:"";position:absolute;top:calc(100% - 1px);left:var(--mui,20px);margin-left:-8px;border:8px solid transparent;border-top-color:var(--goi);border-bottom:0}
+#px[data-goi="1"] #aDl,#px[data-goi="2"] #aDlAll{margin-top:22px}
+.goi{position:absolute;z-index:3;left:0;top:0;width:max-content;max-width:230px;background:var(--goi);color:#fff;font:700 12.5px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left;padding:5px 9px;border-radius:7px;box-shadow:0 3px 10px rgba(0,0,0,.18);cursor:pointer;user-select:none;-webkit-user-select:none;animation:goihien .25s ease-out,goinhun 1s ease-in-out .3s 3}
+.goi::after{content:"";position:absolute;top:calc(100% - 1px);left:var(--mui,20px);margin-left:-6px;border:6px solid transparent;border-top-color:var(--goi);border-bottom:0}
 @keyframes goihien{from{opacity:0}}
 @keyframes goinhun{50%{transform:translateY(-3px)}}
 .goio{border-color:var(--goio)!important;box-shadow:0 0 0 2px var(--goio)!important}
@@ -246,8 +246,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 input.goio:focus{outline-color:transparent}
 .tabs button.goio,.chips button.goio{position:relative}
 @media(max-width:600px){
-  .gs>.gh>*,.bar>.gh>*{max-width:calc(100% - 184px)}
-  .goi{font-size:13px;padding:7px 9px}
+  .gs>.gh>*,.bar>.gh>*{max-width:calc(100% - 166px)}
+  .goi{font-size:12px;padding:5px 8px}
   .bar{gap:6px 10px;padding-bottom:8px}.bar #status{order:2;flex-basis:100%;font-size:14px}
 }
 @media(max-width:900px){.adv{gap:32px}}
@@ -595,7 +595,7 @@ function xep(v){
   const giua=a.left+a.width/2;
   let x=a.width>w*1.5&&chu?tu:Math.max(tu,giua-w/2);x=Math.max(8,Math.min(x,Math.max(k.right,a.right)-w));
   const mui=a.width>w*1.5&&chu?x+24:Math.min(Math.max(giua,x+14),x+w-14);
-  bong.style.left=(x-gx)+'px';bong.style.top=(a.top-gy-h-8)+'px';bong.style.setProperty('--mui',(mui-x)+'px');
+  bong.style.left=(x-gx)+'px';bong.style.top=(a.top-gy-h-7)+'px';bong.style.setProperty('--mui',(mui-x)+'px');
 }
 function ve(){
   hen=0;if(hong)return;
