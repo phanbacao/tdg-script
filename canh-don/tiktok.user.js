@@ -4178,7 +4178,7 @@
     const hang = Object.keys(gom).sort(function (a, b) { return gom[b].length - gom[a].length || a.localeCompare(b); });
     const viec = g.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý';   // 12h / hôm nay = hạn bàn giao
     const td = (g.loai === 'bangiao' ? '🚚 ' : '⏰ ') + (hang.length ? hang.map(function (h) { return h + ' ' + gom[h].length; }).join(' · ') : '0 đơn')
-      + ': ' + viec + (g.tatCa ? '' : ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay')) + ' · ' + TEN_NGAN;   // mốc 11h30: mọi đơn chưa quét
+      + ': ' + (g.tatCa ? g.ds.length + ' đơn ' + viec : viec + ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay')) + ' · ' + TEN_NGAN;   // mốc 11h30: mọi đơn chưa quét, ghi tổng
     const dong = [];
     hang.forEach(function (h) {
       Object.keys(QH_NHAN_NHOM).forEach(function (n) {
@@ -4186,11 +4186,11 @@
         if (a.length) dong.push(h + ' · ' + QH_NHAN_NHOM[n] + ' (' + a.length + '): ' + a.map(function (o) { return o.m; }).join(', '));
       });
     });
-    return td + (dong.length ? '\n' + dong.join('\n') : '');
+    return td + (dong.length ? '\n' + dong.join('\n') : '') + (g.thieu ? '\n⚠️ có thể thiếu đơn: danh sách trên sàn quá dài, máy đọc chưa hết' : '');
   }
-  function qhBaoGom(moc, khoaMoc, ds, nhomCua) {
+  function qhBaoGom(moc, khoaMoc, ds, nhomCua, thieu) {
     const g = { ngay: qhNhanNgay(new Date()), moc: khoaMoc, loai: moc.loai, han: moc.han, tatCa: moc.tatCa ? 1 : 0, san: 'tiktok', shop: CAU_HINH.VIET_TAT,
-      ds: ds.slice(0, 400).map(function (o) { return { m: String(o.ma), d: vietTatHang(o.dv), n: nhomCua(o) }; }) };
+      thieu: (thieu || ds.length > 400) ? 1 : 0, ds: ds.slice(0, 400).map(function (o) { return { m: String(o.ma), d: vietTatHang(o.dv), n: nhomCua(o) }; }) };
     log('quá hạn: mốc ' + khoaMoc + ': báo nơi tổng gom ' + g.ds.length + ' đơn');
     guiLark(qhChuGom(g), 'qua_han', 'qh-', { gom: g });
   }
@@ -4231,7 +4231,7 @@
     }
     if (moc.tatCa) {   // 1.3.4: gom ở nơi tổng — báo cả 0 đơn
       for (const o of kq.ds) if (qhNhom1130(o) !== 'ngay' && !state.daBao[o.ma]) state.daBao[o.ma] = Date.now();
-      qhBaoGom(moc, khoaMoc, kq.ds, qhNhom1130);
+      qhBaoGom(moc, khoaMoc, kq.ds, qhNhom1130, kq.thieu);
       capNhatOQH('', '⏰ mốc ' + khoaMoc + (kq.ds.length ? ' đã báo ' + kq.ds.length + ' đơn' : ' xong'));
       return;
     }
@@ -4251,7 +4251,7 @@
     log('quá hạn: mốc ' + khoaMoc + ': ' + kq.ds.length + ' đơn quá hạn, ' + moi.length + ' đơn ' + (moc.nhacLai ? 'cần nhắc lại' : 'chưa từng báo'));
     if (!moc.nhacLai) {   // 1.3.4: gom ở nơi tổng — báo cả 0 đơn để nơi tổng biết shop này xong mốc
       for (const o of moi) state.daBao[o.ma] = Date.now();
-      qhBaoGom(moc, khoaMoc, moi, function (o) { return qhNhomHan(o, moc.loai); });
+      qhBaoGom(moc, khoaMoc, moi, function (o) { return qhNhomHan(o, moc.loai); }, kq.thieu);
       capNhatOQH('', '⏰ mốc ' + khoaMoc + (moi.length ? ' đã báo ' + moi.length + ' đơn' : ' xong'));
       return;
     }
@@ -4312,10 +4312,28 @@
 
   // ---- TikTok: tab Cần gửi, lọc trạng thái; không có kiểu lọc "khác hoả tốc" nên hỏi riêng nhóm hoả tốc rồi trừ ra
   const QH_CHUA_XU_LY = '1', QH_DA_XU_LY = '2';
+  // 1.3.4 (anh Cao 2/1: kho có 15 đơn chưa quét thì tin cũng phải đủ 15): trước chỉ đọc 100 đơn đầu -> hơn 100 đơn là sót im lặng.
+  // Đọc tiếp từng trang 100 đơn (tối đa 10 trang); trang sau trùng hết trang trước hoặc quá 10 trang -> thieu = true (tin ghi có thể thiếu).
   async function qhGoiDanhSach(dieuKien) {
+    const tatCa = [], daCo = {};
+    let cursor = '';
+    for (let trang = 0; trang < 10; trang++) {
+      if (trang) await nghi(600);
+      const r = await qhGoiMotTrang(dieuKien, trang * 100, cursor);
+      if (r.loi) return r;
+      let moi = 0;
+      for (const d of r.don) { const ma = String(d.main_order_id || ''); if (ma && !daCo[ma]) { daCo[ma] = 1; tatCa.push(d); moi++; } }
+      if (trang) log('quá hạn: TikTok trang ' + (trang + 1) + ': ' + r.don.length + ' đơn, ' + moi + ' đơn mới');
+      if (r.don.length < 100 || (r.tong && tatCa.length >= r.tong)) return { don: tatCa };
+      if (!moi) return { don: tatCa, thieu: true };
+      cursor = r.cursor || '';
+    }
+    return { don: tatCa, thieu: true };
+  }
+  async function qhGoiMotTrang(dieuKien, offset, cursor) {
     const res = await fetchCoHan(API_LIST + thamSoTrang(), {
       method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include',
-      body: JSON.stringify({ search_condition: { condition_list: dieuKien }, offset: 0, count: 100, sort_info: '11', search_cursor: '', pagination_type: 0 }),
+      body: JSON.stringify({ search_condition: { condition_list: dieuKien }, offset: offset, count: 100, sort_info: '11', search_cursor: cursor || '', pagination_type: 0 }),
     });
     if (res.redirected && String(res.url).indexOf('/account/login') !== -1) return { loi: 'bị chuyển về trang đăng nhập' };
     if (res.status === 401 || res.status === 403) return { loi: 'HTTP ' + res.status };
@@ -4325,7 +4343,8 @@
     if (!j || typeof j.code === 'undefined') return { loi: 'phản hồi lạ' };
     if (Number(j.code) === 10000) return { loi: 'TikTok đang bắt xác minh (mã 10000)' };
     if (Number(j.code) !== 0) return { loi: 'mã ' + j.code + (j.msg || j.message ? ' - ' + (j.msg || j.message) : '') };
-    return { don: ((j.data || {}).main_orders) || [] };
+    const dt = j.data || {};
+    return { don: dt.main_orders || [], tong: Number(dt.total_count || dt.total || 0) || 0, cursor: String(dt.search_cursor || dt.next_cursor || '') };
   }
   async function qhDonQuaHan(loai, tatCa) {   // bản 6.4.3: tatCa = lấy cả đơn chưa quá hạn
     const trangThai = (loai === 'xuly') ? QH_CHUA_XU_LY : QH_DA_XU_LY;
@@ -4347,7 +4366,7 @@
       ds.push({ ma: ma, luc: luc, dv: String(((dm.shipment_provider_info || {}).name) || '').trim() });
     }
     ds.sort(function (a, b) { return (a.luc ? a.luc.getTime() : 0) - (b.luc ? b.luc.getTime() : 0); });
-    return { ds: ds };
+    return { ds: ds, thieu: !!(chinh.thieu || ht.thieu) };
   }
 
   function khoiDong() {

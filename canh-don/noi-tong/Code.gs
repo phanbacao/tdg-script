@@ -896,6 +896,7 @@ function qhgNhan_(may, g) {
     const gop = cu.concat(ds.filter(function (o) { return !biet[o.m]; }));
     c.put('QHG|' + k + '|' + sk, JSON.stringify(gop), 21600);
     if (b.co.indexOf(sk) < 0) b.co.push(sk);
+    if (g.thieu) { b.thieu = b.thieu || []; if (b.thieu.indexOf(sk) < 0) b.thieu.push(sk); }   // máy đọc không hết danh sách sàn
     if (b.gui) {   // đã gửi tin chung: mã chưa có trong tin -> gửi bù
       let da = []; try { da = JSON.parse(c.get('QHGD|' + k) || '[]'); } catch (e) {}
       const moi = ds.filter(function (o) { return da.indexOf(o.m) < 0; });
@@ -951,8 +952,9 @@ function qhgDung_(b, ds, thieu, shopBu, now) {
   // anh Cao 2/1: mốc 12h / hôm nay là HẠN BÀN GIAO; "xử lý" / "quét" là việc đơn còn thiếu
   const viec = b.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý', icon = b.loai === 'bangiao' ? '🚚' : '⏰';
   // anh Cao 2/1 (mốc 11h30): "báo cho tất cả các đơn chưa quét ... như script cũ" -> đếm cả đơn hạn trong ngày, tiêu đề không ghi hạn
-  const td = icon + ' ' + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm đơn ' : '') + viec
-    + (b.tatCa ? '' : ', hạn bàn giao ' + (b.han === '12h' ? '12h' : 'hôm nay'));
+  // anh Cao 2/1: "kho hàng đang có 15 đơn chưa được quét, thì trong tin nhắn lark cũng cần hiển thị 15 đơn" -> 11h30 ghi tổng
+  const td = icon + ' ' + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm ' : '')
+    + (b.tatCa ? ds.length + ' đơn ' + viec : (shopBu ? 'đơn ' : '') + viec + ', hạn bàn giao ' + (b.han === '12h' ? '12h' : 'hôm nay'));
   const thuTuShop = CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; });
   const dongHang = function (a) {
     return QHG_NHOM.map(function (x) {
@@ -974,9 +976,11 @@ function qhgDung_(b, ds, thieu, shopBu, now) {
   });
   const chan = gioPhut(now) + ' · ' + ds.length + ' đơn · ' + (shopBu ? 'gửi bù, ' + shopBu.map(qhgTenShop_).join(', ') + ' báo muộn'
     : thieu.length ? 'chưa có số của ' + thieu.map(qhgTenShop_).join(', ') : 'đủ ' + (CFG.SHOPS.length) + ' shop');
+  if (b.thieu && b.thieu.length) el.push({ tag: 'markdown', content: "<font color='red'>⚠️ " + b.thieu.map(qhgTenShop_).join(', ') + ' có thể thiếu đơn: danh sách trên sàn quá dài, máy đọc chưa hết. Xem thêm trên trang shop.</font>' });
   el.push({ tag: 'markdown', content: "<font color='grey'>" + chan + '</font>', text_size: 'notation' });
   const the = { msg_type: 'interactive', card: { schema: '2.0', config: { update_multi: true }, header: { template: b.loai === 'bangiao' ? 'blue' : 'orange', title: { tag: 'plain_text', content: td } }, body: { elements: el } } };
-  const chu = td + '\n' + ten.map(function (h) { return h + ' · ' + hang[h].length + ' đơn\n' + dongHang(hang[h]).join('\n'); }).join('\n') + '\n' + chan;
+  const chu = td + '\n' + ten.map(function (h) { return h + ' · ' + hang[h].length + ' đơn\n' + dongHang(hang[h]).join('\n'); }).join('\n')
+    + (b.thieu && b.thieu.length ? '\n⚠️ ' + b.thieu.map(qhgTenShop_).join(', ') + ' có thể thiếu đơn (danh sách quá dài)' : '') + '\n' + chan;
   return { td: td, the: the, chu: chu };
 }
 

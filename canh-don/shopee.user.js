@@ -3978,7 +3978,7 @@
     const hang = Object.keys(gom).sort(function (a, b) { return gom[b].length - gom[a].length || a.localeCompare(b); });
     const viec = g.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý';   // 12h / hôm nay = hạn bàn giao
     const td = (g.loai === 'bangiao' ? '🚚 ' : '⏰ ') + (hang.length ? hang.map(function (h) { return h + ' ' + gom[h].length; }).join(' · ') : '0 đơn')
-      + ': ' + viec + (g.tatCa ? '' : ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay')) + ' · ' + TEN_NGAN;   // mốc 11h30: mọi đơn chưa quét
+      + ': ' + (g.tatCa ? g.ds.length + ' đơn ' + viec : viec + ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay')) + ' · ' + TEN_NGAN;   // mốc 11h30: mọi đơn chưa quét, ghi tổng
     const dong = [];
     hang.forEach(function (h) {
       Object.keys(QH_NHAN_NHOM).forEach(function (n) {
@@ -3986,11 +3986,11 @@
         if (a.length) dong.push(h + ' · ' + QH_NHAN_NHOM[n] + ' (' + a.length + '): ' + a.map(function (o) { return o.m; }).join(', '));
       });
     });
-    return td + (dong.length ? '\n' + dong.join('\n') : '');
+    return td + (dong.length ? '\n' + dong.join('\n') : '') + (g.thieu ? '\n⚠️ có thể thiếu đơn: danh sách trên sàn quá dài, máy đọc chưa hết' : '');
   }
-  function qhBaoGom(moc, khoaMoc, ds, nhomCua) {
+  function qhBaoGom(moc, khoaMoc, ds, nhomCua, thieu) {
     const g = { ngay: qhNhanNgay(new Date()), moc: khoaMoc, loai: moc.loai, han: moc.han, tatCa: moc.tatCa ? 1 : 0, san: 'shopee', shop: CAU_HINH.VIET_TAT,
-      ds: ds.slice(0, 400).map(function (o) { return { m: String(o.ma), d: vietTatHang(o.dv), n: nhomCua(o) }; }) };
+      thieu: (thieu || ds.length > 400) ? 1 : 0, ds: ds.slice(0, 400).map(function (o) { return { m: String(o.ma), d: vietTatHang(o.dv), n: nhomCua(o) }; }) };
     log('quá hạn: mốc ' + khoaMoc + ': báo nơi tổng gom ' + g.ds.length + ' đơn');
     guiLark(qhChuGom(g), 'qua_han', 'qh-', { gom: g });
   }
@@ -4028,7 +4028,7 @@
     }
     if (moc.tatCa) {   // 1.3.4: gom ở nơi tổng — báo cả 0 đơn
       for (const o of kq.ds) if (qhNhom1130(o) !== 'ngay' && !state.daBao[o.ma]) state.daBao[o.ma] = Date.now();
-      qhBaoGom(moc, khoaMoc, kq.ds, qhNhom1130);
+      qhBaoGom(moc, khoaMoc, kq.ds, qhNhom1130, kq.thieu);
       capNhatOQH('', '⏰ mốc ' + khoaMoc + (kq.ds.length ? ' đã báo ' + kq.ds.length + ' đơn' : ' xong'));
       return;
     }
@@ -4048,7 +4048,7 @@
     log('quá hạn: mốc ' + khoaMoc + ': ' + kq.ds.length + ' đơn quá hạn, ' + moi.length + ' đơn ' + (moc.nhacLai ? 'cần nhắc lại' : 'chưa từng báo'));
     if (!moc.nhacLai) {   // 1.3.4: gom ở nơi tổng — báo cả 0 đơn để nơi tổng biết shop này xong mốc
       for (const o of moi) state.daBao[o.ma] = Date.now();
-      qhBaoGom(moc, khoaMoc, moi, function (o) { return qhNhomHan(o, moc.loai); });
+      qhBaoGom(moc, khoaMoc, moi, function (o) { return qhNhomHan(o, moc.loai); }, kq.thieu);
       capNhatOQH('', '⏰ mốc ' + khoaMoc + (moi.length ? ' đã báo ' + moi.length + ' đơn' : ' xong'));
       return;
     }
@@ -4129,6 +4129,7 @@
   }
   async function qhTimDon(trangThai) {
     const daCo = {}, idx = [];
+    let thieu = false;   // 1.3.4: hơn 500 đơn/loại -> tin ghi có thể thiếu
     for (const loaiDon of QH_LOAI_KHONG_HOA_TOC) {
       for (let trang = 1; trang <= 5; trang++) {   // 1.1.9: đọc tới 5 trang (trước chỉ trang 1 = tối đa 100 đơn, dư thì sót)
         const kq = await qhPost('/api/v3/order/search_order_list_index', {
@@ -4146,10 +4147,10 @@
           daCo[x.order_id] = true; idx.push(x); moi++;
         }
         if (ds.length < 100 || !moi) break;   // hết trang, hoặc sàn trả lại đúng trang cũ
-        if (trang === 5) log('quá hạn: loại đơn ' + loaiDon + ' còn hơn 500 đơn, chỉ đọc 500 đơn đầu');
+        if (trang === 5) { thieu = true; log('quá hạn: loại đơn ' + loaiDon + ' còn hơn 500 đơn, chỉ đọc 500 đơn đầu'); }
       }
     }
-    return { idx: idx };
+    return { idx: idx, thieu: thieu };
   }
   async function qhChiTiet(orderId) {
     const q = thamSo();
@@ -4183,7 +4184,7 @@
       }
     }
     ds.sort(function (a, b) { return (a.luc ? a.luc.getTime() : 0) - (b.luc ? b.luc.getTime() : 0); });
-    return { ds: ds, hong: hong };
+    return { ds: ds, hong: hong, thieu: !!kq.thieu };
   }
 
   // ---- Shopee: đơn ĐÃ XỬ LÝ mà CHƯA IN NHÃN (Giao Hàng Loạt → Tạo phiếu → Đã xử lý) quá 15 phút
