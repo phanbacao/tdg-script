@@ -890,7 +890,7 @@ function qhgNhan_(may, g) {
   try {
     const cho = docJ('QHG_CHO', {});
     Object.keys(cho).forEach(function (x) { if (now - (cho[x].t0 || 0) > 30 * 3600000) delete cho[x]; });
-    const b = cho[k] || (cho[k] = { t0: now, loai: g.loai === 'bangiao' ? 'bangiao' : 'xuly', han: /12h/.test(String(g.han)) ? '12h' : 'homnay', co: [], gui: 0 });
+    const b = cho[k] || (cho[k] = { t0: now, loai: g.loai === 'bangiao' ? 'bangiao' : 'xuly', han: /12h/.test(String(g.han)) ? '12h' : 'homnay', tatCa: g.tatCa ? 1 : 0, co: [], gui: 0 });
     const cu = qhgDocDs_(c, k, sk), biet = {};
     cu.forEach(function (o) { biet[o.m] = 1; });
     const gop = cu.concat(ds.filter(function (o) { return !biet[o.m]; }));
@@ -950,7 +950,9 @@ function qhgDung_(b, ds, thieu, shopBu, now) {
   const ten = Object.keys(hang).sort(function (x, y) { return hang[y].length - hang[x].length || x.localeCompare(y); });   // anh Cao 2/1: hãng nhiều đơn nhất đứng trước
   // anh Cao 2/1: mốc 12h / hôm nay là HẠN BÀN GIAO; "xử lý" / "quét" là việc đơn còn thiếu
   const viec = b.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý', icon = b.loai === 'bangiao' ? '🚚' : '⏰';
-  const td = icon + ' ' + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm đơn ' : '') + viec + ', hạn bàn giao ' + (b.han === '12h' ? '12h' : 'hôm nay');
+  // anh Cao 2/1 (mốc 11h30): "báo cho tất cả các đơn chưa quét ... như script cũ" -> đếm cả đơn hạn trong ngày, tiêu đề không ghi hạn
+  const td = icon + ' ' + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm đơn ' : '') + viec
+    + (b.tatCa ? '' : ', hạn bàn giao ' + (b.han === '12h' ? '12h' : 'hôm nay'));
   const thuTuShop = CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; });
   const dongHang = function (a) {
     return QHG_NHOM.map(function (x) {

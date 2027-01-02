@@ -3978,7 +3978,7 @@
     const hang = Object.keys(gom).sort(function (a, b) { return gom[b].length - gom[a].length || a.localeCompare(b); });
     const viec = g.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý';   // 12h / hôm nay = hạn bàn giao
     const td = (g.loai === 'bangiao' ? '🚚 ' : '⏰ ') + (hang.length ? hang.map(function (h) { return h + ' ' + gom[h].length; }).join(' · ') : '0 đơn')
-      + ': ' + viec + ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay') + ' · ' + TEN_NGAN;
+      + ': ' + viec + (g.tatCa ? '' : ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay')) + ' · ' + TEN_NGAN;   // mốc 11h30: mọi đơn chưa quét
     const dong = [];
     hang.forEach(function (h) {
       Object.keys(QH_NHAN_NHOM).forEach(function (n) {
@@ -3989,7 +3989,7 @@
     return td + (dong.length ? '\n' + dong.join('\n') : '');
   }
   function qhBaoGom(moc, khoaMoc, ds, nhomCua) {
-    const g = { ngay: qhNhanNgay(new Date()), moc: khoaMoc, loai: moc.loai, han: moc.han, san: 'shopee', shop: CAU_HINH.VIET_TAT,
+    const g = { ngay: qhNhanNgay(new Date()), moc: khoaMoc, loai: moc.loai, han: moc.han, tatCa: moc.tatCa ? 1 : 0, san: 'shopee', shop: CAU_HINH.VIET_TAT,
       ds: ds.slice(0, 400).map(function (o) { return { m: String(o.ma), d: vietTatHang(o.dv), n: nhomCua(o) }; }) };
     log('quá hạn: mốc ' + khoaMoc + ': báo nơi tổng gom ' + g.ds.length + ' đơn');
     guiLark(qhChuGom(g), 'qua_han', 'qh-', { gom: g });
