@@ -3977,8 +3977,8 @@
     g.ds.forEach(function (o) { (gom[o.d] = gom[o.d] || []).push(o); });
     const hang = Object.keys(gom).sort(function (a, b) { return gom[b].length - gom[a].length || a.localeCompare(b); });
     const viec = g.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý';   // 12h / hôm nay = hạn bàn giao
-    const td = (g.loai === 'bangiao' ? '🚚 ' : '⏰ ') + (hang.length ? hang.map(function (h) { return h + ' ' + gom[h].length; }).join(' · ') : '0 đơn')
-      + ': ' + (g.tatCa ? g.ds.length + ' đơn ' + viec : viec + ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay')) + ' · ' + TEN_NGAN;   // mốc 11h30: mọi đơn chưa quét, ghi tổng
+    const td = (g.loai === 'bangiao' ? '🚚 ' : '⏰ ') + String(g.moc).replace(':', 'h') + ' | ' + (hang.length ? hang.map(function (h) { return h + ' ' + gom[h].length; }).join(' · ') : '0 đơn')
+      + ': ' + g.ds.length + ' đơn ' + viec + (g.tatCa ? '' : ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay')) + ' · ' + TEN_NGAN;   // anh Cao 2/1: giờ mốc đầu tin, ghi tổng; 11h30 mọi đơn chưa quét
     const dong = [];
     hang.forEach(function (h) {
       Object.keys(QH_NHAN_NHOM).forEach(function (n) {

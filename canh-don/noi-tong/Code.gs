@@ -890,7 +890,7 @@ function qhgNhan_(may, g) {
   try {
     const cho = docJ('QHG_CHO', {});
     Object.keys(cho).forEach(function (x) { if (now - (cho[x].t0 || 0) > 30 * 3600000) delete cho[x]; });
-    const b = cho[k] || (cho[k] = { t0: now, loai: g.loai === 'bangiao' ? 'bangiao' : 'xuly', han: /12h/.test(String(g.han)) ? '12h' : 'homnay', tatCa: g.tatCa ? 1 : 0, co: [], gui: 0 });
+    const b = cho[k] || (cho[k] = { t0: now, loai: g.loai === 'bangiao' ? 'bangiao' : 'xuly', han: /12h/.test(String(g.han)) ? '12h' : 'homnay', tatCa: g.tatCa ? 1 : 0, moc: moc, co: [], gui: 0 });
     const cu = qhgDocDs_(c, k, sk), biet = {};
     cu.forEach(function (o) { biet[o.m] = 1; });
     const gop = cu.concat(ds.filter(function (o) { return !biet[o.m]; }));
@@ -935,6 +935,7 @@ function qhgGui_(k, b, dsBu) {
   if (!ds) { ds = []; b.co.forEach(function (sk) { qhgDocDs_(c, k, sk).forEach(function (o) { ds.push({ m: o.m, d: o.d, n: o.n, s: sk }); }); }); }
   const thieu = dsBu ? [] : CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; }).filter(function (sk) { return b.co.indexOf(sk) < 0; });
   if (!ds.length) { nk('qh_gom_rong', 'nơi tổng', k, '0 đơn' + (thieu.length ? ' · chưa có số: ' + thieu.map(qhgTenShop_).join(', ') : '') + ' · không gửi nhóm'); return; }
+  if (!b.moc) b.moc = String(k).split('|')[1] || '';
   const tin = qhgDung_(b, ds, thieu, dsBu ? Array.from(new Set(dsBu.map(function (o) { return o.s; }))) : null, now);
   const hooks = docJ('HOOKS', {}), url = hooks.qua_han || hooks.don;
   const ma = ds.map(function (o) { return o.m; });
@@ -953,8 +954,10 @@ function qhgDung_(b, ds, thieu, shopBu, now) {
   const viec = b.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý', icon = b.loai === 'bangiao' ? '🚚' : '⏰';
   // anh Cao 2/1 (mốc 11h30): "báo cho tất cả các đơn chưa quét ... như script cũ" -> đếm cả đơn hạn trong ngày, tiêu đề không ghi hạn
   // anh Cao 2/1: "kho hàng đang có 15 đơn chưa được quét, thì trong tin nhắn lark cũng cần hiển thị 15 đơn" -> 11h30 ghi tổng
-  const td = icon + ' ' + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm ' : '')
-    + (b.tatCa ? ds.length + ' đơn ' + viec : (shopBu ? 'đơn ' : '') + viec + ', hạn bàn giao ' + (b.han === '12h' ? '12h' : 'hôm nay'));
+  // anh Cao 2/1: giờ mốc đứng đầu tin ("11h30"); mọi mốc ghi tổng đơn: "⏰ 10h00 | GHN 4 · SPX 2: 6 đơn chưa xử lý, hạn bàn giao 12h"
+  const moc = String(b.moc || '').replace(':', 'h');
+  const td = icon + ' ' + (moc ? moc + ' | ' : '') + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm ' : '')
+    + ds.length + ' đơn ' + viec + (b.tatCa ? '' : ', hạn bàn giao ' + (b.han === '12h' ? '12h' : 'hôm nay'));
   const thuTuShop = CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; });
   const dongHang = function (a) {
     return QHG_NHOM.map(function (x) {
