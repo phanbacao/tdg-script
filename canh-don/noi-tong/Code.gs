@@ -1,5 +1,11 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3.9 (02/01/2027) — TỰ GIÃN NHỊP KIỂM THEO HẠN 90 PHÚT/NGÀY CỦA GOOGLE (anh Cao 2/1: "nếu bạn đo lường và thấy chạm ngưỡng thì
+                            lưu ý cập nhật lại để giảm 1 phút còn 1 phút 5s 1 phút 10s gì đó tuỳ bạn, làm sao đừng hết sạch hạn mức"): đo thật
+                            01/01 = 72 phút trong mã (+ thời gian Google khởi động mỗi lượt), 02/01 tới 19h = 63 phút. Trigger Google chỉ đặt
+                            được 1, 5, 10, 15, 30 phút nên không đặt 65–70 giây: nơi tổng tự BỎ BỚT lượt kiểm (chạy 1 trong 2, 3 hoặc 5 phút;
+                            phút chia hết cho 5 và phút :07 luôn chạy) khi ước số phút cả ngày vượt 86; đủ lại thì về mỗi phút. Tin đơn/huỷ của
+                            máy (doPost) không đổi. Đọc số đo lỗi thì chạy mỗi phút như cũ. Xem nhipKiem_. Quay lại: phiên bản 41.
    Bản 1.3.8 (02/01/2027) — BOT QUÁ HẠN GOM 1 TIN (anh Cao 1/1 + 2/1: "bot quá hạn cần báo chung theo đơn vị vận chuyển nhé, và có
                             nút xem thêm để bấm thì xổ xuống đầy đủ mã đơn"; "Tôi cần dvvc đầu tiên"): máy Shopee/TikTok 1.3.4 gửi danh
                             sách đơn của mốc (kể cả 0 đơn) kèm tin; nơi tổng gom 4 shop thành 1 thẻ: tiêu đề "⏰ GHN 4 · SPX 3: chưa xử lý,
@@ -327,7 +333,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.3.8',
+  PHIEN_BAN: '1.3.9',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -1748,6 +1754,12 @@ function kiemTra() {
   try { kiemMatMangCaoPc_(t0); } catch (e) { try { nk('cpc_loi', 'nơi tổng', 'CAO PC', String(e && e.message || e)); } catch (x) {} }
   // 1.1.8: ngoài giờ canh chỉ chạy đủ 5 phút/lần (Google cho trigger tài khoản thường 90 phút/ngày).
   if (!trongGio(t0) && phutTrongNgay(t0) % 5 !== 0) return;
+  // 1.3.9: trong giờ canh, sắp hết hạn 90 phút/ngày thì bỏ bớt lượt (phút chia hết cho k; phút %5 và :07 luôn chạy vì có việc đúng giờ)
+  if (trongGio(t0)) {
+    let k = 1; try { k = nhipKiem_(t0); } catch (e) { k = 1; }
+    const pk = phutTrongNgay(t0);
+    if (k > 1 && pk % k !== 0 && pk % 5 !== 0 && pk % 60 !== 7 && pk >= CFG.GIO_BD + 30) return;   // 30 phút đầu ca luôn chạy (báo đầu ca 7:31)
+  }
   // 1.1.10: chống 2 lượt chạy chồng (lượt dài 5:10, ngày 1, đối soát); dấu tự hết sau 5 phút nếu Google cắt lượt giữa chừng
   const cK = CacheService.getScriptCache();
   if (cK.get('KT_CHAY')) { nk('kiem_tra_chong', 'nơi tổng', '', 'lượt trước (' + gioPhut(Number(cK.get('KT_CHAY'))) + ') chưa xong, bỏ lượt này'); return; }
@@ -3705,6 +3717,46 @@ function doiSoatTick_(now) {
   try { doiSoat(now, tk); } catch (e) { nk('doi_soat_loi', 'nơi tổng', '', String(e && e.message || e)); }
 }
 
+// ===== 1.3.9: TỰ GIÃN NHỊP KIỂM THEO HẠN 90 PHÚT/NGÀY =====
+// Google tính mỗi lượt trigger = thời gian chạy trong mã + thời gian khởi động (đo 02/01 19:00–19:08: Google ghi trung bình ~6,4 giây,
+// mã đo ~5,5 giây/lượt -> ~0,9 giây khởi động). Lượt bỏ sớm (ngoài giờ không chia hết 5, lượt bị giãn) ước 0,3 giây.
+// Ước cả ngày = đã dùng (TGN|ngày + giờ đang chạy + khởi động) + phần còn lại (giờ canh: mỗi phút 1 lượt, k càng lớn càng ít lượt đủ; chưa có số đo thì lấy 4,5 giây/lượt = trung bình ban ngày 29/12–02/01;
+// sau 21h: 1 lượt đủ/5 phút). Chọn k nhỏ nhất trong [1, 2, 3, 5] để ước ≤ 86 phút. Tính lại 5 phút/lần (Cache NHIP_K).
+const NHIP = { MUC_PHUT: 86, HAN_PHUT: 90, MO_MAY_MS: 900, BO_SOM_MS: 300, DEM_MS: 3000, MAC_DINH_MS: 4500, CAC_K: [1, 2, 3, 5] };
+function tyLeChay_(k) { if (k <= 1) return 1; let n = 0; for (let p = 0; p < 60; p++) if (p % k === 0 || p % 5 === 0 || p % 60 === 7) n++; return n / 60; }
+function uocNgay_(daDung, phut, tb, k) {
+  const conNgay = Math.max(0, CFG.GIO_KT - phut), conDem = Math.max(0, 24 * 60 - Math.max(phut, CFG.GIO_KT)), f = tyLeChay_(k);
+  return daDung + conNgay * (f * (NHIP.MO_MAY_MS + tb) + (1 - f) * NHIP.BO_SOM_MS) + conDem * ((NHIP.MO_MAY_MS + NHIP.DEM_MS) / 5 + NHIP.BO_SOM_MS * 4 / 5);
+}
+// Khởi động đã tốn từ 0h tới phút p: lượt đủ (ngoài giờ 5 phút/lần, trong giờ mỗi phút) tốn MO_MAY_MS, lượt bỏ sớm BO_SOM_MS
+function khoiDongDaDung_(p) {
+  const bd = CFG.GIO_BD, dem = Math.min(p, bd), ngay = Math.max(0, Math.min(p, CFG.GIO_KT) - bd);
+  return dem / 5 * NHIP.MO_MAY_MS + dem * 4 / 5 * NHIP.BO_SOM_MS + ngay * NHIP.MO_MAY_MS;
+}
+function nhipKiem_(now) {
+  const c = CacheService.getScriptCache(), nho = c.get('NHIP_K');
+  if (nho) return Number(nho) || 1;
+  const ng = ngayVN(now), phut = phutTrongNgay(now);
+  const tg = docJ('TGN|' + ng, null), cur = JSON.parse(c.get('TG|' + gioVN(now)) || '[0,0,0]');
+  if (!tg && phut >= 9 * 60) { lanMot('NHIP|loi', function () { nk('gian_nhip', 'nơi tổng', '', 'không đọc được số phút đã chạy hôm nay -> chạy mỗi phút như cũ'); }); c.put('NHIP_K', '1', 300); return 1; }
+  const tb = Math.max(1000, cur[0] >= 10 ? cur[1] / cur[0] : (tg && tg.tb) || NHIP.MAC_DINH_MS);
+  const daDung = (tg ? tg.ms : 0) + cur[1] + khoiDongDaDung_(phut);
+  let k = NHIP.CAC_K[NHIP.CAC_K.length - 1];
+  for (let i = 0; i < NHIP.CAC_K.length; i++) if (uocNgay_(daDung, phut, tb, NHIP.CAC_K[i]) <= NHIP.MUC_PHUT * 60000) { k = NHIP.CAC_K[i]; break; }
+  const uoc = uocNgay_(daDung, phut, tb, k);
+  c.put('NHIP_K', String(k), 300);
+  const p = P(), kCu = Number(p.getProperty('NHIP_K_CU') || 1);
+  if (k !== kCu) {
+    p.setProperty('NHIP_K_CU', String(k));
+    nk('gian_nhip', 'nơi tổng', k > 1 ? '1 trong ' + k + ' phút' : 'mỗi phút', 'đã dùng ~' + Math.round(daDung / 60000) + ' phút, ước cả ngày ~' + Math.round(uoc / 60000) + ' phút, 1 lượt ~' + (tb / 1000).toFixed(1) + ' giây');
+  }
+  // Giãn hết cỡ vẫn có thể vượt 90 phút -> báo nhóm hệ thống 1 lần/ngày, lời thường
+  if (uoc > NHIP.HAN_PHUT * 60000) lanMot('NHIP|bao', function () {
+    tinNhom('he_thong', 'orange', '⚠️ Nơi tổng có thể hết giờ chạy miễn phí của Google hôm nay', 'Nơi tổng đã tự kiểm thưa hơn nhưng vẫn có thể hết giờ trước nửa đêm. Nếu hết, phần kiểm và báo thay tạm dừng tới 0h; tin đơn từ máy canh vẫn vào nhóm bình thường.', '[Hệ thống] nơi tổng · ' + gioPhut(now), true);
+  });
+  return k;
+}
+
 // --- Chỗ 4: đo thời gian chạy mỗi phút (Apps Script tài khoản thường: trigger tối đa 90 phút/ngày).
 function doThoiGian_(now, ms) {
   const c = CacheService.getScriptCache(), kGio = 'TG|' + gioVN(now);
@@ -3714,11 +3766,12 @@ function doThoiGian_(now, ms) {
   if (!b) return;
   c.remove(truoc);
   const x = JSON.parse(b), ng = ngayVN(now - 3600000), tg = docJ('TGN|' + ng, { ms: 0, n: 0 });
-  tg.ms += x[1]; tg.n += x[0]; ghiJ('TGN|' + ng, tg);
-  nk('thoi_gian', '', gioVN(now - 3600000) + 'h', x[0] + ' lần · trung bình ' + (x[1] / Math.max(1, x[0]) / 1000).toFixed(1) + ' giây · lâu nhất ' + (x[2] / 1000).toFixed(1) + ' giây · cả ngày tới giờ ' + Math.round(tg.ms / 60000) + ' phút');
-  if (tg.ms > 70 * 60000) lanMot('TG|canh', function () {
-    tinNhom('he_thong', 'orange', '⚠️ Nơi tổng sắp chạm hạn 90 phút chạy/ngày của Google (lỗi tiềm ẩn)', 'Hôm nay đã chạy ' + Math.round(tg.ms / 60000) + ' phút (đo trong mã, Google tính thêm thời gian khởi động). Quá 90 phút Google tạm dừng trigger tới hôm sau.', '[Hệ thống] nơi tổng · ' + gioPhut(now), true);
-  });
+  tg.ms += x[1]; tg.n += x[0];
+  if (x[0] >= 10) tg.tb = Math.round(x[1] / x[0]);   // 1.3.9: giây trung bình 1 lượt của giờ vừa xong (ước phần còn lại trong ngày)
+  ghiJ('TGN|' + ng, tg);
+  nk('thoi_gian', '', gioVN(now - 3600000) + 'h', x[0] + ' lần · trung bình ' + (x[1] / Math.max(1, x[0]) / 1000).toFixed(1) + ' giây · lâu nhất ' + (x[2] / 1000).toFixed(1) + ' giây · cả ngày tới giờ ' + Math.round(tg.ms / 60000) + ' phút'
+    + ' · nhịp ' + (Number(P().getProperty('NHIP_K_CU') || 1) > 1 ? '1 trong ' + P().getProperty('NHIP_K_CU') + ' phút' : 'mỗi phút'));
+  // 1.3.9: bỏ tin "quá 70 phút" mỗi ngày (trước báo cả khi vẫn đủ hạn); chỉ báo khi giãn hết cỡ vẫn có thể thiếu (nhipKiem_)
   Object.keys(P().getProperties()).forEach(function (k) { const m = /^TGN\|(\d{4}-\d{2}-\d{2})$/.exec(k); if (m && m[1] < ngayVN(now - 8 * 86400000)) P().deleteProperty(k); });
 }
 
