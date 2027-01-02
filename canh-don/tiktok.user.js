@@ -4315,25 +4315,23 @@
   // 1.3.4 (anh Cao 2/1: kho có 15 đơn chưa quét thì tin cũng phải đủ 15): trước chỉ đọc 100 đơn đầu -> hơn 100 đơn là sót im lặng.
   // Đọc tiếp từng trang 100 đơn (tối đa 10 trang); trang sau trùng hết trang trước hoặc quá 10 trang -> thieu = true (tin ghi có thể thiếu).
   async function qhGoiDanhSach(dieuKien) {
-    const tatCa = [], daCo = {};
-    let cursor = '';
+    const tatCa = [], daCo = {};   // thử thật 2/1 trên TikTok SMH: offset 0/1/2 (count 1) trả đúng từng đơn, total_count đúng
     for (let trang = 0; trang < 10; trang++) {
       if (trang) await nghi(600);
-      const r = await qhGoiMotTrang(dieuKien, trang * 100, cursor);
+      const r = await qhGoiMotTrang(dieuKien, trang * 100);
       if (r.loi) return r;
       let moi = 0;
       for (const d of r.don) { const ma = String(d.main_order_id || ''); if (ma && !daCo[ma]) { daCo[ma] = 1; tatCa.push(d); moi++; } }
       if (trang) log('quá hạn: TikTok trang ' + (trang + 1) + ': ' + r.don.length + ' đơn, ' + moi + ' đơn mới');
       if (r.don.length < 100 || (r.tong && tatCa.length >= r.tong)) return { don: tatCa };
       if (!moi) return { don: tatCa, thieu: true };
-      cursor = r.cursor || '';
     }
     return { don: tatCa, thieu: true };
   }
-  async function qhGoiMotTrang(dieuKien, offset, cursor) {
+  async function qhGoiMotTrang(dieuKien, offset) {
     const res = await fetchCoHan(API_LIST + thamSoTrang(), {
       method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include',
-      body: JSON.stringify({ search_condition: { condition_list: dieuKien }, offset: offset, count: 100, sort_info: '11', search_cursor: cursor || '', pagination_type: 0 }),
+      body: JSON.stringify({ search_condition: { condition_list: dieuKien }, offset: offset, count: 100, sort_info: '11', search_cursor: '', pagination_type: 0 }),
     });
     if (res.redirected && String(res.url).indexOf('/account/login') !== -1) return { loi: 'bị chuyển về trang đăng nhập' };
     if (res.status === 401 || res.status === 403) return { loi: 'HTTP ' + res.status };
@@ -4344,7 +4342,7 @@
     if (Number(j.code) === 10000) return { loi: 'TikTok đang bắt xác minh (mã 10000)' };
     if (Number(j.code) !== 0) return { loi: 'mã ' + j.code + (j.msg || j.message ? ' - ' + (j.msg || j.message) : '') };
     const dt = j.data || {};
-    return { don: dt.main_orders || [], tong: Number(dt.total_count || dt.total || 0) || 0, cursor: String(dt.search_cursor || dt.next_cursor || '') };
+    return { don: dt.main_orders || [], tong: Number(dt.total_count || 0) || 0 };
   }
   async function qhDonQuaHan(loai, tatCa) {   // bản 6.4.3: tatCa = lấy cả đơn chưa quá hạn
     const trangThai = (loai === 'xuly') ? QH_CHUA_XU_LY : QH_DA_XU_LY;
