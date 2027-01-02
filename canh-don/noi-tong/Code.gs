@@ -1,5 +1,11 @@
 /* ============================================================================
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
+   Bản 1.3.8 (02/01/2027) — BOT QUÁ HẠN GOM 1 TIN (anh Cao 1/1 + 2/1: "bot quá hạn cần báo chung theo đơn vị vận chuyển nhé, và có
+                            nút xem thêm để bấm thì xổ xuống đầy đủ mã đơn"; "Tôi cần dvvc đầu tiên"): máy Shopee/TikTok 1.3.4 gửi danh
+                            sách đơn của mốc (kể cả 0 đơn) kèm tin; nơi tổng gom 4 shop thành 1 thẻ: tiêu đề "⏰ GHN 4 · SPX 3: sắp đến
+                            hạn xử lý 12h", mỗi hãng 1 ô thu gọn, bấm Xem thêm xổ mã theo hạn + shop. Gửi khi đủ shop đang canh, hoặc 10
+                            phút sau mốc (ghi shop thiếu); shop báo muộn thì gửi bù phần mới; nơi tổng lỗi thì máy tự gửi tin riêng shop.
+                            Xem khối 1.3.8 (qhgNhan_). Quay lại: phiên bản 38.
    Bản 1.3.7 (01/01/2027) — TIN HỆ THỐNG CHỈ TỪ MÁY MAIN (anh Cao 1/1: "Chỉ 2 chrome canh đơn thì mới báo nhóm thôi, còn tất cả
                             chỉ báo nơi tổng"): tin hệ thống của script canh đơn từ máy không phải Main (Chrome 01, CAOPC main…) chỉ
                             ghi nhật ký (tin_he_thong_an) + trang tổng. Nhanh.vn / Giữ đăng nhập trên 2 Chrome chính (CFG.CHROME_CHINH)
@@ -321,7 +327,7 @@ const CFG = {
   GHEP_PHUT: 15,                               // máy Main mở ghép: máy mới tự vào trong 15 phút
   GHEP_TOI_DA: 6,                              // tối đa 6 máy vào mỗi lần mở ghép
   SAI_MA_TOI_DA: 20,                           // gõ mã ghép sai 20 lần/giờ -> tạm khoá ghép bằng mã 1 giờ
-  PHIEN_BAN: '1.3.7',
+  PHIEN_BAN: '1.3.8',
   GIO_BO_SCRIPT_CU: 3,                         // script 1 shop im 3 giờ mà máy đã chạy bản gộp cùng sàn -> xoá
   GIO_AN_SCRIPT: 24,                           // script im 24 giờ -> ẩn khỏi bảng
   GIO_AN_SCRIPT_GO: 3,                         // 1.1.3: script im 3 giờ mà cùng Chrome còn script khác báo trong 1 giờ -> ẩn (đã gỡ / tab cũ)
@@ -777,6 +783,7 @@ function guiTin(may, d) {
   const dich = ['don', 'he_thong', 'qua_han'].indexOf(d.dich) >= 0 ? d.dich : 'don';
   const url = hooks[dich] || hooks.don;
   if (!url) return { ok: false, loi: 'chua_co_hook' };
+  if (dich === 'qua_han' && d.gom && typeof d.gom === 'object') { const kg = qhgNhan_(may, d.gom); if (kg) return kg; }   // 1.3.8
   let text = String(d.text || '');
   // 1.3.1: công tắc tắt -> tin "(GẤP) MÃ … ĐÃ QUÁ HẠN" của máy không vào nhóm, chỉ ghi bảng đơn + nhật ký
   if (dich === 'don' && /^\(GẤP\) \S+ .+?ĐÃ QUÁ HẠN/.test(text) && !baoQuaHanNhom_()) return quaHanIm_(may, text);
@@ -849,6 +856,127 @@ function guiTin(may, d) {
   nk(dich === 'don' ? 'bao_don' : dich === 'qua_han' ? 'bao_qua_han' : 'bao_he_thong', may.ten, ma.join(','), text);
   return { ok: true };
 }
+// ===== 1.3.8: BOT QUÁ HẠN GOM 1 TIN CHO 4 SHOP, CHIA THEO ĐƠN VỊ VẬN CHUYỂN =====
+// Máy (Shopee/TikTok ≥ 1.3.4) tới mốc (10:00, 11:30, 18:30, 20:00) gửi d.gom = { ngay, moc, loai, han, san, shop, ds:[{m,d,n}] }
+// (m mã đơn, d hãng viết tắt, n nhóm hạn: ton / h12 / ngay / homnay), kể cả 0 đơn. Nơi tổng cất danh sách từng shop (Cache 6 giờ)
+// + mục chờ nhỏ QHG_CHO (Script Property). Gửi 1 thẻ khi mọi shop đang canh đã báo; chưa đủ thì kiemTra gửi 10 phút sau mốc,
+// ghi shop thiếu. Shop báo sau khi đã gửi: mã chưa có trong tin -> gửi bù 1 thẻ nhỏ. Ông kiểm: mã đã gửi ghi QHGD| để không trùng.
+// Lark không nhận thẻ -> tin chữ đủ mã; vẫn hỏng -> GUI_LAI. Nơi tổng chết -> máy tự gửi thẳng tin riêng shop (phương án B ở máy).
+const QHG_CHO_PHUT = 10;
+const QHG_NHOM = [['ton', 'Tồn hôm qua'], ['h12', 'Hạn 12h'], ['ngay', 'Hạn trong ngày'], ['homnay', 'Hạn hôm nay']];
+function qhgMocMs_(k) { const x = /^(\d{4}-\d{2}-\d{2})\|(\d{2}):(\d{2})$/.exec(k); return x ? Date.parse(x[1] + 'T' + x[2] + ':' + x[3] + ':00+07:00') : 0; }
+function qhgDocDs_(c, k, sk) { try { const a = JSON.parse(c.get('QHG|' + k + '|' + sk) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function qhgDangCanh_(now) {
+  const tatCa = P().getProperties(), song = {};
+  Object.keys(tatCa).forEach(function (k) {
+    const x = /^S\|(shopee|tiktok)\|(SMH|THHX)\|/.exec(k); if (!x) return;
+    try { if (dangCanh(now)(JSON.parse(tatCa[k]))) song[x[1] + '|' + x[2]] = 1; } catch (e) {}
+  });
+  return CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; }).filter(function (sk) { return song[sk]; });
+}
+function qhgNhan_(may, g) {
+  const ngay = String(g.ngay || ''), moc = String(g.moc || ''), san = String(g.san || '').toLowerCase(), shop = String(g.shop || '').toUpperCase();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay) || !/^\d{2}:\d{2}$/.test(moc) || ['shopee', 'tiktok'].indexOf(san) < 0 || ['SMH', 'THHX'].indexOf(shop) < 0 || !Array.isArray(g.ds)) return null;   // dữ liệu lạ -> đường cũ (tin chữ)
+  const nhom = QHG_NHOM.map(function (x) { return x[0]; }), ds = [], daCo = {};
+  g.ds.slice(0, 400).forEach(function (o) {
+    const m = String(o && o.m || '').trim();
+    if (!/^[0-9A-Za-z]{6,32}$/.test(m) || daCo[m]) return; daCo[m] = 1;
+    ds.push({ m: m, d: sach(o.d || 'chưa rõ', 20) || 'chưa rõ', n: nhom.indexOf(o.n) >= 0 ? o.n : 'h12' });
+  });
+  const k = ngay + '|' + moc, sk = san + '|' + shop, now = Date.now(), c = CacheService.getScriptCache();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) { nk('lark_loi', may.ten, 'qua_han', 'nơi tổng bận (khoá), máy gửi lại sau · gom ' + moc + ' ' + sk); return { ok: false, loi: 'noi_tong_ban' }; }
+  let gui = null;
+  try {
+    const cho = docJ('QHG_CHO', {});
+    Object.keys(cho).forEach(function (x) { if (now - (cho[x].t0 || 0) > 30 * 3600000) delete cho[x]; });
+    const b = cho[k] || (cho[k] = { t0: now, loai: g.loai === 'bangiao' ? 'bangiao' : 'xuly', han: /12h/.test(String(g.han)) ? '12h' : 'homnay', co: [], gui: 0 });
+    const cu = qhgDocDs_(c, k, sk), biet = {};
+    cu.forEach(function (o) { biet[o.m] = 1; });
+    const gop = cu.concat(ds.filter(function (o) { return !biet[o.m]; }));
+    c.put('QHG|' + k + '|' + sk, JSON.stringify(gop), 21600);
+    if (b.co.indexOf(sk) < 0) b.co.push(sk);
+    if (b.gui) {   // đã gửi tin chung: mã chưa có trong tin -> gửi bù
+      let da = []; try { da = JSON.parse(c.get('QHGD|' + k) || '[]'); } catch (e) {}
+      const moi = ds.filter(function (o) { return da.indexOf(o.m) < 0; });
+      if (moi.length) gui = { bu: true, ds: moi.map(function (o) { return { m: o.m, d: o.d, n: o.n, s: sk }; }) };
+    } else {
+      const canh = qhgDangCanh_(now);
+      if (canh.every(function (x) { return b.co.indexOf(x) >= 0; })) { b.gui = now; gui = { bu: false }; }
+    }
+    ghiJ('QHG_CHO', cho);
+    nk('qh_gom_nhan', may.ten, tenSan(san) + ' ' + shop, moc + ' · ' + ds.length + ' đơn · đã có ' + b.co.length + ' shop' + (gui ? (gui.bu ? ' · gửi bù' : ' · đủ, gửi') : ''));
+    if (gui) gui.b = JSON.parse(JSON.stringify(b));
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  if (gui) qhgGui_(k, gui.b, gui.bu ? gui.ds : null);
+  return { ok: true, gom: true };
+}
+// kiemTra mỗi phút: mục chờ quá 10 phút sau mốc mà chưa đủ shop -> gửi phần đã có, ghi shop thiếu
+function qhgTick_(now, snap) {
+  if (!snap || !snap.QHG_CHO) return;
+  let cho; try { cho = JSON.parse(snap.QHG_CHO); } catch (e) { return; }
+  const den = Object.keys(cho).filter(function (k) { return !cho[k].gui && now >= Math.max(qhgMocMs_(k), cho[k].t0 || 0) + QHG_CHO_PHUT * 60000; });
+  if (!den.length) return;
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(8000)) return;
+  const gui = [];
+  try {
+    const moi = docJ('QHG_CHO', {});
+    den.forEach(function (k) { if (moi[k] && !moi[k].gui) { moi[k].gui = now; gui.push([k, JSON.parse(JSON.stringify(moi[k]))]); } });
+    ghiJ('QHG_CHO', moi);
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  gui.forEach(function (x) { nk('qh_gom_het_cho', 'nơi tổng', x[0], 'đã có ' + x[1].co.join(', ') + ' · gửi phần đã có'); qhgGui_(x[0], x[1], null); });
+}
+function qhgTenShop_(sk) { const a = sk.split('|'); return shopMoi_(a[0], a[1]); }
+// Dựng + gửi thẻ. dsBu = null: tin chung (đọc mọi shop đã báo); dsBu = [..]: tin gửi bù phần mới.
+function qhgGui_(k, b, dsBu) {
+  const c = CacheService.getScriptCache(), now = Date.now();
+  let ds = dsBu;
+  if (!ds) { ds = []; b.co.forEach(function (sk) { qhgDocDs_(c, k, sk).forEach(function (o) { ds.push({ m: o.m, d: o.d, n: o.n, s: sk }); }); }); }
+  const thieu = dsBu ? [] : CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; }).filter(function (sk) { return b.co.indexOf(sk) < 0; });
+  if (!ds.length) { nk('qh_gom_rong', 'nơi tổng', k, '0 đơn' + (thieu.length ? ' · chưa có số: ' + thieu.map(qhgTenShop_).join(', ') : '') + ' · không gửi nhóm'); return; }
+  const tin = qhgDung_(b, ds, thieu, dsBu ? Array.from(new Set(dsBu.map(function (o) { return o.s; }))) : null, now);
+  const hooks = docJ('HOOKS', {}), url = hooks.qua_han || hooks.don;
+  const ma = ds.map(function (o) { return o.m; });
+  try { let da = []; try { da = JSON.parse(c.get('QHGD|' + k) || '[]'); } catch (e) {} c.put('QHGD|' + k, JSON.stringify(da.concat(ma)), 21600); } catch (e) {}
+  if (!url) { nk('lark_loi', 'nơi tổng', 'qua_han', 'chưa có link nhóm Quá hạn · ' + tin.td); return; }
+  let kq = postLark(url, tin.the);
+  if (!kq.ok && kq.tuChoi) kq = postLark(url, { msg_type: 'text', content: { text: tin.chu } });
+  if (!kq.ok) { xepGuiLai_('qua_han', tin.chu, 'nơi tổng', kq.loi); nk('lark_loi', 'nơi tổng', 'qua_han', kq.loi + ' · đã xếp gửi lại · ' + tin.td); return; }
+  nk('bao_qua_han', 'nơi tổng', ma.join(','), tin.td + ' · ' + ds.length + ' đơn' + (thieu.length ? ' · thiếu ' + thieu.map(qhgTenShop_).join(', ') : ''));
+}
+function qhgDung_(b, ds, thieu, shopBu, now) {
+  const hang = {};
+  ds.forEach(function (o) { (hang[o.d] = hang[o.d] || []).push(o); });
+  const ten = Object.keys(hang).sort(function (x, y) { return hang[y].length - hang[x].length || x.localeCompare(y); });   // anh Cao 2/1: hãng nhiều đơn nhất đứng trước
+  const viec = b.loai === 'bangiao' ? 'quét' : 'xử lý', icon = b.loai === 'bangiao' ? '🚚' : '⏰';
+  const td = icon + ' ' + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm đơn ' : '') + 'sắp đến hạn ' + viec + ' ' + (b.han === '12h' ? '12h' : 'hôm nay');
+  const thuTuShop = CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; });
+  const dongHang = function (a) {
+    return QHG_NHOM.map(function (x) {
+      const n = a.filter(function (o) { return o.n === x[0]; });
+      if (!n.length) return null;
+      const theoShop = thuTuShop.map(function (sk) {
+        const m = n.filter(function (o) { return o.s === sk; }).map(function (o) { return o.m; });
+        return m.length ? qhgTenShop_(sk) + ' ' + m.join(', ') : null;
+      }).filter(Boolean).join(' · ');
+      return x[1] + ' (' + n.length + '): ' + theoShop;
+    }).filter(Boolean);
+  };
+  const el = ten.map(function (h) {
+    return { tag: 'collapsible_panel', expanded: false,
+      header: { title: { tag: 'markdown', content: '**' + h + '** · ' + hang[h].length + ' đơn · <font color=\'blue\'>Xem thêm</font>' }, vertical_align: 'center',
+        icon: { tag: 'standard_icon', token: 'down-small-ccm_outlined', size: '16px 16px' }, icon_position: 'right', icon_expanded_angle: -180 },
+      border: { color: 'grey', corner_radius: '5px' }, vertical_spacing: '4px', padding: '4px 8px 4px 8px',
+      elements: [{ tag: 'markdown', content: dongHang(hang[h]).join('\n') }] };
+  });
+  const chan = gioPhut(now) + ' · ' + ds.length + ' đơn · ' + (shopBu ? 'gửi bù, ' + shopBu.map(qhgTenShop_).join(', ') + ' báo muộn'
+    : thieu.length ? 'chưa có số của ' + thieu.map(qhgTenShop_).join(', ') : 'đủ ' + (CFG.SHOPS.length) + ' shop');
+  el.push({ tag: 'markdown', content: "<font color='grey'>" + chan + '</font>', text_size: 'notation' });
+  const the = { msg_type: 'interactive', card: { schema: '2.0', config: { update_multi: true }, header: { template: b.loai === 'bangiao' ? 'blue' : 'orange', title: { tag: 'plain_text', content: td } }, body: { elements: el } } };
+  const chu = td + '\n' + ten.map(function (h) { return h + ' · ' + hang[h].length + ' đơn\n' + dongHang(hang[h]).join('\n'); }).join('\n') + '\n' + chan;
+  return { td: td, the: the, chu: chu };
+}
+
 // 1.2.7: tin hệ thống "cần người" (đăng xuất / mất phiên / hộp xác minh) chờ HT_CHO_PHUT phút trong HT_GIU trước khi gửi nhóm.
 // 1.3.3 (mục 5, anh Cao 29/12: "Lỗi đăng xuất, không đọc được, mất mạng: báo từ 7h00, nhiều lỗi gộp 1 tin, bình thường thì im"):
 //   - Mọi tin lỗi cần người chỉ gửi nhóm 7:00–21:00 (CFG.GIO_LOI). Lỗi ngoài giờ giữ trong HT_GIU; tới 7:00 còn lỗi thì gửi.
@@ -1639,6 +1767,7 @@ function kiemTra_() {
   try { if (trongGio(now) && phutTrongNgay(now) % CFG.NHANH_PHUT === 0) nhanhApi(now, snap); } catch (e) { nk('nhanh_api_loi', 'nơi tổng', 'Nhanh.vn API', String(e && e.message || e)); }
   try { xuLyChoNhanh(now, snap); } catch (e) { nk('cho_nhanh_loi', 'nơi tổng', '', String(e && e.message || e)); }
   try { xuLyHtGiu_(now); } catch (e) { nk('ht_giu_loi', 'nơi tổng', '', String(e && e.message || e)); }   // 1.2.7
+  try { qhgTick_(now, snap); } catch (e) { nk('qh_gom_loi', 'nơi tổng', '', String(e && e.message || e)); }   // 1.3.8
   if (trongGio(now)) {                                               // 1.2: dự phòng tin gộp đầu ngày + GẤP/QUÁ HẠN khi máy mất tín hiệu
     try { gopDauNgay_(now, snap); } catch (e) { nk('gop_du_phong_loi', 'nơi tổng', '', String(e && e.message || e)); }
     try { gapDuPhong_(now, snap); } catch (e) { nk('gap_du_phong_loi', 'nơi tổng', '', String(e && e.message || e)); }
@@ -2684,7 +2813,7 @@ function donDem(now) {
   nk('dem', '', truoc + 'h', 'tổng ' + tong + ' lần · ' + keys.map(function (k) { return k + '=' + o[k]; }).join(', '));
 }
 // 1.2: dòng nhật ký quan trọng (được giữ chỗ riêng cuối ngày): báo đơn, huỷ, đối soát, dự phòng, GẤP, gộp, tin im, trùng, lỗi.
-const NK_UU_RE = /^(bao_don|bao_qua_han|theo_doi|doi_soat|du_phong|gap_|gop_|tin_im|trung|lark_loi|gui_lai|kho_day|dung_luong|the_loi|mat_canh|canh_lai|cao_|cpc_|ban_moi|tin_he_thong_gui|tin_he_thong_an)|_loi$/;   // 1.3.3: + CAO PC mất mạng, báo lên bản, tin lỗi gộp
+const NK_UU_RE = /^(bao_don|bao_qua_han|theo_doi|doi_soat|du_phong|gap_|gop_|tin_im|trung|lark_loi|gui_lai|kho_day|dung_luong|the_loi|mat_canh|canh_lai|cao_|cpc_|ban_moi|tin_he_thong_gui|tin_he_thong_an|qh_gom)|_loi$/;   // 1.3.3: + CAO PC mất mạng, báo lên bản, tin lỗi gộp
 function nkUuTien_(loai) { return NK_UU_RE.test(String(loai || '')); }
 function donNhatKy(now) {
   const c = CacheService.getScriptCache(), p = P(), lock = LockService.getScriptLock();
@@ -3354,7 +3483,7 @@ function guiLai_(now) {
       r = x.b ? postLark(url, x.b) : { ok: false, tuChoi: true };
       if (!r.ok) r = postLark(url, { msg_type: 'text', content: { text: chu } });
       if (r.ok) { danhDauDaGui_({ ten: x.ten || 'nơi tổng (gửi lại)' }, 'don', x.text, x.b); try { c.remove('GL|' + (ma[0] || '')); } catch (e) {} }
-    } else r = postLark(url, { msg_type: 'text', content: { text: themTuKhoa_(x.text) + '\n(gửi bù lúc ' + gioPhut(now) + ', tin gốc ' + gioPhut(x.t) + ')' } });
+    } else r = postLark(url, { msg_type: 'text', content: { text: (x.dich === 'qua_han' && /hạn/.test(x.text) ? x.text : themTuKhoa_(x.text)) + '\n(gửi bù lúc ' + gioPhut(now) + ', tin gốc ' + gioPhut(x.t) + ')' } });
     if (r.ok) { kq[k] = 'ok'; nk('gui_lai_ok', x.ten, x.dich, 'sau ' + Math.round((now - x.t) / 60000) + ' phút · ' + sach(x.text, 120)); }
     else kq[k] = 'loi';
   });

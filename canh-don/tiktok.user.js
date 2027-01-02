@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Canh đơn TikTok ⚫
 // @namespace    sonmochuong
-// @version      1.3.3
+// @version      1.3.4
 // @description  1 bản cho cả 2 shop TikTok (SMH, THHX), tự nhận shop theo tài khoản đang đăng nhập. Canh đơn hoả tốc + quá hạn → nơi tổng → Lark. Tab TikTok đóng/treo thì chạy ké trên trang mượn (Shopee, Duoke, Pancake, Nhanh.vn…) bằng phiên đăng nhập sẵn của Chrome.
 // @match        https://seller-vn.tiktok.com/*
 // @match        https://banhang.shopee.vn/*
@@ -361,7 +361,7 @@
 (function () {
   'use strict';
 
-  const PHIEN_BAN = '1.3.3'; // 1.3.3 (1/1/2027): ngày nghỉ nhập ở trang nơi tổng tính như chủ nhật cho cả phần QUÁ HẠN (im cả ngày, hạn dời sang ngày làm việc kế, nhắc chưa in) — trước chỉ phần hoả tốc. // 1.3.2 (1/1/2027): máy không phải Main không gửi thẳng tin hệ thống vào nhóm khi nơi tổng lỗi (anh Cao: chỉ 2 Chrome canh đơn chính báo nhóm, còn lại chỉ báo nơi tổng; nơi tổng 1.3.7). // 1.3.1 (29/12): mẫu tin Lark mới anh Cao chốt (thẻ ngắn, dòng phụ chữ to, [shop] SMH⚫/THHX⚫); canh + báo đơn từ 7h30; 7h00–7h30 đọc thử sàn để nơi tổng báo lỗi sớm; ngoài giờ gửi tín hiệu để nơi tổng biết CAO PC mất mạng cả đêm. // 1.3 (29/12): tên tab ghép một nơi với Note fulfillment (cùng trang không còn dài dần); nút Lưu bảng tên máy ép màu đọc được. // 1.2.9 (29/12): NHỊP DÀY — có đơn hoả tốc cần theo dõi (chưa giao shipper) thì đọc 10 giây/lần, sổ theo dõi tra 10 giây; vòng lỗi thì tự lùi 60 giây trong 30 phút, lỗi tiếp thì về nhịp thường tới hết ngày + báo nhóm hệ thống. // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
+  const PHIEN_BAN = '1.3.4'; // 1.3.4 (2/1/2027): phần QUÁ HẠN gửi danh sách đơn của mốc (kể cả 0 đơn) về nơi tổng 1.3.8 để gom 1 tin chung 4 shop chia theo đơn vị vận chuyển (anh Cao: "bot quá hạn cần báo chung theo đơn vị vận chuyển", "dvvc đầu tiên"); nơi tổng lỗi thì tự gửi tin riêng shop cùng mẫu. // 1.3.3 (1/1/2027): ngày nghỉ nhập ở trang nơi tổng tính như chủ nhật cho cả phần QUÁ HẠN (im cả ngày, hạn dời sang ngày làm việc kế, nhắc chưa in) — trước chỉ phần hoả tốc. // 1.3.2 (1/1/2027): máy không phải Main không gửi thẳng tin hệ thống vào nhóm khi nơi tổng lỗi (anh Cao: chỉ 2 Chrome canh đơn chính báo nhóm, còn lại chỉ báo nơi tổng; nơi tổng 1.3.7). // 1.3.1 (29/12): mẫu tin Lark mới anh Cao chốt (thẻ ngắn, dòng phụ chữ to, [shop] SMH⚫/THHX⚫); canh + báo đơn từ 7h30; 7h00–7h30 đọc thử sàn để nơi tổng báo lỗi sớm; ngoài giờ gửi tín hiệu để nơi tổng biết CAO PC mất mạng cả đêm. // 1.3 (29/12): tên tab ghép một nơi với Note fulfillment (cùng trang không còn dài dần); nút Lưu bảng tên máy ép màu đọc được. // 1.2.9 (29/12): NHỊP DÀY — có đơn hoả tốc cần theo dõi (chưa giao shipper) thì đọc 10 giây/lần, sổ theo dõi tra 10 giây; vòng lỗi thì tự lùi 60 giây trong 30 phút, lỗi tiếp thì về nhịp thường tới hết ngày + báo nhóm hệ thống. // 1.2.8 (28/12): tab đứng sẵn ở trang nhẹ tải lại bằng location.reload() (trước gán lại cùng địa chỉ #canh-don nên trang không tải lại, khoá kẹt, bản mới không vào); 60 giây chưa tải lại thì mở khoá + thử lại. // 1.2.7 (26–27/12): nhận công tắc nơi tổng 1.3.1 (tin ĐÃ QUÁ HẠN mặc định tắt, tin còn 15 phút mặc định bật; tắt thì không gửi nhóm kể cả gửi thẳng, chỉ báo im nơi tổng); sửa dấu ✖ báo nhầm: tab phụ đếm lại tin chờ gửi và không hiện ✖ thay tab chính; tên tab gỡ hết dấu cũ (trang nhẹ không có tên); gặp khoá gửi của trang cũ thì hẹn thử lại sau 20 giây thay vì chờ cả vòng; ghi nhật ký mỗi lần tab hiện / hết dấu ✖ kèm lý do. // 1.2.6 (26/12): trang nhẹ nền trắng, chữ to tên shop + trạng thái thật + nút mở trang đơn ở tab mới (Chrome giao diện tối làm trang nhẹ đen, nhìn như hỏng). // 1.2.5 (26/12): tab canh ẩn đứng ở trang nhẹ cùng tên miền (robots.txt) thay trang danh sách đơn cho đỡ RAM; đọc hỏng / xác minh / mất phiên thì tự lui về trang đơn 60 phút; tab đang hiện trước mắt vẫn ở trang đơn. // 1.2.4 (26/12): trang chạy ké chặn chạy mã tải về (CSP) chỉ ghi nhật ký, không báo nhóm; tin ⚠ thông tin dùng thẻ vàng, thẻ đỏ chỉ cho lỗi cần người. // 1.2.3 (26/12): ngoài giờ cũng tự làm mới tab khi trang đã mở đủ 3 giờ (đỡ RAM). // 1.2.2 (25/12): sổ theo dõi giữ 72 giờ (trước 48) ; TikTok: dòng vận chuyển "Đã giao kiện hàng" thì thôi tra. // 1.2.1 (25/12): báo 1 tin khi đơn giao thất bại / hoàn hàng. // 1.2 (25/12): sổ theo dõi đơn đã báo nhóm sau khi xử lý -> máy tự báo "ĐÃ HUỶ SAU KHI XỬ LÝ" + "KHÁCH XIN HUỶ"; chống trùng tin huỷ; báo im nơi tổng tin gửi thẳng Lark (xem BẢN 1.2 đầu file). 1.1.9 (tổng kiểm tra 24/12): nơi tổng không trả lời lần đầu thì giữ tin hỏi lại (trước gửi thẳng ngay dễ trùng); khoá gửi dùng chung nhiều tab; hàng chờ đầy bỏ tin hệ thống trước; nhật ký ghi đường gửi (nơi tổng / gửi thẳng), lần thử, thời gian, vòng kiểm lâu, tên máy; ngoại lệ lặp lại báo nơi tổng + nhóm Hệ thống; không chép đoạn chat khách vào nhật ký. 1.1.8: nơi tổng không trả lời liền 10 phút trong giờ canh -> máy Main báo thẳng nhóm hệ thống (trước chỉ báo khi nơi tổng còn trả lời mà ngừng kiểm). 1.1.7: báo nơi tổng (im lặng, không gửi nhóm) khi đơn ĐÃ báo được xử lý xong và khi khách huỷ lúc đơn còn treo -> nơi tổng hết nhãn "quá giờ hạn" sai, Nhanh.vn không báo thay đơn đã huỷ. 1.1.6: tín hiệu gửi kèm tên trang đang chạy (nơi tổng 1.1.3 ghi rõ chạy ké trên trang nào). 1.1.5: nạp nhanh bản mới từ GitHub (xem khối NẠP NHANH). 1.1.4: tổng kiểm tra (menu máy Main khi chạy ké, chạy ké quá hạn biết nghỉ, tra huỷ có dự phòng…). 1.1.3: menu mở trang nơi tổng + Apps Script nơi tổng. 1.1.2: mã dự phòng cố định (máy Main đặt qua menu "Đặt mã dự phòng")
 
   /* ==========================================================================
      BẢN 1.1.5 — NẠP NHANH BẢN MỚI TỪ GITHUB (máy không phải bấm gì)
@@ -1312,6 +1312,7 @@
       text: text, thu: 0, dich: heThong ? 'he_thong' : quaHan ? 'qua_han' : 'don',
     };
     if (them && them.gioXin) tinMoi.gioXin = String(them.gioXin);   // 1.2: giờ khách xin huỷ (dòng thân thẻ cam)
+    if (them && them.gom) tinMoi.gom = them.gom;   // 1.3.4: danh sách đơn quá hạn để nơi tổng gom 1 tin
     if (them && them.goc) tinMoi.goc = String(them.goc).slice(0, 600);   // 1.3.1: tin gốc của đơn (hàng, giờ đặt, ĐVVC) cho thẻ mẫu mới
     a.push(tinMoi);
     luuHangCho(a);
@@ -1673,7 +1674,7 @@
     } catch (e) {}
   }
   // Gửi 1 tin qua nơi tổng; hỏng/chậm thì gọi guiThang() để gửi thẳng Lark như cũ.
-  function hubGuiTin(text, dich, bodyChuoi, xong, guiThangGoc) {
+  function hubGuiTin(text, dich, bodyChuoi, xong, guiThangGoc, gom) {
     // 1.3.2 (anh Cao 1/1/2027: "Chỉ 2 chrome canh đơn thì mới báo nhóm thôi, còn tất cả chỉ báo nơi tổng"): máy KHÔNG phải Main
     // (MAY.cao = false, nơi tổng báo main=false) thì tin hệ thống không bao giờ gửi thẳng nhóm khi nơi tổng lỗi — chỉ máy Main gửi
     // thẳng (phương án B). Tin đơn / huỷ / nhắc hạn vẫn gửi thẳng như cũ.
@@ -1682,7 +1683,7 @@
       : guiThangGoc;
     if (!coHub() || !HUB.token || Date.now() < HUB.hong) { guiThang(); return; }
     let body = null; try { body = JSON.parse(bodyChuoi); } catch (e) {}
-    hubGoi({ loai: 'tin', token: HUB.token, dich: dich === 'he_thong' ? 'he_thong' : dich === 'qua_han' ? 'qua_han' : 'don', text: text, body: body },
+    hubGoi({ loai: 'tin', token: HUB.token, dich: dich === 'he_thong' ? 'he_thong' : dich === 'qua_han' ? 'qua_han' : 'don', text: text, body: body, gom: gom || undefined },
       function (j) {
         if (j && j.ok) { HUB.khongTL = 0; if (j.trung) log('nơi tổng: tin này máy khác đã báo, bỏ trùng'); xong(true, j.trung ? 'hub_trung' : 'hub'); return; }
         if (j && j.tu_choi) { xong(false, 'tu_choi'); return; }
@@ -1879,12 +1880,12 @@
       } catch (e) { ketThuc(false, 'mang'); }
     }
     // Bản 1.0.x: đi qua nơi tổng (chống trùng giữa các máy); nơi tổng hỏng thì gửi thẳng như cũ.
-    hubGuiTin(text, dich, body, function (ok, loai) { ketThuc(ok, loai); }, function () {
+    hubGuiTin(text, dich, body, function (ok, loai) { ketThuc(ok, loai); }, (tin && tin.gom && !(tin.gom.ds || []).length) ? function () { ketThuc(true, 'rong'); } : function () {
       if (daXong) return;   // 1.1.9: đã hết hạn chờ / đã kết thúc -> không gửi thẳng nữa (tin còn trong hàng chờ, tránh trùng)
       clearTimeout(hen);   // gia hạn: phần gửi thẳng có đủ thời gian riêng
       hen = setTimeout(function () { log('gửi Lark quá hạn, coi như hỏng'); ketThuc(false, 'mang'); }, CAU_HINH.HAN_GUI_LARK_GIAY * 1000);
       guiDi();
-    });
+    }, tin && tin.gom);
   }
 
   let henDayHangCho = 0;   // 1.1.4: chỉ giữ 1 hẹn giờ chờ (trước mỗi lần gọi lại đẻ thêm 1 chuỗi hẹn 30 giây)
@@ -1932,7 +1933,7 @@
         luuHangCho(b);
         const tId = /(\d{12,})-/.exec(String(m.id));
         log('đã gửi Lark (' + (m.dich || 'don') + '):', String(m.text).split('\n')[0].slice(0, 140),
-          '· ' + ({ hub: 'qua nơi tổng', hub_trung: 'nơi tổng bỏ trùng', may_phu: 'máy phụ, chỉ ghi máy (nơi tổng lỗi)', thang: 'gửi thẳng Lark (phương án B)' }[loai] || 'không rõ đường')
+          '· ' + ({ hub: 'qua nơi tổng', rong: 'mốc 0 đơn, không gửi nhóm', hub_trung: 'nơi tổng bỏ trùng', may_phu: 'máy phụ, chỉ ghi máy (nơi tổng lỗi)', thang: 'gửi thẳng Lark (phương án B)' }[loai] || 'không rõ đường')
           + ' · lần thử ' + ((m.thu || 0) + 1) + (tId ? ' · chờ ' + Math.round((Date.now() - Number(tId[1])) / 1000) + ' giây' : '')
           + ' · gửi mất ' + Math.round((Date.now() - batDauGui) / 1000) + ' giây');
         // 1.2 (E4): tin nhóm Hoả tốc đi THẲNG Lark (nơi tổng không biết) -> báo im nơi tổng cùng nội dung
@@ -4160,6 +4161,40 @@
     });
   }
 
+  // ---- 1.3.4 (anh Cao 2/1/2027): mỗi mốc gửi DANH SÁCH đơn (cả 0 đơn) về nơi tổng; nơi tổng 1.3.8 gom 4 shop thành 1 tin chia theo
+  // đơn vị vận chuyển ("⏰ GHN 4 · SPX 3: sắp đến hạn xử lý 12h", bấm Xem thêm xổ mã). Nơi tổng lỗi -> máy gửi thẳng tin riêng shop
+  // cùng mẫu (chữ, đủ mã); 0 đơn thì không gửi gì. Nhóm hạn: ton = hạn đã qua trước hôm nay, h12 = hạn tới 12h hôm nay, homnay = sau 12h.
+  function qhNhomHan(o, loai) {
+    const dauNgay = new Date(); dauNgay.setHours(0, 0, 0, 0);
+    const h = o.luc ? qhTinhHan(o.luc, loai || 'bangiao') : null;
+    if (h && h.getTime() < dauNgay.getTime()) return 'ton';
+    if (!h || h.getTime() <= dauNgay.getTime() + 12 * 3600000) return 'h12';
+    return 'homnay';
+  }
+  const QH_NHAN_NHOM = { ton: 'Tồn hôm qua', h12: 'Hạn 12h', ngay: 'Hạn trong ngày', homnay: 'Hạn hôm nay' };
+  function qhChuGom(g) {
+    const gom = {};
+    g.ds.forEach(function (o) { (gom[o.d] = gom[o.d] || []).push(o); });
+    const hang = Object.keys(gom).sort(function (a, b) { return gom[b].length - gom[a].length || a.localeCompare(b); });
+    const viec = g.loai === 'bangiao' ? 'quét' : 'xử lý';
+    const td = (g.loai === 'bangiao' ? '🚚 ' : '⏰ ') + (hang.length ? hang.map(function (h) { return h + ' ' + gom[h].length; }).join(' · ') : '0 đơn')
+      + ': sắp đến hạn ' + viec + ' ' + (/12h/.test(g.han) ? '12h' : 'hôm nay') + ' · ' + TEN_NGAN;
+    const dong = [];
+    hang.forEach(function (h) {
+      Object.keys(QH_NHAN_NHOM).forEach(function (n) {
+        const a = gom[h].filter(function (o) { return o.n === n; });
+        if (a.length) dong.push(h + ' · ' + QH_NHAN_NHOM[n] + ' (' + a.length + '): ' + a.map(function (o) { return o.m; }).join(', '));
+      });
+    });
+    return td + (dong.length ? '\n' + dong.join('\n') : '');
+  }
+  function qhBaoGom(moc, khoaMoc, ds, nhomCua) {
+    const g = { ngay: qhNhanNgay(new Date()), moc: khoaMoc, loai: moc.loai, han: moc.han, san: 'tiktok', shop: CAU_HINH.VIET_TAT,
+      ds: ds.slice(0, 400).map(function (o) { return { m: String(o.ma), d: vietTatHang(o.dv), n: nhomCua(o) }; }) };
+    log('quá hạn: mốc ' + khoaMoc + ': báo nơi tổng gom ' + g.ds.length + ' đơn');
+    guiLark(qhChuGom(g), 'qua_han', 'qh-', { gom: g });
+  }
+
   // ---- một mốc
   async function qhChayMoc(state, moc) {
     const C = CAU_HINH.QUA_HAN, khoaMoc = qhNhanMoc(moc);
@@ -4194,6 +4229,12 @@
       log('quá hạn: mốc ' + khoaMoc + ' còn ' + kq.hong + ' đơn không đọc được chi tiết -> có thể sót');
       tinHeThong('quá hạn mốc ' + khoaMoc + ': ' + kq.hong + ' đơn không đọc được chi tiết, có thể sót — cần xem tay trên Kênh Người Bán.');
     }
+    if (moc.tatCa) {   // 1.3.4: gom ở nơi tổng — báo cả 0 đơn
+      for (const o of kq.ds) if (qhNhom1130(o) !== 'ngay' && !state.daBao[o.ma]) state.daBao[o.ma] = Date.now();
+      qhBaoGom(moc, khoaMoc, kq.ds, qhNhom1130);
+      capNhatOQH('', '⏰ mốc ' + khoaMoc + (kq.ds.length ? ' đã báo ' + kq.ds.length + ' đơn' : ' xong'));
+      return;
+    }
     if (moc.tatCa) {   // bản 6.4.3: mốc 11:30
       log('quá hạn: mốc ' + khoaMoc + ': ' + kq.ds.length + ' đơn đang chờ lấy hàng');
       if (!kq.ds.length) { capNhatOQH('', '⏰ mốc ' + khoaMoc + ' xong'); return; }
@@ -4208,6 +4249,12 @@
       ? kq.ds.filter(function (o) { return state.daBao[o.ma] && state.daBao[o.ma] >= dauNgay.getTime() && !(state.daNhac || {})[o.ma]; })
       : kq.ds.filter(function (o) { return !state.daBao[o.ma]; });
     log('quá hạn: mốc ' + khoaMoc + ': ' + kq.ds.length + ' đơn quá hạn, ' + moi.length + ' đơn ' + (moc.nhacLai ? 'cần nhắc lại' : 'chưa từng báo'));
+    if (!moc.nhacLai) {   // 1.3.4: gom ở nơi tổng — báo cả 0 đơn để nơi tổng biết shop này xong mốc
+      for (const o of moi) state.daBao[o.ma] = Date.now();
+      qhBaoGom(moc, khoaMoc, moi, function (o) { return qhNhomHan(o, moc.loai); });
+      capNhatOQH('', '⏰ mốc ' + khoaMoc + (moi.length ? ' đã báo ' + moi.length + ' đơn' : ' xong'));
+      return;
+    }
     if (!moi.length) { capNhatOQH('', '⏰ mốc ' + khoaMoc + ' xong'); return; }
     if (moc.nhacLai) { state.daNhac = state.daNhac || {}; for (const o of moi) state.daNhac[o.ma] = Date.now(); }
     else for (const o of moi) state.daBao[o.ma] = Date.now();
