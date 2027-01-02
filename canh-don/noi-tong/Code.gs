@@ -2,8 +2,8 @@
    NƠI TỔNG CANH ĐƠN HOẢ TỐC — Google Apps Script (web app + trigger mỗi phút)
    Bản 1.3.8 (02/01/2027) — BOT QUÁ HẠN GOM 1 TIN (anh Cao 1/1 + 2/1: "bot quá hạn cần báo chung theo đơn vị vận chuyển nhé, và có
                             nút xem thêm để bấm thì xổ xuống đầy đủ mã đơn"; "Tôi cần dvvc đầu tiên"): máy Shopee/TikTok 1.3.4 gửi danh
-                            sách đơn của mốc (kể cả 0 đơn) kèm tin; nơi tổng gom 4 shop thành 1 thẻ: tiêu đề "⏰ GHN 4 · SPX 3: sắp đến
-                            hạn xử lý 12h", mỗi hãng 1 ô thu gọn, bấm Xem thêm xổ mã theo hạn + shop. Gửi khi đủ shop đang canh, hoặc 10
+                            sách đơn của mốc (kể cả 0 đơn) kèm tin; nơi tổng gom 4 shop thành 1 thẻ: tiêu đề "⏰ GHN 4 · SPX 3: chưa xử lý,
+                            hạn bàn giao 12h", mỗi hãng 1 ô thu gọn, bấm Xem thêm xổ mã theo hạn + shop. Gửi khi đủ shop đang canh, hoặc 10
                             phút sau mốc (ghi shop thiếu); shop báo muộn thì gửi bù phần mới; nơi tổng lỗi thì máy tự gửi tin riêng shop.
                             Xem khối 1.3.8 (qhgNhan_). Quay lại: phiên bản 38.
    Bản 1.3.7 (01/01/2027) — TIN HỆ THỐNG CHỈ TỪ MÁY MAIN (anh Cao 1/1: "Chỉ 2 chrome canh đơn thì mới báo nhóm thôi, còn tất cả
@@ -948,8 +948,9 @@ function qhgDung_(b, ds, thieu, shopBu, now) {
   const hang = {};
   ds.forEach(function (o) { (hang[o.d] = hang[o.d] || []).push(o); });
   const ten = Object.keys(hang).sort(function (x, y) { return hang[y].length - hang[x].length || x.localeCompare(y); });   // anh Cao 2/1: hãng nhiều đơn nhất đứng trước
-  const viec = b.loai === 'bangiao' ? 'quét' : 'xử lý', icon = b.loai === 'bangiao' ? '🚚' : '⏰';
-  const td = icon + ' ' + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm đơn ' : '') + 'sắp đến hạn ' + viec + ' ' + (b.han === '12h' ? '12h' : 'hôm nay');
+  // anh Cao 2/1: mốc 12h / hôm nay là HẠN BÀN GIAO; "xử lý" / "quét" là việc đơn còn thiếu
+  const viec = b.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý', icon = b.loai === 'bangiao' ? '🚚' : '⏰';
+  const td = icon + ' ' + ten.map(function (h) { return h + ' ' + hang[h].length; }).join(' · ') + ': ' + (shopBu ? 'thêm đơn ' : '') + viec + ', hạn bàn giao ' + (b.han === '12h' ? '12h' : 'hôm nay');
   const thuTuShop = CFG.SHOPS.map(function (s) { return s[0] + '|' + s[1]; });
   const dongHang = function (a) {
     return QHG_NHOM.map(function (x) {

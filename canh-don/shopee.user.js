@@ -3962,7 +3962,7 @@
   }
 
   // ---- 1.3.4 (anh Cao 2/1/2027): mỗi mốc gửi DANH SÁCH đơn (cả 0 đơn) về nơi tổng; nơi tổng 1.3.8 gom 4 shop thành 1 tin chia theo
-  // đơn vị vận chuyển ("⏰ GHN 4 · SPX 3: sắp đến hạn xử lý 12h", bấm Xem thêm xổ mã). Nơi tổng lỗi -> máy gửi thẳng tin riêng shop
+  // đơn vị vận chuyển ("⏰ GHN 4 · SPX 3: chưa xử lý, hạn bàn giao 12h", bấm Xem thêm xổ mã). Nơi tổng lỗi -> máy gửi thẳng tin riêng shop
   // cùng mẫu (chữ, đủ mã); 0 đơn thì không gửi gì. Nhóm hạn: ton = hạn đã qua trước hôm nay, h12 = hạn tới 12h hôm nay, homnay = sau 12h.
   function qhNhomHan(o, loai) {
     const dauNgay = new Date(); dauNgay.setHours(0, 0, 0, 0);
@@ -3976,9 +3976,9 @@
     const gom = {};
     g.ds.forEach(function (o) { (gom[o.d] = gom[o.d] || []).push(o); });
     const hang = Object.keys(gom).sort(function (a, b) { return gom[b].length - gom[a].length || a.localeCompare(b); });
-    const viec = g.loai === 'bangiao' ? 'quét' : 'xử lý';
+    const viec = g.loai === 'bangiao' ? 'chưa quét' : 'chưa xử lý';   // 12h / hôm nay = hạn bàn giao
     const td = (g.loai === 'bangiao' ? '🚚 ' : '⏰ ') + (hang.length ? hang.map(function (h) { return h + ' ' + gom[h].length; }).join(' · ') : '0 đơn')
-      + ': sắp đến hạn ' + viec + ' ' + (/12h/.test(g.han) ? '12h' : 'hôm nay') + ' · ' + TEN_NGAN;
+      + ': ' + viec + ', hạn bàn giao ' + (/12h/.test(g.han) ? '12h' : 'hôm nay') + ' · ' + TEN_NGAN;
     const dong = [];
     hang.forEach(function (h) {
       Object.keys(QH_NHAN_NHOM).forEach(function (n) {
